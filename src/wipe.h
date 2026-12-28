@@ -16,6 +16,10 @@ static unsigned run(const wchar_t *base) {
         const wchar_t *keep=L"plane.own"; unsigned i=0;
         while(keep[i] && entry.cFileName[i]==keep[i]) ++i;
         if(!keep[i] && !entry.cFileName[i]) continue;
+        // The switch in the settings is not a thing written about anybody. autostart, and autostart-try
+        const wchar_t *stay=L"autostart"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
         wsprintfW(path,L"%sdata\\%s",base,entry.cFileName);
         if(!DeleteFileW(path)) ++left;
     } while(FindNextFileW(h,&entry));

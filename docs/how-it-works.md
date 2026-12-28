@@ -41,7 +41,7 @@ of two displays:
 | | Size | |
 |---|---|---|
 | centre | 748 × 856 | with a touch screen |
-| driver display | 640 × 480, of which 464 × 370 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+| driver display | 640 × 480, of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
 
 With that address the phone chooses the driver display's content itself. Google Maps brings its own picture there, with its information.
 
@@ -73,13 +73,38 @@ The car gives its loudspeakers to an app that asks for them as a media source. A
 microphone is opened without asking. That works for Siri. In a phone call it is nearly dead, because the car holds the same call over Bluetooth.
 Then the app asks for it in two other ways. This is still open.
 
+Calls, and the assistant while the radio plays, use the way of the car's own CarPlay since 0.15.0 ([lent.h](../src/lent.h)): the car quiets its own
+sound until we say that it is over. The phone is told in the same words as well: sound that another source gets is borrowed for 30 seconds,
+then taken. In the car the radio accepted the request for a call, but its voice output took no sound. Once the driver has chosen the radio,
+the car refuses us its media sound, so since 0.15.1 music goes the same way as short sounds. That is not tried yet.
+
+Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
+CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
+the phone has gone. In the car this works, within 0.2 seconds. If the radio refuses twice, the way described above stays.
+
+While CarPlay is the source, the radio hands the buttons for next, previous and play only to its own CarPlay; to the app comes no key at all (seen in the
+car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
+the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. In the car the buttons
+work, but this alone changed neither the tiles nor the sources. Since 0.18.0 the app also puts the events into the HMI's queue with which the
+radio's own CarPlay tells that there is a phone and that it plays (`src/tiles.h`). In the car the media tile then says that the music comes from
+Apple CarPlay, but CarPlay is still missing among the sources on the driver display. The three more events of 0.19.0 did not change that.
+The HMI adds it only while `DiPO.exe` answers that it has a phone to show. Since 0.20.0 one number in that program's memory says so for as long as
+the phone is with us ([quiet.h](../src/quiet.h)). No file is changed. In the car the list has it.
+When it is chosen there, the radio puts its own CarPlay into the fourth tile and ends our window, and with it the sound; the phone and the map stay.
+Since 0.20.2 the receiver then asks the radio to open the window again ([reopen.h](../src/reopen.h)). In the car that worked (after 1.6 s),
+but the radio notes which app each tile belongs to, and an app opened this way is not noted: the tile stays the radio's own CarPlay, the next choice does not end our window, and after
+Home the driver sees that tile. So since 0.21.1 it is a door: when the radio tells its CarPlay that it is on the screen (function 0, value 3), our app is ended if it still runs unseen,
+and opened. That is not tried in the car yet.
+
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
-To such an app the car's Qt also hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
+To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
-**Calls** are still open. The iPhone says `disableBluetooth` at the start of each session, but the car keeps its own Bluetooth connection, and in
-a call it treats the call as its own. Which function of the radio lets go of the phone is not known. `src/names.h` writes the names of its
-Bluetooth functions to `names.txt`, once, without calling any.
+**Calls** (since 0.21.0 as the radio's own CarPlay has them; they work in the car, a V90CC with IHU 3.2). The iPhone is offered 8, 16 and 24 kHz only: with 32 kHz, which it chose before,
+the "Voice Output" refused the format, took 48 kHz instead and then stopped after a second. The radio is asked for its sound (kind `0x11`), the microphone's driver is told of the
+call with `waveInMessage` (`0x6b` 2, `0x75` 1 for a wide band, `0x64` to begin with the removal of the echo), and both run at the phone's rate; afterwards `0x65`, `0x75` 0, `0x6b` 0.
+The iPhone says `disableBluetooth` at the start of each session. The radio's own CarPlay then sends the HMI the event `requestBTDeactive`, and `requestBTActive` when the phone has
+gone; so do we ([release.h](../src/release.h)). A mark in a file has the next start give Bluetooth back after a bad end.
 
 ## 7. The car's own CarPlay
 
@@ -89,7 +114,23 @@ It waits in vain for the phone and shows "Apple CarPlay connection error" after 
 such errors, which it uses itself when it starts anew. We set this byte while a phone is with us, and clear it afterwards. Before that, the
 code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a over 32-bit words). Any other program is left alone.
 
-## 8. Without a cable
+## 8. Start with the car
+
+[boot.h](../src/boot.h), [reopen.h](../src/reopen.h)
+
+The radio starts a program by itself, about a minute after it was switched on, if an app's manifest names it as `ServiceProcessName1`. Ours names the
+receiver, in a line that is a comment as shipped; the switch in the settings changes its first letter in place. The receiver then waits
+for the phone without a window. Two starts that end badly within 30 seconds make the next one go without it. **It is not known yet
+whether the radio reads a manifest changed like that at its next start.** There is a second way: an app that was in the fourth tile is opened by
+the radio after some 70 seconds (seen in every report), and begins to listen then if the switch is on.
+
+The car's own CarPlay has the HMI bring it up when a phone comes (`IPI_HMIManager::RequestStartUpCarPlayEvent`). We ask QtArbiter to open our app,
+or the app that runs to come on the whole screen; if it stays unseen for three seconds it is ended and opened anew.
+
+What the radio does not give yet just after its start, Bonjour and the firewall, is asked for again. The receiver ends when Homebrew has an update
+of the app ready, but not while CarPlay is on.
+
+## 9. Without a cable
 
 [bluetooth.h](../src/bluetooth.h), [hotspot.h](../src/hotspot.h), [places.h](../src/places.h)
 
@@ -116,5 +157,5 @@ does not get back.
 ## What the program writes
 
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
-data** deletes them. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
+data** deletes them. **Get screen programs** copies the two programs that draw the tiles and the list of sources to your USB stick, for looking at them at home. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
 navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**

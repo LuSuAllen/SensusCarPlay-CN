@@ -151,11 +151,22 @@ static unsigned part;
 static DWORD run(void*) {
     if(!load()) { status->problem=4; return 0; }
     int e;
-    announce();
-    if((e=api.browse(&ref[4],0,0,"_airplay._tcp",0,(void*)onReceiver,0))) { ref[4]=0; ihu_log(L"[bonjour] looking for receivers: %d",e); }
-    if((e=api.browse(&ref[1],0,0,"_carplay-ctrl._tcp",0,(void*)onFound,0))) { ref[1]=0; ihu_log(L"[bonjour] looking: %d",e); status->problem=4; }
+    // Just after the start of the car Bonjour may not be there yet, so what fails is begun again, for ten minutes.
+    unsigned began=0,begins=0;
+    auto begin=[&] {
+        if((ref[0] && ref[1] && ref[4]) || begins>=120 || (begins && GetTickCount()-began<5000)) return;
+        began=GetTickCount(); ++begins;
+        if(!ref[0]) announce();
+        if(!ref[4] && (e=api.browse(&ref[4],0,0,"_airplay._tcp",0,(void*)onReceiver,0))) { ref[4]=0; ihu_log(L"[bonjour] looking for receivers: %d",e); }
+        if(!ref[1]) {
+            if((e=api.browse(&ref[1],0,0,"_carplay-ctrl._tcp",0,(void*)onFound,0))) { ref[1]=0; ihu_log(L"[bonjour] looking: %d",e); status->problem=4; }
+            else if(status->problem==4) status->problem=0;
+        }
+    };
+    begin();
     unsigned asked=0,tries=0,stopped=0,pause=0,since=0,looked=0;
     while(!stop) {
+        begin();
         sock::S list[Refs]; unsigned char ready[Refs];
         for(int i=0;i<Refs;i++) list[i]=ref[i] ? (sock::S)api.socket(ref[i]) : sock::None;
         if(sock::wait(list,Refs,ready,100)>0) for(int i=0;i<Refs;i++) if(ready[i] && ref[i] && (e=api.process(ref[i]))) { ihu_log(L"[bonjour] line %d ends: %d",i,e); drop(i); }

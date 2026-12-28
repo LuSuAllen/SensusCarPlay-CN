@@ -24,4 +24,4 @@ HANDLE FindFirstFileW(const wchar_t*,WIN32_FIND_DATAW*); BOOL FindNextFileW(HAND
 DWORD WaitForSingleObject(HANDLE,DWORD); HANDLE CreateThread(void*,DWORD,DWORD(*)(void*),void*,DWORD,DWORD*); HANDLE CreateMutexW(void*,BOOL,const wchar_t*);
 DWORD GetModuleFileNameW(HANDLE,wchar_t*,DWORD);
 LONG RegOpenKeyExW(HANDLE,const wchar_t*,DWORD,DWORD,HANDLE*); LONG RegQueryValueExW(HANDLE,const wchar_t*,DWORD*,DWORD*,void*,DWORD*); LONG RegCloseKey(HANDLE);
-int wsprintfW(wchar_t*,const wchar_t*,...); void ihu_log(const wchar_t*,...); void ihu_log_to_file(const wchar_t*);
+int wsprintfW(wchar_t*,const wchar_t*,...); void ihu_log(const wchar_t*,...); void ihu_log_to_file(const wchar_t*); void ihu_log_end(); extern wchar_t *ihu_cmdline;

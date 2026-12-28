@@ -7,7 +7,7 @@ static std::string said; void ihu_log(const wchar_t *f,...) { wchar_t b[300]; st
 static std::vector<unsigned char> mem(0x110000); static bool there=true,may=true; static int at_,puts_;
 static HANDLE snap(DWORD,DWORD) { at_=0; return (HANDLE)2; } static BOOL shut(HANDLE) { return 1; } static BOOL proc(HANDLE,void *v) { auto &p=*(programs::Process*)v; assert(p.size==sizeof p); if(at_>1 || (at_==1 && !there)) return 0; wcscpy(p.exe,at_?L"dipo.exe":L"NK.EXE"); p.id=60+at_++; return 1; }
 static HANDLE opened(DWORD,BOOL,DWORD id) { assert(id==61); return (HANDLE)61; } static BOOL rd(HANDLE h,const void *a,void *to,DWORD n,DWORD *g) { assert(h==(HANDLE)61); if(!there) return 0; memcpy(to,&mem[(size_t)a],n); *g=n; return 1; }
-static BOOL wr(HANDLE h,void *a,const void *from,DWORD n,DWORD *g) { assert(h==(HANDLE)61 && (size_t)a==0xd03f9 && n==1); if(!may || !there) return 0; mem[(size_t)a]=*(const unsigned char*)from; *g=1; ++puts_; return 1; }
+static BOOL wr(HANDLE h,void *a,const void *from,DWORD n,DWORD *g) { assert(h==(HANDLE)61 && ((size_t)a==0xd03f9 && n==1 || (size_t)a==0xe1034 && n==4)); if(!may || !there) return 0; memcpy(&mem[(size_t)a],from,n); *g=n; ++puts_; return 1; }
 static LONG (*handler)(void**); static void *add(DWORD,LONG(*f)(void**)) { handler=f; return (void*)f; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<std::wstring,void*> f[]={{L"ReadProcessMemory",(void*)rd},{L"WriteProcessMemory",(void*)wr},{L"OpenProcess",(void*)opened},{L"CreateToolhelp32Snapshot",(void*)snap},{L"CloseToolhelp32Snapshot",(void*)shut},{L"Process32First",(void*)proc},{L"Process32Next",(void*)proc},{L"AddVectoredExceptionHandler",(void*)add}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
 int main() {
@@ -21,6 +21,18 @@ int main() {
     // It ends and comes back; a value that is not known; a crash; a refusal
     there=false; s=0; step(); assert(!on && !program); clock_+=3000; step(); assert(!on); there=true; step(); assert(!on); clock_+=3000; step(); assert(s==1);
     onCrash(0); assert(!s && over); over=0; on=0; s=7; step(); assert(never && s==7 && !on); never=false; s=0; may=false; step(); assert(never && !s && !on); may=true; never=false; drop(); lookAt=0;
+    // Which source plays: read from the same program, nothing is written
+    { auto set=[&](size_t a,unsigned v) { memcpy(&mem[a],&v,4); }; assert(program || find()); const int w=puts_; set(0xd03a4,0); listen(); assert(!source); set(0xd03a4,0xe0000); set(0xe0044,1); set(0xe004c,0x5d); listen(); assert(source==0x1015d); set(0xe0044,2); set(0xe004c,3); listen(); listen(); assert(source==0x10203 && puts_==w && said.find("source: 3, whose 2")!=said.npos); there=false; listen(); assert(source==0x10203); there=true; }
+    // A phone for the list of sources: only without a session of its own, only a number we know, taken back at the end
+    { auto set=[&](size_t a,unsigned v) { memcpy(&mem[a],&v,4); }; auto is=[&] { unsigned v; memcpy(&v,&mem[0xe1034],4); return v; }; const int w=puts_;
+      shown=1; set(0xd087c,0); label(); set(0xd087c,0xe1002); label(); assert(puts_==w && !named); set(0xd087c,0xe1000);
+      mem[0xe100c]=1; set(0xe1034,4); label(); assert(is()==4 && !named); mem[0xe100c]=0; set(0xe1034,77); label(); assert(is()==77 && !named && puts_==w);
+      set(0xe1034,0); label(); assert(is()==5 && named && turn==1); label(); assert(puts_==w+1); set(0xe1034,2); label(); assert(is()==5 && turn==2);
+      shown=0; label(); assert(!is() && !named && turn==3); label(); assert(turn==3 && puts_==w+3);
+      shown=1; label(); mem[0xe100c]=1; set(0xe1034,3); label(); shown=0; label(); assert(is()==3); mem[0xe100c]=0;          // it has its own phone now: not ours to clear
+      set(0xe1034,0); shown=1; for(int i=0;i<200;i++) { set(0xe1034,0); label(); } assert(!is() && !named); shown=0; label();   // it does not want to
+      may=false; shown=1; label(); assert(!named && !is()); may=true; shown=0; label(); shown=1; label(); assert(is()==5); onCrash(0); assert(!is()); over=0; named=0; shown=0; renamed=0;
+      set(0xe1034,5); s=0; drop(); repair(); assert(!is()); drop(); set(0xe1034,5); mem[0xe100c]=1; repair(); assert(is()==5); mem[0xe100c]=0; set(0xe1034,0); drop(); }
     // Left on by a run that was killed; the radio's own use for a moment is not touched
     s=1; repair(); assert(!s); drop(); wanted=0; over=1; run(0); assert(handler && !s); puts(said.c_str()); puts("OK");
 }

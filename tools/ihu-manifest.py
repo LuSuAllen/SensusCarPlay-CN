@@ -41,6 +41,10 @@ def main(conf, folder):
            f'AudioOutputPriority = {c.get("AudioPriority", 1)}', f'ApplicationVersion = {int(c["Version"])}',
            f'UseApplicationMemory = {c.get("MemoryKB", 10240)}']
     out += [q(k, files[k]) for k in ('ViewProcessName', 'IconPath', 'IconPathOTA', 'IconPathMinimized')]
+    if 'SleepingService' in c:    # a comment until the app's switch makes its first letter an S: src/boot.h
+        if not (Path(folder) / c['SleepingService']).is_file():
+            sys.exit(f'{c["SleepingService"]} is not in {folder}')
+        out.append(f';erviceProcessName1 = "{c["SleepingService"]}"')
     for lang in NAMES:
         out += ['', f'[ApplicationName{lang}]', q('ApplicationName', name)]
     for lang in SPOKEN:

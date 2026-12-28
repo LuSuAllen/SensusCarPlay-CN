@@ -136,6 +136,7 @@ try:
     # A second visit: paired already, everything on one line.
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
+    a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
@@ -183,6 +184,12 @@ try:
         b = u.recv(3000); assert b[0] == 128 and b[1] == 100 and struct.unpack('>HI', b[2:8]) == (n, n*441) and struct.unpack('<Q', b[-8:])[0] == n, b[:12]
         assert struct.unpack('>441h', key.decrypt(bytes(4)+b[-8:], b[12:-8], b[4:12])) == tuple(range(n*441, n*441+441)) and len(b) < 1300
     l.ask('POST', '/command', {'type': 'disableBluetooth', 'params': {'deviceID': 'AA:BB:CC:DD:EE:FF'}})
+    owner = []
+    while len(owner) < 7: owner.append(plistlib.loads(e.message()[2]))
+    owner = [x['params']['resources'][0] if x['type'] == 'changeModes' else x['params']['hidReport'] if 'params' in x and 'hidReport' in x['params'] else x.get('hidReport') for x in owner if x['type'] != 'forceKeyFrame']
+    assert [(x['resourceID'], x['transferType']) for x in owner if isinstance(x, dict)] == [(2, 3), (2, 4), (2, 3), (2, 1), (2, 2)], owner
+    assert owner[0]['unborrowConstraint'] == 500 and owner[3]['takeConstraint'] == 500 and owner[3]['borrowConstraint'] == 100 and owner[5:] == [b'\1', b'\0'], owner
+    l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'resources': [{'resourceID': 1, 'entity': 1}, {'resourceID': 2, 'entity': 2, 'permanentEntity': 1}]}})
     l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'long': 'y'*40000}}); l.ask('TEARDOWN', '/1', {'streams': [{'type': 100}]}); assert l.ask('POST', '/feedback') == b''
     l.ask('TEARDOWN', '/1', {}); l.s.close(); time.sleep(.3)
     # Somebody without the key gets nothing and stops nobody.
@@ -193,7 +200,7 @@ assert prog.returncode == 0
 st = out.split('status ')[1]
 assert f'main {n1} 748x856 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
-assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and 'the phone is told to pause: 1' in out
+assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and all(x in out for x in ('borrowed from the phone: 1', 'gets its sound back: 1', 'taken from the phone: 1', 'way 2: 1', 'of the sound: 2, for good 1'))
 assert 'Private' not in out and my_id.decode() not in out
 for f, want in (('map', f'640,480,{n2}'), ('main', f'748,856,{n1}')):
     n = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', work+f'/data/{f}.h264']).decode().strip()

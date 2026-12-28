@@ -18,8 +18,11 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "input.h"
 #include "export.h"
 #include "wipe.h"
+#include "boot.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
+#include "libraries.h"
+#include "full.h"
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
@@ -113,7 +116,7 @@ enum { COLLAPSED = 2, TILE = 3, FULL = 4 };              /* Layout.state */
 
 class TileShell : public QObject {
 public:
-  explicit TileShell(QQuickView *v) : QObject(0), view(v), last(), shown(false), changing(false), described(0), frames(0), settle(0), blank(0) {}
+  explicit TileShell(QQuickView *v) : QObject(0), view(v), last(), shown(false), described(0), frames(0), settle(0), blank(0) {}
   const QMetaObject *metaObject() const override { return &tile_meta; }
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
@@ -135,16 +138,17 @@ public:
     if(k->isAutoRepeat()) return true;
     const bool now=type==QEvent::KeyPress || pressed!=key;
     pressed=type==QEvent::KeyPress ? key : 0;
-    if(now && shared::area && shared::area->status.now) { shared::press((unsigned)key); voice::again=1; }
+    if(now && shared::area && shared::area->status.now) shared::press((unsigned)key);
     return true;
   }
 
   /* A change of place begins, or only a swipe: agree, and stay visible until it is known how it ends. */
-  void onWill() { changing = true; described = 0; settle = SETTLE; ivi.will_done(sysui, 1 /* no capture */); }
+  void onWill() { whole.begins(GetTickCount()); described = 0; settle = SETTLE; ivi.will_done(sysui, 1 /* no capture */); }
   /* It is done. Answer at once: waiting for a new frame leaves the unit's spinner up. */
-  void onDid() { changing = false; look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
+  void onDid() { whole.ends(); look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
-  void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
+  void askFull() { ihu_log(L"[host] asking for full screen, %u", whole.asked); if (sysui) ivi.full_screen(sysui); }
+  void onFull() { whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
 
   check::Status seen={};
   DWORD readAt=0,changedAt=0;
@@ -192,8 +196,38 @@ public:
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
+  // "Start with the car": the radio opens an app that was in the fourth tile by itself, and it listens then. A receiver
+  // that works already is seen within a second.
+  DWORD autoAt=0; unsigned fullSeen=0; DWORD fullAgain=0;
+  void automatic() {
+    const DWORD now=GetTickCount();
+    if(autoAt && (int)(now-autoAt)>=0) {
+      autoAt=0;
+      if(!running && blue!=1) { ihu_log(L"[host] start with the car: listening for the phone"); onProbe(1); }
+    }
+    // The phone has come, and CarPlay shall be seen
+    if(!shared::area) return;
+    const unsigned asks=shared::area->wantFull;
+    if(asks!=fullSeen) {
+      fullSeen=asks;
+      ihu_log(L"[host] the phone has come, state %u",last.state);
+      if(last.state==TILE) whole.touched(now); else if(last.state!=FULL) { askFull(); fullAgain=(now+1200)|1; }
+    }
+    if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
+  }
+  void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
+    if(libraries::state==libraries::Working) return;
+    if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
+    if(what==7 || what==8) {
+      const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
+      ihu_log(L"[host] start with the car: %s%s",now ? L"on" : L"off",done ? L"" : L", it could not be changed");
+      set("autoStart",now); set("autoFailed",!done);
+      if(what==8) autoAt=0;
+      else if(done && running!=1 && blue!=1) onProbe(1);  // from now on, not only from the next start
+      return;
+    }
     if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); return; }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
@@ -232,7 +266,8 @@ public:
     seen=check::Status{};
     publish();
     wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
-    if(!ihu_spawn(path,0)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
+    static wchar_t word[]=L"by-app";                      // else it takes itself for started by the radio
+    if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
     changedAt=GetTickCount();
     state(1);
     if(!air) return;
@@ -245,10 +280,12 @@ public:
   void begin() {
     set("nativeHost",1);
     if(shared::open()) { startDecoder(); voice::begin(); }
-    wchar_t path[320];
-    wsprintfW(path,L"%sdata\\names.txt",g_base);
-    if(GetFileAttributesW(path)==0xFFFFFFFFu) { wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir); static wchar_t what[]=L"names"; ihu_spawn(path,what); }
     readStatus();
+    if(shared::area) fullSeen=shared::area->wantFull;
+    const bool boots=boot::wanted(g_base);
+    set("autoStart",boots);
+    boot::manifest(g_dir,boots);                         // an update brings a new one, with the line asleep
+    if(boots) autoAt=(GetTickCount()+2500)|1;
     if(!sysui) return;
     look();
     settle=SETTLE;
@@ -257,8 +294,8 @@ public:
 
 protected:
   void timerEvent(QTimerEvent *) override {
-    readStatus(); readBlue();
-    watch();
+    if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
+    readStatus(); readBlue(); automatic();
     // By itself at launch: plug in the iPhone and the car starts here, no tap needed.
     if (!autoConnect && running == 0 && blue != 1 && shared::area) {
       const check::Status &s = shared::area->status;
@@ -267,9 +304,12 @@ protected:
       if (busy) ihu_log(L"[host] a receiver is already running, not connecting again");
       else { ihu_log(L"[host] connecting by cable on start"); onProbe(1); }
     }
-    // This app is for the whole screen: whenever it is opened, it asks for it, twice at most.
+    if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
+    watch();
+    // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
     // Not after Home, or nobody could leave it.
-    if (wantFull && !changing && last.state == TILE && (int)(GetTickCount() - fullAt) >= 0) { --wantFull; fullAt = GetTickCount() + 2500; onFull(); }
+    if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
+    if (last.state == TILE && whole.ask(GetTickCount())) askFull();
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -298,7 +338,7 @@ private:
     Layout l = (ui->*ivi_layout)();
     int now = l.state == COLLAPSED ? 1 : 2;
     if (described != now) { described = now; describe(now == 1); }
-    if (changing && l.state != TILE && l.state != FULL) return;
+    if (whole.moving && l.state != TILE && l.state != FULL) return;
     put(l);
   }
 
@@ -307,7 +347,7 @@ private:
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
     if (memcmp(&l, &last, sizeof l)) {
       last = l;
-      if (l.state == FULL) { wantFull = 0; everShown = true; }
+      if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
         place = l;
@@ -330,9 +370,7 @@ private:
     }
     if (visible == shown) return;
     shown = visible;
-    // Ask for the whole screen when the app is first opened, not after Home: the card there opens it.
-    wantFull = shown && l.state == TILE && !everShown ? 2 : 0;
-    fullAt = GetTickCount() + 500;
+    if (shown && l.state == TILE) whole.opened(GetTickCount()); else whole.there();
     set("activePane", shown);
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
     if (!shown) { view->as<QWindow>()->hide(); return; }
@@ -342,13 +380,11 @@ private:
 
   QQuickView *view;
   Layout last, place;
-  bool shown, changing;
+  bool shown;
   int described;                                         /* the tile's text: 0 to be given, 1 given, 2 cleared */
   unsigned frames;
   int settle, blank;
-  int wantFull = 0;
-  DWORD fullAt = 0;
-  bool everShown = false;                                /* the whole screen was seen once: do not pull it back after Home */
+  FullScreen whole;
   bool autoConnect = false;                              /* the cable was started by itself at launch */
 };
 
@@ -405,7 +441,6 @@ static void read_arguments()
     buf[o++] = 0;
   }
 }
-
 
 /* ---- tell Homebrew (0x000000C1, SPAppstore) that this app is installed, so it can be updated from the repository ----
  * The store keeps its installed apps in \HDD3\Qt\0x000000C1\data\installed.json : a JSON array of objects with

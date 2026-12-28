@@ -24,7 +24,7 @@ void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<const wchar_t*,
 static std::vector<plane::Byte> picture(plane::Byte y,plane::Byte u,plane::Byte v) { std::vector<plane::Byte> p(640*480*3/2,y); for(size_t i=640*480;i<p.size();i+=2) { p[i]=u; p[i+1]=v; } return p; }
 static U seen(int x,int y) { assert(regs[0x1b6]==regs[0x1b7]); U v; memcpy(&v,memory[regs[0x1b6]]->data()+(y*640+x)*4,4); return v; }
 static bool cars() { return regs[0x1b6]==A && regs[0x1b7]==B; } static void home() { regs[0x1b6]=A; regs[0x1b7]=B; regs[0x27d]=0x20; }
-static bool give(plane::Byte y,plane::Byte u=128,plane::Byte v=128) { auto p=picture(y,u,v); return plane::draw(p.data(),640,480,34,370); }
+static bool give(plane::Byte y,plane::Byte u=128,plane::Byte v=128) { auto p=picture(y,u,v); return plane::draw(p.data(),640,480,34,380); }
 static const std::wstring own=L"\\a\\data\\plane.own",tried=L"\\a\\data\\plane.try";
 int main() {
     home(); plane::begin(L"\\a\\"); assert(handler && plane::lookUp());
@@ -32,7 +32,7 @@ int main() {
     for(const char *w:{"driver","version","plane","memory","view","disk","read"}) { fails=w; assert(!give(10)); assert(plane::close()); assert(cars() && !writes && memory.empty() && !disk.count(own) && (!disk.count(tried))); plane::driver=0; }
     fails=""; kind=1; assert(!give(10) && cars() && memory.empty()); kind=2; regs[0x1b6]=B; assert(!give(10) && !writes); home();
     // Pictures: grey, red, blue; the lines outside are transparent; never the buffer that is on show
-    assert(give(100) && !cars() && disk.count(own) && disk.count(tried) && memory.size()==2); assert(seen(5,200)==0xff646464 && seen(639,403)==0xff646464 && !seen(5,33) && !seen(5,404) && !seen(639,479)); U before=regs[0x1b6];
+    assert(give(100) && !cars() && disk.count(own) && disk.count(tried) && memory.size()==2); assert(seen(5,200)==0xff646464 && seen(639,413)==0xff646464 && !seen(5,33) && !seen(5,414) && !seen(639,479)); U before=regs[0x1b6];
     assert(give(76,84,255) && regs[0x1b6]!=before); U c=seen(320,34); wprintf(L"red %x\n",c); assert((c>>16&255)>250 && (c>>8&255)<4 && (c&255)<4); assert(!seen(5,33)); assert(give(29,255,107)); c=seen(1,100); wprintf(L"blue %x\n",c); assert((c&255)>250 && (c>>16&255)<4 && (c>>8&255)<4);
     const DWORD t=GetTickCount(); for(int i=0;i<40;i++) assert(give((plane::Byte)i)); assert(GetTickCount()-t>=39*20 && seen(9,99)==0xff272727 && !disk.count(tried));
     // A map that stands still: the navigation hides the plane, the car sets its addresses again
@@ -46,5 +46,5 @@ int main() {
     assert(give(61) && !cars()); handler(0); assert(cars() && !give(62) && cars() && plane::close() && memory.empty()); plane::stop=0;
     // Two repairs that did not come back, and a start that did not
     disk[own]="12345678"; disk[L"\\a\\data\\plane.fix"]="\2"; const int w=writes; plane::repair(); assert(!disk.count(own) && writes==w); disk[tried]="1"; assert(!give(1) && cars() && writes==w); disk.clear(); assert(give(1) && plane::close());
-    auto p=picture(1,1,1); const auto z=std::chrono::steady_clock::now(); assert(give(1)); for(int i=0;i<200;i++) plane::paint(0,p.data(),34,370); wprintf(L"a picture takes %.2f ms here\n",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-z).count()/200); plane::close(); fflush(stdout); puts("OK");
+    auto p=picture(1,1,1); const auto z=std::chrono::steady_clock::now(); assert(give(1)); for(int i=0;i<200;i++) plane::paint(0,p.data(),34,380); wprintf(L"a picture takes %.2f ms here\n",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-z).count()/200); plane::close(); fflush(stdout); puts("OK");
 }

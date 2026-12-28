@@ -16,8 +16,7 @@ static bool copy(const wchar_t *from,const wchar_t *to) {
 }
 static wchar_t folder[300];
 // Each report saved to the stick carries the time it was made in its name: a later run then
-// does not write over the report of an earlier one. The time is the file's own (when the run
-// began); a file system without one falls back to the current local time.
+// does not write over the report of an earlier one.
 static void stampOf(wchar_t *out) {
     WORD t[8]={0};                                       // SYSTEMTIME: year, month, weekday, day, hour, minute, second, ms
     GetLocalTime((void*)t);
@@ -54,14 +53,16 @@ static unsigned run(const wchar_t *base) {
     if(!folder[0]) return 2;
     wchar_t mark[24]; stampOf(mark);
     static const struct { const wchar_t *name; bool dated; } files[]={
-        {L"odbiornik.txt",true},{L"odbiornik_prev.txt",true},{L"view.log",true},{L"view_prev.log",true},
-        {L"bluetooth.txt",true},{L"bluetooth_prev.txt",true},{L"names.txt",false}};
+        {L"odbiornik.txt",true},{L"odbiornik-1.txt",true},{L"odbiornik-2.txt",true},{L"odbiornik-3.txt",true},
+        {L"view.log",true},{L"view_prev.log",true},
+        {L"bluetooth.txt",true},{L"bluetooth_prev.txt",true},
+        {L"names.txt",false}};
     unsigned good=0;
     for(auto &f:files) {
-        wchar_t out[80];
+        wchar_t outName[80];
         wsprintfW(from,L"%sdata\\%s",base,f.name);
-        if(f.dated) datedName(mark,f.name,out); else { unsigned i=0; for(;f.name[i];i++) out[i]=f.name[i]; out[i]=0; }
-        wsprintfW(to,L"%s\\%s",folder,out);
+        if(f.dated) datedName(mark,f.name,outName); else { unsigned i=0; for(;f.name[i];i++) outName[i]=f.name[i]; outName[i]=0; }
+        wsprintfW(to,L"%s\\%s",folder,outName);
         if(copy(from,to)) ++good;
     }
     return good ? 1 : 3;

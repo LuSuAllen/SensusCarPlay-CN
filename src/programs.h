@@ -109,13 +109,17 @@ static void loaded(const wchar_t *part,DWORD at,const wchar_t *name) {
     memory((HANDLE)(size_t)0x42,at,name);                 // 0x42: this process
     if(drop) drop(h);
 }
-static void save(const wchar_t *to,void (*beat)()) {
+static bool begin(const wchar_t *to,void (*beat)()) {
     folder=to; tick=beat; total=0;
     HANDLE lib=LoadLibraryW(L"toolhelp.dll");
     const struct { void **to; const wchar_t *name; } want[]={{(void**)&tool.snapshot,L"CreateToolhelp32Snapshot"},{(void**)&tool.close,L"CloseToolhelp32Snapshot"},{(void**)&tool.processFirst,L"Process32First"},
         {(void**)&tool.processNext,L"Process32Next"},{(void**)&tool.moduleFirst,L"Module32First"},{(void**)&tool.moduleNext,L"Module32Next"}};
     bool can=lib!=0;
     for(auto &w:want) if(can && !(*w.to=GetProcAddressW(lib,w.name))) { ihu_log(L"[programs] missing %s",w.name); can=false; }
+    return can;
+}
+static void save(const wchar_t *to,void (*beat)()) {
+    const bool can=begin(to,beat);
     static wchar_t path[320];
     static const wchar_t *const places[]={L"\\APL",L"\\SD2\\APL",L"\\Windows",L"\\SD2\\APL\\NAVI",L"\\APL\\NAVI"};
     auto find=[&](const wchar_t *name) { for(const wchar_t *p:places) { wsprintfW(path,L"%s\\%s",p,name); if(size(path)) return true; } return false; };

@@ -1,7 +1,7 @@
 #pragma once
 // Which functions the radio's own Bluetooth libraries offer, by name. When CarPlay begins, the iPhone asks the car to let
 // go of its Bluetooth, and the function for that is not known. Only names are read, from the export tables of the loaded
-// libraries in memory; no function of theirs is called. In a program of its own, see bluetooth.cpp.
+// libraries in memory; no function of theirs is called. At the end of the wireless test, into its report.
 namespace names {
 using U=unsigned; using u8=unsigned char;
 struct Part { const u8 *at; size_t size; };               // memory that can be read

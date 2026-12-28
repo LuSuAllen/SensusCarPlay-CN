@@ -44,6 +44,15 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
+    // 随车启动（上游 1.0.0）：开关状态与保存失败提示
+    property int autoStart: 0
+    property int autoFailed: 0
+    // 复制车机屏幕程序到 U 盘（上游 1.0.0）：1 进行中，2 完成，3 无 U 盘，4 失败
+    property int libraries: 0
+    property int libraryDone: 0
+    property int libraryCount: 0
+    property int libraryKept: 0
+    property int libraryCopying: 0
     // 无线 CarPlay：1 测试中，2 已结束，3 意外中断。blueStep：走到第几步；hotspot：1 已就绪，2 没被告知，3 打不开；
     // knocks：1 我们的应答丢了，2 手机连进来了；far：1 热点上有设备应答车机，2 在热点上找到了 iPhone，4 它同意连接
     property int blue: 0
@@ -53,7 +62,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "0.14.6"
+    property string versionText: "1.0.0-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -95,6 +104,10 @@ Item {
         row("中控画面", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "错误 "+mainError),
         row("仪表地图", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "已绘制   •   "+mapDrawn, mapDisplay ? "显示错误 "+mapDisplay : "解码错误 "+(mapDecoder&65535))
     ]
+    property string libraryButtonText: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : libraries===2 ? "已保存 "+libraryKept+" / "+libraryCount+" 个文件" : libraries===3 ? "未找到 U 盘（再点一次重试）" : libraries===4 ? "复制失败（再点一次重试）" : "复制屏幕程序到 U 盘"
+    property string autoNoteText: autoFailed ? "随车启动设置未能保存，请关闭应用后重开再试。" :
+        autoStart ? "随车启动已开启：车辆启动约一分钟后自动准备接收，插上 iPhone 会自动打开全屏。" :
+        "随车启动已关闭：开启后，插上 iPhone 会自动准备并打开全屏。"
     // ------- 普通用户界面（简洁版） -------
     property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
     property string homeChip: blue===1 ? "无线测试" :
@@ -210,7 +223,7 @@ Item {
                     text: homeButtonText
                 }
                 MouseArea {
-                    id: homeTap; anchors.fill: parent
+                    id: homeTap; anchors.fill: parent; enabled: libraries !== 1
                     onClicked: {
                         if(blue===1) root.probe(1);
                         else if(running===1) root.probe(3);
@@ -227,7 +240,7 @@ Item {
                     id: saveItem
                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
                     width: saveLabel.width; height: 44
-                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: "#7C96A7"; text: saveText }
+                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: "#7C96A7"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
                     MouseArea { objectName: "homeSave"; anchors.fill: parent; onClicked: root.probe(2) }
                 }
                 Item {
@@ -246,7 +259,7 @@ Item {
             }
         }
 
-        // ======== 工程模式（保留原有界面） ========
+        // ======== 工程模式（原有界面 + 随车启动 + 复制屏幕程序） ========
         Item {
             id: engPage
             objectName: "engPage"
@@ -255,53 +268,86 @@ Item {
             Rectangle { anchors.fill: parent; color: "#07131d" }
             Text {
                 id: title
-                x: 28; y: 24; font.pixelSize: 32; color: "white"; text: "SensusCarPlay"
+                x: 28; y: 18; font.pixelSize: 30; color: "white"; text: "SensusCarPlay"
             }
             Text {
                 id: engHead
                 objectName: "engBack"
                 anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
-                font.pixelSize: 22; color: "#9db6c4"
+                font.pixelSize: 21; color: "#9db6c4"
                 text: (running===1 ? Math.floor(ms/1000)+" 秒" : versionText) + "  ·  退出工程模式 ›"
                 MouseArea { anchors.fill: parent; onClicked: root.eng = false }
             }
             Text {
                 id: help
-                x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
+                x: 28; anchors.top: title.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 22; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
                 text: blue ? blueGuide : guide
             }
             Column {
-                x: 28; anchors.top: help.bottom; anchors.topMargin: 22; width: parent.width-56
+                id: rowsCol
+                x: 28; anchors.top: help.bottom; anchors.topMargin: 8; width: parent.width-56
                 Repeater {
                     model: 9
                     Item {
-                        width: parent.width; height: 54
+                        width: parent.width; height: 42
                         Rectangle { width: parent.width; height: 1; color: "#1d3444" }
-                        Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 25; color: "white"; text: rows[index][0] }
+                        Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 23; color: "white"; text: rows[index][0] }
                         Text {
                             objectName: "row"+index
-                            anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 25
+                            anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 23
                             color: ["#9db6c4","#44dec4","#ffca81"][rows[index][2]]; text: rows[index][1]
                         }
                     }
                 }
             }
             Text {
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 124; x: 28; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 17; color: "#7f98a6"
+                id: autoNote
+                objectName: "autoNote"
+                x: 28; anchors.top: rowsCol.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 18; color: autoFailed ? "#ffca81" : "#9db6c4"
+                text: root.autoNoteText
+            }
+            Row {
+                id: extras
+                x: 28; anchors.top: autoNote.bottom; anchors.topMargin: 8; spacing: 12
+                Rectangle {
+                    objectName: "autoSwitch"
+                    width: 214; height: 54; radius: 12; color: "#0f2431"; border.color: "#1e3e52"; border.width: 1
+                    Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 21; color: "white"; text: "随车启动" }
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                        width: 64; height: 34; radius: 17; color: autoStart ? "#44dec4" : "#2b4352"
+                        Rectangle { x: autoStart ? 33 : 3; y: 3; width: 28; height: 28; radius: 14; color: "white" }
+                    }
+                    MouseArea { anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
+                }
+                Rectangle {
+                    objectName: "button4"
+                    width: 300; height: 54; radius: 12; color: copyTap.enabled ? "#c9b8ff" : "#2b4352"
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 19; color: copyTap.enabled ? "#07131d" : "#9db6c4"
+                        text: root.libraryButtonText
+                    }
+                    MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
+                }
+            }
+            Text {
+                id: license
+                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 16; color: "#7f98a6"
                 text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
             }
             Row {
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 12
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 24; x: 28; spacing: 12
                 Repeater {
                     model: 4
                     Rectangle {
                         objectName: "button"+index
-                        width: (pane.width-92)/4; height: 80; radius: 12
+                        width: (pane.width-92)/4; height: 78; radius: 12
                         color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                         Text {
-                            anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
+                            anchors.centerIn: parent; font.pixelSize: 20; color: tap.enabled ? "#07131d" : "#9db6c4"
                             text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘","保存失败"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;

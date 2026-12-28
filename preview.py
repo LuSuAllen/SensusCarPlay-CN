@@ -80,6 +80,23 @@ assert root.property('eng') is True, 'hidden engineering entry did not open'
 assert find(root, 'engPage').property('visible') and not find(root, 'simplePage').property('visible')
 assert view.grabWindow().save(str(base/'out/eng-enter.png'))
 
+# ---- 1.0.0 features in engineering mode: start with the car, copy screen programs ----
+root.setProperty('autoStart', 0); root.setProperty('autoFailed', 0); root.setProperty('libraries', 0); QTest.qWait(20)
+assert find(root, 'autoNote').property('text')
+calls.clear(); press('autoSwitch'); assert calls == [7], calls
+root.setProperty('autoStart', 1); QTest.qWait(20)
+calls.clear(); press('autoSwitch'); assert calls == [8], calls
+root.setProperty('autoStart', 0); QTest.qWait(20)
+calls.clear(); press('button4'); assert calls == [6], calls
+root.setProperty('libraries', 1); root.setProperty('libraryCount', 10); root.setProperty('libraryDone', 4); root.setProperty('libraryCopying', 1); QTest.qWait(20)
+assert '4' in find(root, 'button4').childItems()[0].property('text'), find(root, 'button4').childItems()[0].property('text')
+calls.clear(); press('button4'); assert calls == [], calls
+calls.clear(); press('homeButton'); assert calls == [], calls
+root.setProperty('libraries', 2); root.setProperty('libraryKept', 10); QTest.qWait(20)
+assert '10' in find(root, 'button4').childItems()[0].property('text')
+assert view.grabWindow().save(str(base/'out/eng-library.png'))
+root.setProperty('libraries', 0); QTest.qWait(20)
+
 # ---- engineering mode: the former full interface ----
 for name, state in states.items():
     setstate(state)

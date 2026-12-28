@@ -14,9 +14,10 @@ static Window window;
 static volatile U finished,drawn,code;
 
 // The phone draws for this very size. Read from photos of a V90: the gauges cover the
-// sides, so everything between 88 and 552 is seen, from line 34 to 404. The phone is told
-// so (safeArea in session.h); the picture goes under the gauges and ends at those lines.
-enum : U { Top=34, Lines=370 };
+// sides, so everything between 88 and 552 is seen, from line 34 to 414, right
+// above the thin line over the trip data. The picture goes under the gauges and ends at those lines. What the
+// phone writes on it stays a little inside (safeArea in session.h).
+enum : U { Top=34, Lines=380 };
 static hw::Counter lastAt;                                // when the phone was last heard, with a map open
 static U draw() {
     HANDLE g=LoadLibraryW(L"GraphicsLib.dll"),e=LoadLibraryW(L"libEGL.dll"),s=LoadLibraryW(L"libGLESv2.dll");
