@@ -31,6 +31,7 @@
 | 原车 CarPlay 不再报“Apple CarPlay 连接错误” | 可用 |
 | 无线 CarPlay（iPhone） | **实验性，目前不成功**：iPhone 会打开我们的蓝牙服务、完成 iAP2 与芯片认证并拿到热点与连接地址，但至今没有向接收器 52100 端口发起 TCP 连接（0.11.1 / 0.14.4 日志均已确认） |
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用：需在安卓 HyperCar 中允许蓝牙访问热点共享，几轮后车机会拿到手机共享的 172.20.10.x 地址并连上（测试机 小米 17 Pro / HyperOS 4，CarWith 模式） |
+| 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **待实车验证**：已构建并校验，尚未在车机上安装测试；若车机记录的 31494215 版本高于 HZ 会被“已有更新版本”拒绝 |
 | 电话、ChatGPT 等语音应用 | 未完全验证 |
 | 其它车型 / IHU 版本 | 未验证 |
 
@@ -70,7 +71,9 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore
 
 `Install from USB` 不检查 part number 和版本字母，不需要联网；Homebrew 会读取 VBF 里的应用本体并自动装好启动图标。
 
-### 方式三：无 Homebrew 的冷启动封装安装（U 盘原生软件更新）
+### 方式三：无 Homebrew 的冷启动封装安装（U 盘原生软件更新）⚠️ 待实车验证
+
+> **状态：待验证。** 该 VBF 已构建并通过格式/校验脚本检查，但尚未在车机上实装；欢迎上车测试后反馈结果（或失败提示）。
 
 没有安装 Homebrew 的车机也可以安装：把封装成“软件件更新”格式的 VBF 放到 U 盘根目录，车机会弹出更新提示，确认安装后**下车断电锁车**几分钟，冷启动后应用即被安装。
 
