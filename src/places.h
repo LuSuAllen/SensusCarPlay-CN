@@ -48,8 +48,14 @@ static void look() {
     all=any;
     if(sum!=seen) {
         seen=sum;
-        ihu_log(L"[places] addresses of ours: %u",count);
-        for(U i=0;i<count;i++) { U a=0; parse(ours[i],a); ihu_log(L"[places]   %u: %s",i,inner(a) ? L"inside the car" : guests(a) ? L"a private network" : L"another"); }
+        ihu_log(L"[places] addresses of ours: %u, %u with a way out",count,way);
+        for(U i=0;i<count;i++) {
+            U a=0; parse(ours[i],a);
+            wchar_t w[16]; U n=0;
+            while(n<15 && ours[i][n]) { w[n]=(wchar_t)(unsigned char)ours[i][n]; n++; }
+            w[n]=0;
+            ihu_log(L"[places]   %u: %s %s",i,inner(a) ? L"inside the car" : guests(a) ? L"a private network" : L"another",w);
+        }
     }
 }
 // Connections to our door that the radio knows of. begun: the phone gets through to us, our answer not back to it.

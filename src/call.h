@@ -60,7 +60,7 @@ static DWORD run(void*) {
     const bool tells=finder::load();
     if(tells) finder::announce();
     static u8 alive[256]; static U why[4],times[4];
-    U at=1,round=0,here=0,askedAt=0,pause=0,tries=0,lookedAt=0;
+    U at=1,round=0,here=0,askedAt=0,pause=0,tries=0,lookedAt=0,gave=0;
     phone=phonePort=sent=refused=0; memset(alive,0,sizeof alive); memset(why,0,sizeof why); memset(times,0,sizeof times);
     while(!stop) {
         if(finder::joined) { tries=0; pause=3000; askedAt=GetTickCount(); Sleep(200); continue; }        // it is here
@@ -70,7 +70,7 @@ static DWORD run(void*) {
             lookedAt=GetTickCount()|1;
             places::look();
             look(224u<<24|251u);
-            if(const U g=giver()) look(g);
+            if(const U g=giver()) { look(g); if(h && !gave && ping(h,g,Patience)==0) { gave=1; ihu_log(L"[call] the phone that gives the internet answers: .%u",g&255); } }
             for(U i=1;i<255;i++) if(alive[i]) look(Net|i);
         }
         look(Net|at);

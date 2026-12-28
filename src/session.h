@@ -21,7 +21,10 @@ static unsigned heard;                                    // when the phone last
 static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0002";
 // What the phone draws for the driver display is left to the phone: Google Maps brings its own
 // picture there, Apple Maps the map with the route (both seen in the car).
-static const char MapUrl[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
+// Apple Maps' whole driver-display view carries its own turn card, which hides half of this small map. The plain
+// view has the map only; if the phone draws nothing for it, askMap() falls back to the whole view on the later tries.
+static const char MapUrl[]="maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user",
+                  MapUrlWhole[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
 static const char ListType[]="application/x-apple-binary-plist";
 enum : unsigned { Width=748, Height=856, MapWidth=640, MapHeight=480 };
 static bool openDoors() {
@@ -410,10 +413,11 @@ static unsigned mapAsked,mapTries,keyAt[2];
 static void askMap() {
     w.clear();
     Node *p=w.dict();
-    w.set(p,"uuid",MapId); w.set(p,"url",MapUrl);
+    const bool plain=mapTries<2;
+    w.set(p,"uuid",MapId); w.set(p,"url",plain ? MapUrl : MapUrlWhole);
     const bool shown=command("showUI",p);
     const bool key=wholePicture(MapId);
-    ihu_log(L"[events] asked for the driver display: %u %u",shown,key);
+    ihu_log(L"[events] asked for the driver display: %u %u, %s",shown,key,plain ? L"map only" : L"whole view");
     mapAsked=GetTickCount(); ++mapTries;
 }
 static void onEvents() {

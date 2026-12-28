@@ -95,10 +95,14 @@ extern "C" int ihu_main(void) {
     CreateMutexW(0,FALSE,L"SensusCarPlayReceiverRun");
     if(GetLastError()==183) return 1;
     path(file,base,L"odbiornik.txt");
+    wchar_t prev[320];
+    path(prev,base,L"odbiornik_prev.txt");
+    DeleteFileW(prev);
+    stick::copy(file,prev);                               // keep the report of the run before
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.14.0");
+    ihu_log(L"[receiver] SensusCarPlay 0.14.3");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
     else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }

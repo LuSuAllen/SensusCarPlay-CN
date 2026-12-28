@@ -16,7 +16,7 @@ sys.path.insert(0, str(ihu))
 import toolchain
 
 tc = toolchain.Ihu(str(ihu/'openihu'), str(out))
-tc.imports('coredll', [ihu/'openihu/spec/coredll.spec'])
+tc.imports('coredll', [ihu/'openihu/spec/coredll.spec', ihu/'coredll_auto.spec'])
 tc.cxx_imports('qt', shared/'qt.imports')
 obj = str(out/'main.o')
 subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +

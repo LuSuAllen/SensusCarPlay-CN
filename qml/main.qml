@@ -107,7 +107,7 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.14.0"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.14.3"
         }
         Text {
             id: help
@@ -149,13 +149,13 @@ Item {
                     color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                     Text {
                         anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
-                        text: index===3 ? (blue===1 ? "Stop test" : "Wireless test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
+                        text: index===3 ? (blue===1 ? "Stop test" : "Wireless test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : blue===1 ? "Use cable" : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
                     }
                     MouseArea { id: tap; anchors.fill: parent; 
-                        enabled: index===3 ? running!==1 || blue===1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1)
+                        enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                         onClicked: {
                             if(index===3) root.probe(5);
-                            else if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);
+                            else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
                             else if(sure) { sure=0; root.probe(4) }
                             else sure=1;
                         }

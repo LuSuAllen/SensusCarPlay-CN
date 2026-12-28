@@ -15,10 +15,24 @@ static bool copy(const wchar_t *from,const wchar_t *to) {
     return ok;
 }
 static wchar_t folder[300];
+// Each report saved to the stick carries the time it was made in its name: a later run then
+// does not write over the report of an earlier one. The time is the file's own (when the run
+// began); a file system without one falls back to the current local time.
+static void stampOf(wchar_t *out) {
+    WORD t[8]={0};                                       // SYSTEMTIME: year, month, weekday, day, hour, minute, second, ms
+    GetLocalTime((void*)t);
+    wsprintfW(out,L"%04u%02u%02u-%02u%02u%02u",t[0],t[1],t[3],t[4],t[5],t[6]);
+}
+static void datedName(const wchar_t *mark,const wchar_t *name,wchar_t *to) {
+    const wchar_t *dot=0; for(const wchar_t *p=name;*p;p++) if(*p==L'.') dot=p;
+    unsigned n=0; if(dot) { while(name+n<dot) { to[n]=name[n]; n++; } to[n++]=L'_'; for(const wchar_t *m=mark;*m;m++) to[n++]=*m; while(*dot) to[n++]=*dot++; }
+    else for(const wchar_t *p=name;*p;p++) to[n++]=*p;
+    to[n]=0;
+}
 static unsigned run(const wchar_t *base) {
     WIN32_FIND_DATAW entry;
     folder[0]=0;
-    wchar_t from[320],to[340];
+    wchar_t from[340],to[400];
     HANDLE h=FindFirstFileW(L"\\UH*",&entry);
     if(h==INVALID_HANDLE_VALUE) return 2;
     do {
@@ -38,9 +52,18 @@ static unsigned run(const wchar_t *base) {
     } while(!folder[0] && FindNextFileW(h,&entry));
     FindClose(h);
     if(!folder[0]) return 2;
-    const wchar_t *names[]={L"odbiornik.txt",L"view.log",L"bluetooth.txt",L"names.txt"};
+    wchar_t mark[24]; stampOf(mark);
+    static const struct { const wchar_t *name; bool dated; } files[]={
+        {L"odbiornik.txt",true},{L"odbiornik_prev.txt",true},{L"view.log",true},{L"view_prev.log",true},
+        {L"bluetooth.txt",true},{L"bluetooth_prev.txt",true},{L"names.txt",false}};
     unsigned good=0;
-    for(const wchar_t *name:names) { wsprintfW(from,L"%sdata\\%s",base,name); wsprintfW(to,L"%s\\%s",folder,name); if(copy(from,to)) ++good; }
+    for(auto &f:files) {
+        wchar_t out[80];
+        wsprintfW(from,L"%sdata\\%s",base,f.name);
+        if(f.dated) datedName(mark,f.name,out); else { unsigned i=0; for(;f.name[i];i++) out[i]=f.name[i]; out[i]=0; }
+        wsprintfW(to,L"%s\\%s",folder,out);
+        if(copy(from,to)) ++good;
+    }
     return good ? 1 : 3;
 }
 }

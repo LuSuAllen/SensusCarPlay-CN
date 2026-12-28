@@ -171,7 +171,7 @@ public:
     if(running==1 && now-changedAt>15000) state(3);
   }
   // The Bluetooth test: 0 none, 1 it works, 2 it is over, 3 gone without a word
-  int blue=0; DWORD blueAt=0; unsigned blueBeat=0;
+  int blue=0; DWORD blueAt=0; unsigned blueBeat=0; bool wiredAfterBlue=false;
   void readBlue() {
     if(!shared::area) return;
     auto &b=shared::area->blue;
@@ -181,6 +181,7 @@ public:
     if(blue==1 && running>1) b.stop=1;
     set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("far",(int)b.far);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
+    if(blue!=1 && wiredAfterBlue && running!=1) { wiredAfterBlue=false; ihu_log(L"[host] the wireless test is over: connecting by cable"); onProbe(1); }
   }
   // The picture of the middle screen: on as long as there is somebody to see it.
   void watch() {
@@ -193,12 +194,19 @@ public:
   int mainError=0;
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
-    if(what==2) { set("exported",(int)stick::run(g_base)); return; }
-    if(what==3) { if(shared::area) shared::area->stop=1; return; }
+    if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); return; }
+    if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
       if(!shared::area) return;
-      if(blue==1) { shared::area->blue.stop=1; return; }
+      if(blue==1) { wiredAfterBlue=false; shared::area->blue.stop=1; return; }
       if(running==1) return;
+    }
+    if(what==1 && blue==1) {
+      // Use the cable without waiting for the wireless test to end by hand: stop it, connect once it is over.
+      wiredAfterBlue=true;
+      if(shared::area) { shared::area->blue.stop=1; shared::area->stop=1; }
+      ihu_log(L"[host] the wireless test is stopped: connecting by cable once it is over");
+      return;
     }
     if(blue==1) return;
     if(what==4) {
@@ -214,7 +222,7 @@ public:
     }
     if((what!=1 && what!=5) || running==1) return;
     const bool air=what==5;
-    set("wiped",0); blue=0; set("blue",0);
+    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
@@ -398,7 +406,13 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sdata\\view.log", g_base);
   // A few runs in one file: the radio ends the app and starts it again as it likes.
   HANDLE old = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-  if (old != INVALID_HANDLE_VALUE) { const DWORD size = GetFileSize(old, 0); CloseHandle(old); if (size > 150000) DeleteFileW(path); }
+  if (old != INVALID_HANDLE_VALUE) {
+    const DWORD size = GetFileSize(old, 0); CloseHandle(old);
+    if (size > 600000) {
+      wchar_t prev[320]; wsprintfW(prev, L"%sdata\\view_prev.log", g_base);
+      DeleteFileW(prev); MoveFileW(path, prev);
+    }
+  }
   ihu_log_to_file(path);
   ihu_log(L"[host] SensusCarPlay in %s, arguments: %s", g_dir, ihu_cmdline ? ihu_cmdline : L"");
   read_arguments();

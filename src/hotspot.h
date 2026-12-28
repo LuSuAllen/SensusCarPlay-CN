@@ -21,7 +21,8 @@ static char name[34],key[66];
 static volatile U known,asking,over,devices,band;
 static volatile int mode=-1;                              // -1: not known
 static volatile U onSince,began,refused;                  // refused: it was told to go on and did not
-static U question,nameAt,modeAt,switchAt,switches;
+static volatile U restore,offAsked;                       // restore: put it back if we switched it on
+static U question,nameAt,modeAt,switchAt,switches,switched;
 static bool opened,useless;
 static U word(const u8 *p) { return p[0]|p[1]<<8|p[2]<<16|(U)p[3]<<24; }
 static bool library() {
@@ -47,11 +48,11 @@ static bool openBox() {
 }
 // On a thread of its own: the call waits for the other side, however long that takes.
 static DWORD ask(void*) {
-    static const U on=2;
+    static const U on=2,off=0;
     const U q=question,t=GetTickCount();
-    const int e=q==2 ? api.request(api.telematics,(int)Mode,0,0,2,4,(const u8*)&on) : api.request(api.telematics,(int)(q ? Mode : Name),0,0,0,0,0);
-    static int told[3]={-1,-1,-1};
-    if(e!=told[q] || q==2) { told[q]=e; ihu_log(L"[hotspot] %s: %d (0 is good), %u ms",q==2 ? L"told to go on" : q ? L"asked whether it is on" : L"asked for its name",e,GetTickCount()-t); }
+    const int e=q>=2 ? api.request(api.telematics,(int)Mode,0,0,2,4,(const u8*)(q==2 ? &on : &off)) : api.request(api.telematics,(int)(q ? Mode : Name),0,0,0,0,0);
+    static int told[4]={-1,-1,-1,-1};
+    if(e!=told[q] || q>=2) { told[q]=e; ihu_log(L"[hotspot] %s: %d (0 is good), %u ms",q==2 ? L"told to go on" : q==3 ? L"told to go off" : q ? L"asked whether it is on" : L"asked for its name",e,GetTickCount()-t); }
     __atomic_store_n(&asking,0u,__ATOMIC_RELEASE);
     return 0;
 }
@@ -77,6 +78,7 @@ static void answered(const u8 *m,U n) {
         if(now==2 && mode!=2) onSince=mode<0 ? t-60000 : t;
         mode=now;
         if(now==2) refused=0;
+        if(now!=2 && offAsked) restore=0;
     } else if(command==Name) {
         static char a[34],b[66]; static bool told;
         if(!good || size<0x70) { if(!told) ihu_log(L"[hotspot] its name is not told: result %d, kind %x, %u bytes",(int)word(m+10),word(m+26),size); told=true; return; }
@@ -152,15 +154,18 @@ static void overhear() {
 }
 // ---- one round, a tenth of a second
 static void step() {
-    static u8 m[Room];
+    static u8 m[Room]; static bool kept;
     const U t=GetTickCount();
     if(!began) began=t|1;
     if(!opened && !useless) opened=openBox();
+    if(restore && (!switched || mode!=2)) restore=0;
     if(opened && !__atomic_load_n(&asking,__ATOMIC_ACQUIRE)) {
         int q=-1;
-        if((mode==0 || mode==1) && switches<2 && (!switches || t-switchAt>15000)) { q=2; ++switches; switchAt=t; modeAt=t-1000; }
-        else if(!modeAt || (int)(t-modeAt)>(mode==2 ? 10000 : 2000)) { q=1; modeAt=t|1; }
-        else if(!nameAt || (int)(t-nameAt)>5000) { q=0; nameAt=t|1; }
+        if(restore && switched && mode==2) { if(!offAsked) { q=3; offAsked=1; switchAt=t; } }
+        else if(!restore && !switched && mode==0 && switches<2 && (!switches || t-switchAt>15000)) { q=2; switched=1; ++switches; switchAt=t; modeAt=t-1000; }
+        else if(!restore && !switched && mode==1 && switches<2 && !kept) { kept=1; ihu_log(L"[hotspot] the car's Wi-Fi is in a network: the hotspot is left off"); }
+        if(q<0 && (!modeAt || (int)(t-modeAt)>(mode==2 ? 10000 : 2000))) { q=1; modeAt=t|1; }
+        if(q<0 && (!nameAt || (int)(t-nameAt)>5000)) { q=0; nameAt=t|1; }
         if(q>=0) { asking=1; question=(U)q; HANDLE h=CreateThread(0,0,ask,0,0,0); if(h) CloseHandle(h); else asking=0; }
     }
     if(switches==2 && mode!=2 && t-switchAt>15000 && !refused) { refused=1; ihu_log(L"[hotspot] the car does not switch it on"); }
