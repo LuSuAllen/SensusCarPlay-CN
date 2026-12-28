@@ -70,6 +70,22 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore
 
 `Install from USB` 不检查 part number 和版本字母，不需要联网；Homebrew 会读取 VBF 里的应用本体并自动装好启动图标。
 
+### 方式三：无 Homebrew 的冷启动封装安装（U 盘原生软件更新）
+
+没有安装 Homebrew 的车机也可以安装：把封装成“软件件更新”格式的 VBF 放到 U 盘根目录，车机会弹出更新提示，确认安装后**下车断电锁车**几分钟，冷启动后应用即被安装。
+
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-Source/releases) 下载 `SensusCarPlay_v0.14.5-alpha_coldstart.vbf`，放到 FAT32 U 盘的**根目录**（不要放进子文件夹，也不要和别的 VBF 同时放根目录）。
+2. 把 U 盘插到车机 USB 口，等车机弹出软件更新提示（与官方软件更新相同）→ 确认安装 → 等待完成。
+3. 拔掉 U 盘，**下车、熄火锁车**，等 5 分钟以上让车机彻底断电。
+4. 重新上车启动，在应用列表/桌面查找 SensusCarPlay 并打开；首次打开会自动发起有线连接。
+
+说明与限制：
+
+* 这个 VBF 沿用社区 App Store 使用的 `31494215` 软件件外壳（VBF 2.5、EXE），载荷为本仓库 0.14.5 的应用包（`0x000000E9.zip`）；软件件版本字母为 `HZ`（高于 App Store v18 的 `GI`），以避开“已有更新版本”的拒绝。
+* 如果车机上 `31494215` 记录的版本已经高于 `HZ`（或之后装过更高版本），原生更新会拒绝以“已有更新版本”为由的安装，此时只能改用方式一或方式二。
+* **此路径尚未在实车上验证**，封装格式参考社区 App Store（OpenSensus）的 VBF；上车测试后请反馈结果。
+* 封装与校验脚本在 [tools/coldstart/](tools/coldstart/)：`build_coldstart.py`（由任意可用的 31494215 外壳 + 本仓库应用 zip 重建）与 `verify_coldstart.py`（独立校验 CRC/描述符/应用包）。
+
 ### 手动装过之后如何更新
 
 0.14.5 首次启动时会把自身版本（PackageID `0x000000E9`、`versionCode`、构建号）写入 Homebrew 的 `\HDD3\Qt\0x000000C1\data\installed.json`，并带上本仓库地址。只要在 Homebrew 里按方式一添加了 `LuSuAllen/SensusCarPlay-Source` 仓库，就能看到更新并一键升级。
@@ -134,6 +150,7 @@ bash tests/run.sh
 | `src/shared.h` | 两个进程共享的内存 |
 | `tests/` | 模拟手机与车机 |
 | `host/`, `ihu/`, `tools/` | 车机编译所需 |
+| `tools/coldstart/` | 无 Homebrew 冷启动封装 VBF 的构建与校验 |
 
 ## 已知问题与后续
 
