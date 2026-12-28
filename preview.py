@@ -33,6 +33,7 @@ states = {
     'bad': dict(running=2, ms=180000, step=6, wall=5, shownToPhone=65536+100, phone=1, asked=404, joined=1, verified=2, chip=65536, offers=2, exported=2, mainError=130, mapDecoder=65666),
     'play': dict(running=1, ms=20000, step=5, wall=1, shownToPhone=1, phone=1, asked=200, joined=1, verified=1, chip=1, session=1, offers=1, live=1, now=1, playing=1),
 }
+home_calls = {'start': [1], 'plug': [3], 'call': [3], 'good': [1], 'bad': [1], 'play': None}
 def find(item, name):
     for child in item.childItems():
         if child.objectName() == name:
@@ -44,45 +45,88 @@ def press(name):
     b = find(root, name)
     p = b.mapToItem(root, QPointF(b.width()/2, b.height()/2)).toPoint()
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, p)
+def setstate(state):
+    for key in good:
+        root.setProperty(key, state.get(key, 0))
+    QTest.qWait(60)
 root.setProperty('nativeHost', 1); root.setProperty('activePane', 1)
-for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
-    for key, value in zip(('full', 'placeX', 'placeY', 'placeWidth', 'placeHeight'), (full, *box)):
-        root.setProperty(key, value)
-    for name, state in states.items():
-        for key in good:
-            root.setProperty(key, state.get(key, 0))
-        QTest.qWait(60)
-        assert view.grabWindow().save(str(base/f'out/{name}-{"full" if full else "tile"}.png'))
-        if full:
-            calls.clear()
-            if name == 'play':
-                a, b = QPoint(10+100, 56+200), QPoint(10+300, 56+500)
-                QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(view, b); QTest.qWait(30); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, b)
-                told = [((c & 1023), c >> 10 & 1023, c >> 20) for c in calls]
-                assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
-                continue
-            press('button0'); press('button1')
-            assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
-            calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
-            press('button2'); assert not first and calls == ([] if state.get('running') == 1 else [4]), (name, first, calls)
-            calls.clear(); press('button3'); assert calls == ([] if state.get('running') == 1 else [5]), (name, calls)
-            for blue, step in [(1, 1), (1, 2), (1, 4)]+[(1, i) for i in (7, 8, 9)]+[(2, i) for i in range(1, 10)]+[(3, 2)] if name == 'start' else []:
-                root.setProperty('blue', blue); root.setProperty('blueStep', step); root.setProperty('far', 0 if blue == 2 and step < 9 else (0, 2, 7)[step % 3]); QTest.qWait(20)
-                calls.clear(); press('button0'); press('button1'); press('button3'); assert calls == [1, 2, 5], (blue, step, calls)
-                if step in (2, 7, 8, 9): view.grabWindow().save(str(base/f'out/bluetooth-{blue}-{step}.png'))
-            if name in ('call', 'good'):    # without a cable: the receiver works at the same time
-                root.setProperty('blueStep', 9); root.setProperty('knocks', 1); root.setProperty('blue', 1 if name == 'call' else 2); QTest.qWait(20)
-                calls.clear(); press('button0'); press('button3'); assert calls == [1, 5], (name, calls)
-                view.grabWindow().save(str(base/f'out/air-{name}.png'))
-            root.setProperty('blue', 0)
-            root.setProperty('wiped', 2); QTest.qWait(20)
-            for b in ('button0', 'button1', 'button2', 'button3'):
-                for t in find(root, b).childItems():
-                    assert not t.property('text') or t.width() < find(root, b).width()-8, (name, t.property('text'), t.width())
-            root.setProperty('wiped', 0)
-            for i in range(9):
-                row = find(root, f'row{i}')
-                assert row.property('text') and row.width() < 470, (name, i, row.property('text'), row.width())
+for key, value in zip(('full', 'placeX', 'placeY', 'placeWidth', 'placeHeight'), (1, 10, 56, 748, 856)):
+    root.setProperty(key, value)
+
+# ---- simple page (default, for ordinary users) ----
+assert not root.property('eng')
+for name, state in states.items():
+    setstate(state)
+    assert view.grabWindow().save(str(base/f'out/simple-{name}.png'))
+    assert find(root, 'simplePage').property('visible')
+    for obj in ('homeTitle', 'homeDesc'):
+        item = find(root, obj)
+        assert item.property('text') and item.width() <= 652 + 1, (name, obj, item.width())
+    if home_calls[name] is None:
+        continue                                   # the phone picture covers the page while playing
+    hb = find(root, 'homeButton')
+    for t in hb.childItems():
+        assert not t.property('text') or t.width() < hb.width()-16, (name, t.property('text'), t.width())
+    calls.clear(); press('homeButton'); assert calls == home_calls[name], (name, calls)
+    calls.clear(); press('homeSave'); assert calls == [2], (name, calls)
+
+# hidden entry: four taps on the version do nothing, the fifth opens the engineering page
+setstate(states['start'])
+for _ in range(4):
+    press('engEntry'); QTest.qWait(20)
+assert root.property('eng') is False
+press('engEntry'); QTest.qWait(40)
+assert root.property('eng') is True, 'hidden engineering entry did not open'
+assert find(root, 'engPage').property('visible') and not find(root, 'simplePage').property('visible')
+assert view.grabWindow().save(str(base/'out/eng-enter.png'))
+
+# ---- engineering mode: the former full interface ----
+for name, state in states.items():
+    setstate(state)
+    assert view.grabWindow().save(str(base/f'out/{name}-full.png'))
+    calls.clear()
+    if name == 'play':
+        a, b = QPoint(10+100, 56+200), QPoint(10+300, 56+500)
+        QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(view, b); QTest.qWait(30); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, b)
+        told = [((c & 1023), c >> 10 & 1023, c >> 20) for c in calls]
+        assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
+        continue
+    press('button0'); press('button1')
+    assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
+    calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
+    press('button2'); assert not first and calls == ([] if state.get('running') == 1 else [4]), (name, first, calls)
+    calls.clear(); press('button3'); assert calls == ([] if state.get('running') == 1 else [5]), (name, calls)
+    for blue, step in [(1, 1), (1, 2), (1, 4)]+[(1, i) for i in (7, 8, 9)]+[(2, i) for i in range(1, 10)]+[(3, 2)] if name == 'start' else []:
+        root.setProperty('blue', blue); root.setProperty('blueStep', step); root.setProperty('far', 0 if blue == 2 and step < 9 else (0, 2, 7)[step % 3]); QTest.qWait(20)
+        calls.clear(); press('button0'); press('button1'); press('button3'); assert calls == [1, 2, 5], (blue, step, calls)
+        if step in (2, 7, 8, 9): view.grabWindow().save(str(base/f'out/bluetooth-{blue}-{step}.png'))
+    if name in ('call', 'good'):    # without a cable: the receiver works at the same time
+        root.setProperty('blueStep', 9); root.setProperty('knocks', 1); root.setProperty('blue', 1 if name == 'call' else 2); QTest.qWait(20)
+        calls.clear(); press('button0'); press('button3'); assert calls == [1, 5], (name, calls)
+        view.grabWindow().save(str(base/f'out/air-{name}.png'))
+    root.setProperty('blue', 0)
+    root.setProperty('wiped', 2); QTest.qWait(20)
+    for b in ('button0', 'button1', 'button2', 'button3'):
+        for t in find(root, b).childItems():
+            assert not t.property('text') or t.width() < find(root, b).width()-8, (name, t.property('text'), t.width())
+    root.setProperty('wiped', 0)
+    for i in range(9):
+        row = find(root, f'row{i}')
+        assert row.property('text') and row.width() < 470, (name, i, row.property('text'), row.width())
+
+# back to the simple page from engineering mode
+setstate(states['start'])
+calls.clear(); press('engBack'); QTest.qWait(40)
+assert root.property('eng') is False and find(root, 'simplePage').property('visible') and not find(root, 'engPage').property('visible')
+assert not calls
+view.grabWindow().save(str(base/'out/eng-back.png'))
+
+# ---- tile card ----
+for key, value in zip(('full', 'placeX', 'placeY', 'placeWidth', 'placeHeight'), (0, 10, 200, 748, 397)):
+    root.setProperty(key, value)
+for name, state in states.items():
+    setstate(state)
+    assert view.grabWindow().save(str(base/f'out/{name}-tile.png'))
 view.grabWindow().save(str(base/'out/live-tile.png'))
 asked = []
 root.wantsFullScreen.connect(lambda: asked.append(1))

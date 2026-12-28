@@ -13,7 +13,7 @@ and cold-booted, the IHU loads the zip from HDD7\\apl\\ and installs the app.
 
 Usage:
   build_coldstart.py --template <31494215 wrapper vbf> --zip <package zip>
-                     --version HZ --out <out.vbf> [--name SensusCar_0.14.5-alpha]
+                     --version HZ --out <out.vbf> [--name SensusCar_0.14.6-alpha]
 
 The template is any working 31494215 wrapper VBF (e.g. the App Store's
 AppStore_v18.vbf).  Only the payload zip and the payload file name / version
@@ -177,7 +177,7 @@ def main():
     ap.add_argument("--version", required=True, help="two uppercase letters, e.g. HZ")
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default="SensusCarPlay", help="app name used in the output name")
-    ap.add_argument("--app-version", default="0.14.5-alpha")
+    ap.add_argument("--app-version", default="0.14.6-alpha")
     a = ap.parse_args()
 
     if not re.fullmatch(r"[A-Z]{2}", a.version):

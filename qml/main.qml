@@ -52,6 +52,8 @@ Item {
     property int hotspot: 0
     property int knocks: 0
     property int far: 0
+    property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
+    property string versionText: "0.14.6"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -93,86 +95,229 @@ Item {
         row("中控画面", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "错误 "+mainError),
         row("仪表地图", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "已绘制   •   "+mapDrawn, mapDisplay ? "显示错误 "+mapDisplay : "解码错误 "+(mapDecoder&65535))
     ]
+    // ------- 普通用户界面（简洁版） -------
+    property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
+    property string homeChip: blue===1 ? "无线测试" :
+        running===1 ? (now ? "已连接" : saving ? "保存中" : "连接中") :
+        running===2 ? (problem ? "未启动" : "已断开") :
+        homeError ? "异常" : "未连接"
+    property string homeDot: homeError ? "#FF8E7A" : (running===1 && blue!==1) ? "#6FE38F" : "#FFC46B"
+    property string homeTitle: blue===1 ? "无线测试中" :
+        running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : (phone || joined) ? "正在连接 iPhone" : "正在连接 iPhone") :
+        running===2 ? (problem ? "无法启动" : "已断开") :
+        homeError ? "连接异常" : "未连接"
+    property string homeDesc: blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
+            blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
+            blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
+            far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
+        running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "画面、声音与仪表地图已就绪。" :
+            step<2 ? "正在准备接收器，请稍候。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
+        running===2 ? (problem ? "接收器无法启动，请重新连接；若仍不行，请打开工程模式保存日志。" :
+            live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
+        homeError ? "连接意外停止，请点下方按钮重试；若仍不行，请在工程模式保存日志。" :
+        "用数据线连接 iPhone，然后点下方按钮开始。"
+    property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
+    property bool homeButtonQuiet: blue!==1 && running===1
+    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘" : exported===3 ? "日志保存失败" : "保存日志到 U 盘"
     // 磁贴卡片上的状态文字
     property bool tileBad: blue===3 || running===3 || running===4 || (blue!==1 && running===2 && problem!==0)
     property string tileStatus: blue===1 ? "无线测试中" :
-        running===1 ? (now ? "CarPlay 已连接" : saving ? "正在保存日志" : "连接中") :
-        running===2 ? (live ? "已断开" : "接收器已停止") : running===3 || running===4 ? "接收器异常" : "等待连接"
-    property string tileDesc: blue===1 ? "正在测试无线 CarPlay，可进入全屏停止测试并改用有线连接。" :
-        running===1 ? (now ? "中控画面正在运行，点下方卡片可切回全屏。" : saving ? "正在把日志保存到 U 盘，请勿拔出。" : "正在连接，请解锁 iPhone 并允许 CarPlay。") :
-        running===2 ? "请重新插线，再点下方卡片打开全屏进行连接。" :
-        running===3 || running===4 ? "接收器异常，点下方卡片进入全屏查看并保存日志。" :
-        "点下方卡片打开全屏，开始有线 CarPlay。"
-    property string tileButton: running===1 && now ? "继续 CarPlay  ›" : "打开全屏  ›"
+        running===1 ? (now ? "CarPlay 已连接" : saving ? "正在保存日志" : "正在连接") :
+        running===2 ? (live ? "已断开" : "未连接") : running===3 || running===4 ? "接收器异常" : "未连接"
+    property string tileDesc: blue===1 ? "正在测试无线 CarPlay，打开全屏可停止测试或改用有线连接。" :
+        running===1 ? (now ? "CarPlay 正在运行，点下方按钮回到全屏。" : saving ? "正在把日志保存到 U 盘，请勿拔出。" : "正在连接 iPhone，请解锁并允许 CarPlay。") :
+        running===2 ? "重新插好数据线，点下方按钮打开全屏重新连接。" :
+        running===3 || running===4 ? "连接异常，点下方按钮打开全屏重试或保存日志。" :
+        "点下方按钮打开全屏，用数据线连接 iPhone。"
+    property string tileButton: running===1 && now ? "继续 CarPlay  ›" : "打开  ›"
     Rectangle {
         id: pane
         visible: activePane || !nativeHost
         x: placeX; y: placeY
         width: placeWidth || root.width; height: placeHeight || root.height
         color: "#07131d"; clip: true
-        Text {
-            id: title
-            x: 28; y: 24; font.pixelSize: 32; color: "white"; text: "SensusCarPlay"
-        }
-        Text {
-            anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
-            font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" 秒" : "0.14.5"
-        }
-        Text {
-            id: help
-            x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
-            wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
-            text: full || !nativeHost || running || blue ? (blue ? blueGuide : guide) : "点按打开全屏。"
-        }
-        Column {
-            visible: !!full || !nativeHost
-            x: 28; anchors.top: help.bottom; anchors.topMargin: 22; width: parent.width-56
-            Repeater {
-                model: 9
+
+        // ======== 普通用户界面（简洁版） ========
+        Item {
+            id: simplePage
+            objectName: "simplePage"
+            anchors.fill: parent
+            visible: (!!full || !nativeHost) && !root.eng
+            Rectangle {
+                anchors.fill: parent; color: "#07131D"
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#0E2434" }
+                    GradientStop { position: 0.45; color: "#091925" }
+                    GradientStop { position: 1.0; color: "#07131D" }
+                }
+            }
+            Text {
+                id: brand
+                x: 36; y: 26; font.pixelSize: 25; font.bold: true; color: "#DCEBF4"
+                text: "SensusCarPlay"
+            }
+            Rectangle {
+                id: homeChipBox
+                anchors.right: parent.right; anchors.rightMargin: 36; y: 20
+                height: 44; radius: 22; width: chipRow.width + 40
+                color: "#10222F"; border.color: "#234355"; border.width: 1
+                Row {
+                    id: chipRow; anchors.centerIn: parent; spacing: 10
+                    Rectangle { width: 12; height: 12; radius: 6; anchors.verticalCenter: parent.verticalCenter; color: homeDot }
+                    Text { objectName: "homeChip"; font.pixelSize: 21; color: "#DCEBF4"; text: homeChip }
+                }
+            }
+            Image {
+                id: hero
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(parent.height * 0.13)
+                width: 168; height: 168
+                source: "../tile.png"; sourceSize: Qt.size(168, 168); smooth: true
+            }
+            Text {
+                id: homeTitleText
+                objectName: "homeTitle"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: hero.bottom; anchors.topMargin: 4
+                width: Math.min(parent.width - 96, 640)
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                font.pixelSize: 46; font.bold: true; color: "#FFFFFF"
+                text: root.homeTitle
+            }
+            Text {
+                id: homeDescText
+                objectName: "homeDesc"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: homeTitleText.bottom; anchors.topMargin: 14
+                width: Math.min(parent.width - 80, 640)
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                font.pixelSize: 26; lineHeight: 1.25; color: "#A7BCCA"
+                text: root.homeDesc
+            }
+            Rectangle {
+                id: homeButton
+                objectName: "homeButton"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 140
+                width: parent.width - 96; height: 100; radius: 26
+                color: homeButtonQuiet ? "#12283A" : "#63D97E"
+                border.color: homeButtonQuiet ? "#2F556D" : "#63D97E"; border.width: 2
+                opacity: homeTap.pressed ? 0.85 : 1.0
+                Text {
+                    anchors.centerIn: parent
+                    font.pixelSize: 32; font.bold: true
+                    color: homeButtonQuiet ? "#E6F2F8" : "#04121C"
+                    text: homeButtonText
+                }
+                MouseArea {
+                    id: homeTap; anchors.fill: parent
+                    onClicked: {
+                        if(blue===1) root.probe(1);
+                        else if(running===1) root.probe(3);
+                        else root.probe(1);
+                    }
+                }
+            }
+            Item {
+                id: footer
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 46
+                width: parent.width - 72; height: 44
                 Item {
-                    width: parent.width; height: 54
-                    Rectangle { width: parent.width; height: 1; color: "#1d3444" }
-                    Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 25; color: "white"; text: rows[index][0] }
-                    Text {
-                        objectName: "row"+index
-                        anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 25
-                        color: ["#9db6c4","#44dec4","#ffca81"][rows[index][2]]; text: rows[index][1]
+                    id: saveItem
+                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
+                    width: saveLabel.width; height: 44
+                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: "#7C96A7"; text: saveText }
+                    MouseArea { objectName: "homeSave"; anchors.fill: parent; onClicked: root.probe(2) }
+                }
+                Item {
+                    id: verItem
+                    anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right
+                    width: verLabel.width + 24; height: 44
+                    property int taps: 0
+                    Timer { id: tapReset; interval: 2500; onTriggered: verItem.taps = 0 }
+                    Text { id: verLabel; anchors.centerIn: parent; font.pixelSize: 18; color: "#55707F"; text: "v" + versionText }
+                    MouseArea {
+                        objectName: "engEntry"; anchors.fill: parent
+                        onClicked: { verItem.taps++; tapReset.restart();
+                            if(verItem.taps>=5) { verItem.taps=0; tapReset.stop(); root.eng=true } }
                     }
                 }
             }
         }
-        Text {
-            visible: !!full || !nativeHost
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 124; x: 28; width: parent.width-56
-            wrapMode: Text.WordWrap; font.pixelSize: 17; color: "#7f98a6"
-            text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
-        }
-        Row {
-            visible: !!full || !nativeHost
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 12
-            Repeater {
-                model: 4
-                Rectangle {
-                    objectName: "button"+index
-                    width: (pane.width-92)/4; height: 80; radius: 12
-                    color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
-                        text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘","保存失败"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+
+        // ======== 工程模式（保留原有界面） ========
+        Item {
+            id: engPage
+            objectName: "engPage"
+            anchors.fill: parent
+            visible: (!!full || !nativeHost) && root.eng
+            Rectangle { anchors.fill: parent; color: "#07131d" }
+            Text {
+                id: title
+                x: 28; y: 24; font.pixelSize: 32; color: "white"; text: "SensusCarPlay"
+            }
+            Text {
+                id: engHead
+                objectName: "engBack"
+                anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
+                font.pixelSize: 22; color: "#9db6c4"
+                text: (running===1 ? Math.floor(ms/1000)+" 秒" : versionText) + "  ·  退出工程模式 ›"
+                MouseArea { anchors.fill: parent; onClicked: root.eng = false }
+            }
+            Text {
+                id: help
+                x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
+                text: blue ? blueGuide : guide
+            }
+            Column {
+                x: 28; anchors.top: help.bottom; anchors.topMargin: 22; width: parent.width-56
+                Repeater {
+                    model: 9
+                    Item {
+                        width: parent.width; height: 54
+                        Rectangle { width: parent.width; height: 1; color: "#1d3444" }
+                        Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 25; color: "white"; text: rows[index][0] }
+                        Text {
+                            objectName: "row"+index
+                            anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 25
+                            color: ["#9db6c4","#44dec4","#ffca81"][rows[index][2]]; text: rows[index][1]
+                        }
                     }
-                    MouseArea { id: tap; anchors.fill: parent; 
-                        enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
-                        onClicked: {
-                            if(index===3) root.probe(5);
-                            else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
-                            else if(sure) { sure=0; root.probe(4) }
-                            else sure=1;
+                }
+            }
+            Text {
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 124; x: 28; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 17; color: "#7f98a6"
+                text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
+            }
+            Row {
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 12
+                Repeater {
+                    model: 4
+                    Rectangle {
+                        objectName: "button"+index
+                        width: (pane.width-92)/4; height: 80; radius: 12
+                        color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
+                        Text {
+                            anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘","保存失败"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                        }
+                        MouseArea { id: tap; anchors.fill: parent;
+                            enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                            onClicked: {
+                                if(index===3) root.probe(5);
+                                else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
+                                else if(sure) { sure=0; root.probe(4) }
+                                else sure=1;
+                            }
                         }
                     }
                 }
             }
         }
+
         // The host draws the phone's picture over this, whole screen only.
         Rectangle {
             objectName: "carplay"
@@ -207,28 +352,32 @@ Item {
         Rectangle {
             id: tileSurface
             objectName: "tileSurface"
-            anchors.fill: parent; radius: 20
-            color: "#0B1B29"; border.color: "#1D3A4C"; border.width: 2
+            anchors.fill: parent; radius: 22
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#10283A" }
+                GradientStop { position: 1.0; color: "#0A1A27" }
+            }
+            border.color: "#1E3E52"; border.width: 2
             clip: true
             Image {
                 objectName: "tileIcon"
                 source: "../tile.png"
-                x: 56; y: 42; width: 78; height: 78; sourceSize: Qt.size(78, 78); smooth: true
+                x: 56; y: 42; width: 84; height: 84; sourceSize: Qt.size(84, 84); smooth: true
             }
-            Rectangle { x: 148; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
+            Rectangle { x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
             Text {
-                x: 168; y: 26; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "SensusCarPlay"
-            }
-            Text {
-                x: 150; y: 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
+                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "SensusCarPlay"
             }
             Text {
-                x: 56; y: 150; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
+                x: 154; y: 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
+            }
+            Text {
+                x: 56; y: 152; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
                 elide: Text.ElideRight; text: tileDesc
             }
             Rectangle {
                 objectName: "tileOpen"
-                x: 40; y: parent.height - 98; width: parent.width - 80; height: 64; radius: 14; color: "#63D97E"
+                x: 40; y: parent.height - 98; width: parent.width - 80; height: 64; radius: 16; color: "#63D97E"
                 Text {
                     anchors.centerIn: parent; font.pixelSize: 26; font.bold: true; color: "#04121C"; text: tileButton
                 }
