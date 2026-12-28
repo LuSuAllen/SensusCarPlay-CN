@@ -32,7 +32,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 0.14.3");
+    ihu_log(L"[bluetooth] SensusCarPlay 0.14.4");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
@@ -48,7 +48,7 @@ extern "C" int ihu_main(void) {
         if(lookAt && (int)(GetTickCount()-lookAt)<1000) return;
         lookAt=GetTickCount()|1;
         // The inner address when there is no other: a guest did not get there in our tests, but the car needs no phone for its internet.
-        places::look(); net.ips=places::way ? places::way : places::count; net.all=places::all; b.way=places::way;
+        places::look(); net.ips=places::way ? places::way : places::count; net.all=places::all; net.way=places::way; b.way=places::way;
         unsigned half,up;
         places::knocks(net.port,half,up);
         if(half!=begunSeen || up!=upSeen) { begunSeen=half; upSeen=up; ihu_log(L"[places] at our door: %u begun and not finished, %u open",half,up); }
