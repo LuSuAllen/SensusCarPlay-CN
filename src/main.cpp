@@ -148,7 +148,7 @@ public:
   void onDid() { whole.ends(); look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void askFull() { ihu_log(L"[host] asking for full screen, %u", whole.asked); if (sysui) ivi.full_screen(sysui); }
-  void onFull() { whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
+  void onFull() { leftAlone=false; whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
 
   check::Status seen={};
   DWORD readAt=0,changedAt=0;
@@ -198,22 +198,21 @@ public:
   int mainError=0;
   // "Start with the car": the radio opens an app that was in the fourth tile by itself, and it listens then. A receiver
   // that works already is seen within a second.
-  DWORD autoAt=0; unsigned fullSeen=0; DWORD fullAgain=0;
+  DWORD autoAt=0; unsigned fullSeen=0;
   void automatic() {
     const DWORD now=GetTickCount();
     if(autoAt && (int)(now-autoAt)>=0) {
       autoAt=0;
       if(!running && blue!=1) { ihu_log(L"[host] start with the car: listening for the phone"); onProbe(1); }
     }
-    // The phone has come, and CarPlay shall be seen
+    // The phone has come. Never pull the app forward after the driver has left it (Home / another app).
     if(!shared::area) return;
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
       ihu_log(L"[host] the phone has come, state %u",last.state);
-      if(last.state==TILE) whole.touched(now); else if(last.state!=FULL) { askFull(); fullAgain=(now+1200)|1; }
+      if(last.state==TILE && !leftAlone) whole.touched(now);
     }
-    if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
@@ -256,6 +255,7 @@ public:
     }
     if((what!=1 && what!=5) || running==1) return;
     const bool air=what==5;
+    leftAlone=false;
     set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
@@ -297,7 +297,7 @@ protected:
     if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
     readStatus(); readBlue(); automatic();
     // By itself at launch: plug in the iPhone and the car starts here, no tap needed.
-    if (!autoConnect && running == 0 && blue != 1 && shared::area) {
+    if (!autoConnect && running == 0 && blue != 1 && shared::area && boot::wanted(g_base)) {
       const check::Status &s = shared::area->status;
       const bool busy = s.magic == check::Magic && s.step && s.step != check::StepDone;
       autoConnect = true;
@@ -309,7 +309,7 @@ protected:
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
     // Not after Home, or nobody could leave it.
     if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
-    if (last.state == TILE && whole.ask(GetTickCount())) askFull();
+    if (!leftAlone && last.state == TILE && whole.ask(GetTickCount())) askFull();
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -346,7 +346,9 @@ private:
   {
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
     if (memcmp(&l, &last, sizeof l)) {
+      const bool wasFull = last.state == FULL;
       last = l;
+      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; ihu_log(L"[host] left alone: not asking for the whole screen again"); }
       if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
@@ -385,6 +387,7 @@ private:
   unsigned frames;
   int settle, blank;
   FullScreen whole;
+  bool leftAlone = false;                                /* the driver pressed Home or opened another app */
   bool autoConnect = false;                              /* the cable was started by itself at launch */
 };
 

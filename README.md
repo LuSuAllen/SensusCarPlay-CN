@@ -10,7 +10,7 @@
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本基于上游 `1.0.0-beta`（提交 `a7c0166`），并保留本分支的中文简洁主界面、磁贴状态卡片、启动自动连接、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.1-beta-cn`，基于上游 `1.0.0-beta`（提交 `a7c0166`），并保留本分支的中文简洁主界面、磁贴状态卡片、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -33,14 +33,20 @@
 | 收音机与 CarPlay 互相切换 | 上游 0.16.0 起可用；本分支未单独实车复测 |
 | 方向盘播放/上一曲/下一曲按键 | 上游 0.17.0 起在 CarPlay 为音源时也可用；本分支未单独实车复测 |
 | 车机“CarPlay”磁贴直接打开本应用 | 上游 0.21.1 起；本分支未单独实车复测 |
-| 随车启动（工程模式里的开关） | 上游 1.0.0-beta 新增，**尚未实车验证**；会改写应用自己的 `ManifestFile.ini` 中 `ServiceProcessName1` 行的注释符 |
+| 随车启动（工程模式里的开关） | 上游 1.0.0-beta 新增，**尚未实车验证**；会改写应用自己的 `ManifestFile.ini` 中 `ServiceProcessName1` 行的注释符。1.0.1 起：开启后车机启动时接收器自动运行并等待手机，手机断开约 3 秒后接收器自动停止，不再持续广播等待重连 |
 | 复制屏幕程序到 U 盘（适配 DiPO，让原车 CarPlay 不出声/不报错） | 上游 0.15.2 起；格式已可用，具体 DiPO 适配待反馈 |
 | 无线 CarPlay（iPhone） | **实验性，目前不成功**：iPhone 会打开我们的蓝牙服务、完成 iAP2 与芯片认证并拿到热点与连接地址，但至今没有向接收器 52100 端口发起 TCP 连接（0.11.1 / 0.14.4 / 0.14.6 日志均已确认） |
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用：需在安卓 HyperCar 中允许蓝牙访问热点共享，几轮后车机会拿到手机共享的 172.20.10.x 地址并连上（测试机 小米 17 Pro / HyperOS 4，CarWith 模式） |
-| 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **待实车验证**：已构建并校验，尚未在车机上安装测试；若车机记录的 31494215 版本高于 IB 会被“已有更新版本”拒绝 |
+| 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **待实车验证**：已构建并校验，尚未在车机上安装测试；若车机记录的 31494215 版本高于 IC 会被“已有更新版本”拒绝 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.0-beta-cn 的改动：
+1.0.1-beta-cn 的改动：
+
+* **按 Home 或打开其他应用后，不再被自动拉回全屏 CarPlay**：1.0.0 中手机连上、或车机屏幕上出现/选中 CarPlay 时，应用会反复把自己切回前台并继续请求全屏（切到 CarPlay Plus 等其他应用一段时间后也会被抢回）。1.0.1 去掉了这些自动抢占：只有点磁贴卡片上的按钮重新打开应用时才允许请求全屏。
+* **手机断开后接收器自动停止**：以前接收器会一直运行并持续广播 CarPlay 服务，手机反复回连；1.0.1 在手机断开约 3 秒后停止接收器，不再自动重新等待连接。
+* **启动自动连接只在“随车启动”开启时生效**：关闭“随车启动”后，打开应用或车机自动拉起窗口都不会擅自发起连接，需要手动点“连接 CarPlay”；开启“随车启动”时由车机在点火后拉起接收器并自动连接。
+
+1.0.0-beta-cn 的改动（历史）：
 
 * **合入上游 1.0.0-beta 核心**：加入上游 0.14.1 ～ 1.0.0-beta 期间的全部修复与功能（全屏请求更稳、切换音源后窗口重开、方向盘按键、电话、收音机与 CarPlay 互切、CarPlay 磁贴打开本应用、仪表地图更高、DiPO 适配文件复制、随车启动等）。
 * **保留本分支的改动**：中文简洁主界面（大状态 + 大按钮 + 一句提示）、桌面文字状态卡片、隐藏式工程模式（主界面右下角版本号连点 5 次进入）、启动后自动发起一次有线连接、首次启动自动登记到 Homebrew 已安装列表（后续可在 Homebrew 内更新）、冷启动封装 VBF、日志轮转与 `*_prev` 备份。
@@ -82,7 +88,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore
 
 ### 方式二：U 盘手动安装（VBF）
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-Source/releases) 下载 `SensusCarPlay_v1.0.0-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-Source/releases) 下载 `SensusCarPlay_v1.0.1-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
 2. 把 U 盘插到车上，等几秒。
 3. 打开 **Homebrew → Repositories（仓库） → Install from USB（从 U 盘安装）**，进入对应文件夹，点该 VBF → **Install**。
 4. 安装由车机应用管理器接手，通常当场生效；若提示重启，则重启车机后生效。桌面会多出 SensusCarPlay 图标。
@@ -95,15 +101,15 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore
 
 没有安装 Homebrew 的车机也可以安装：把封装成“软件件更新”格式的 VBF 放到 U 盘根目录，车机会弹出更新提示，确认安装后**下车断电锁车**几分钟，冷启动后应用即被安装。
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-Source/releases) 下载 `SensusCarPlay_v1.0.0-beta-cn_coldstart.vbf`，放到 FAT32 U 盘的**根目录**（不要放进子文件夹，也不要和别的 VBF 同时放根目录）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-Source/releases) 下载 `SensusCarPlay_v1.0.1-beta-cn_coldstart.vbf`，放到 FAT32 U 盘的**根目录**（不要放进子文件夹，也不要和别的 VBF 同时放根目录）。
 2. 把 U 盘插到车机 USB 口，等车机弹出软件更新提示（与官方软件更新相同）→ 确认安装 → 等待完成。
 3. 拔掉 U 盘，**下车、熄火锁车**，等 5 分钟以上让车机彻底断电。
 4. 重新上车启动，在应用列表/桌面查找 SensusCarPlay 并打开。
 
 说明与限制：
 
-* 这个 VBF 沿用社区 App Store 使用的 `31494215` 软件件外壳（VBF 2.5、EXE），载荷为本仓库 1.0.0-beta-cn 的应用包（`0x000000E9.zip`）；软件件版本字母为 `IB`（高于此前 0.14.5 封装的 `HZ`、0.14.6 的 `IA` 与 App Store v18 的 `GI`），以避开“已有更新版本”的拒绝。
-* 如果车机上 `31494215` 记录的版本已经高于 `IB`（或之后装过更高版本），原生更新会拒绝以“已有更新版本”为由的安装，此时只能改用方式一或方式二。
+* 这个 VBF 沿用社区 App Store 使用的 `31494215` 软件件外壳（VBF 2.5、EXE），载荷为本仓库 1.0.1-beta-cn 的应用包（`0x000000E9.zip`）；软件件版本字母为 `IC`（高于此前 0.14.5 封装的 `HZ`、0.14.6 的 `IA`、1.0.0 的 `IB` 与 App Store v18 的 `GI`），以避开“已有更新版本”的拒绝。
+* 如果车机上 `31494215` 记录的版本已经高于 `IC`（或之后装过更高版本），原生更新会拒绝以“已有更新版本”为由的安装，此时只能改用方式一或方式二。
 * **此路径尚未在实车上验证**，封装格式参考社区 App Store（OpenSensus）的 VBF；上车测试后请反馈结果。
 * 封装与校验脚本在 [tools/coldstart/](tools/coldstart/)：`build_coldstart.py`（由任意可用的 31494215 外壳 + 本仓库应用 zip 重建）与 `verify_coldstart.py`（独立校验 CRC/描述符/应用包）。
 
@@ -116,9 +122,9 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `40` / `1.0.0-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CL`（0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。
-* 冷启动封装外壳版本字母：本版 `IB`（0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `41` / `1.0.1-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CM`（1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。
+* 冷启动封装外壳版本字母：本版 `IC`（1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
 ## 使用
@@ -151,7 +157,7 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CL --app-version 1.0.0-beta-cn
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CM --app-version 1.0.1-beta-cn
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的 0.14.5/0.14.6 封装）：
@@ -159,10 +165,10 @@ python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CL --
 ```sh
 python tools/coldstart/build_coldstart.py \
   --template AppStore_v18.vbf \
-  --zip packages/0x000000E9-1.0.0-beta-cn.zip \
-  --version IB \
-  --out SensusCarPlay_v1.0.0-beta-cn_coldstart.vbf
-python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.0-beta-cn_coldstart.vbf --app-version 40
+  --zip packages/0x000000E9-1.0.1-beta-cn.zip \
+  --version IC \
+  --out SensusCarPlay_v1.0.1-beta-cn_coldstart.vbf
+python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.1-beta-cn_coldstart.vbf --app-version 41
 ```
 
 ## 测试

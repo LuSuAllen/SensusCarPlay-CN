@@ -9,18 +9,18 @@
 ```sh
 python tools/coldstart/build_coldstart.py \
   --template AppStore_v18.vbf \
-  --zip packages/0x000000E9-1.0.0-beta-cn.zip \
-  --version IB \
-  --out SensusCarPlay_v1.0.0-beta-cn_coldstart.vbf
-python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.0-beta-cn_coldstart.vbf
+  --zip packages/0x000000E9-1.0.1-beta-cn.zip \
+  --version IC \
+  --out SensusCarPlay_v1.0.1-beta-cn_coldstart.vbf
+python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.1-beta-cn_coldstart.vbf
 ```
 
 参数：
 
 * `--template`：任意可用的 `31494215` 外壳 VBF（如 App Store v18），需含 4 个模块与 4 个文件条目。
 * `--zip`：`packages/` 下本仓库的应用包（或 `out/repo` 的对应 zip）。
-* `--version`：两个大写字母，必须高于模板版本（原始 App Store 模板 `GI`；用本仓库 0.14.5 封装 `HZ` 作模板时须用更高的 `IA`）。
-* `--app-version`：校验时要求 zip 内 `ManifestFile.ini` 的 `ApplicationVersion`（`verify_coldstart.py` 默认 `40`，可用 `--app-version` 覆盖）。
+* `--version`：两个大写字母，必须高于模板版本（原始 App Store 模板 `GI`；用本仓库 0.14.5 封装 `HZ` 作模板时须用更高的 `IA`，用 1.0.0 的 `IB` 作模板时须用更高的 `IC`）。
+* `--app-version`：校验时要求 zip 内 `ManifestFile.ini` 的 `ApplicationVersion`（`verify_coldstart.py` 默认 `41`，可用 `--app-version` 覆盖）。
 
 ## 安装步骤（写入 README 的方式三）
 
@@ -29,4 +29,4 @@ python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.0-beta-cn_coldstar
 3. 拔 U 盘，下车熄火锁车 ≥ 5 分钟。
 4. 重新上车启动，打开 SensusCarPlay。
 
-**尚未实车验证**：外壳本身是常被社区 App Store 使用的软件件；若车机记录的 `31494215` 版本高于 `IA`，会以“已有更新版本”拒绝。
+**尚未实车验证**：外壳本身是常被社区 App Store 使用的软件件；若车机记录的 `31494215` 版本高于本版 `IC`，会以“已有更新版本”拒绝。

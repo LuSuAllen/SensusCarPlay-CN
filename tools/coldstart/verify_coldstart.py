@@ -76,7 +76,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("vbf")
     ap.add_argument("--package-id", default="0x000000E9")
-    ap.add_argument("--app-version", default="30")
+    ap.add_argument("--app-version", default="41")
     a = ap.parse_args()
     b = open(a.vbf, "rb").read()
     m = re.search(rb"file_checksum = 0x([0-9A-Fa-f]{8});\r\n}", b)

@@ -6,17 +6,27 @@
     {
       "id": "0x000000E9",
       "name": "SensusCarPlay",
-      "version": "1.0.0-beta-cn",
-      "versionCode": 40,
+      "version": "1.0.1-beta-cn",
+      "versionCode": 41,
       "summary": "自研 CarPlay 接收器：有线与无线连接、中控画面与仪表地图。基于 LIVI。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.0-beta-cn.zip",
-      "size": 298138,
-      "sha256": "8390419befb23fd47848d4ec93cdea08b00cb2b5e8b49d5b14741f2009cefe9d",
+      "url": "packages/0x000000E9-1.0.1-beta-cn.zip",
+      "size": 297930,
+      "sha256": "7fb8d800c7843fe24b3197e373c325597a127277cd768304280fb468ba3877a0",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.0-beta-cn",
+          "versionCode": 40,
+          "url": "packages/0x000000E9-1.0.0-beta-cn.zip",
+          "size": 298138,
+          "sha256": "8390419befb23fd47848d4ec93cdea08b00cb2b5e8b49d5b14741f2009cefe9d",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.14.6-alpha",
           "versionCode": 30,

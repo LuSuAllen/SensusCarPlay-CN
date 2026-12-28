@@ -89,11 +89,10 @@ static void step() {
     if(c.function==Key) button(c.kind,c.press);
     else if(c.function==Screen) {
         if(screens++<60) ihu_log(L"[wheel] on the radio's screen: %u (3 is its own CarPlay)",c.kind);
-        reopen::door=c.kind==Own ? GetTickCount()|1 : 0;
+        // No reopen::door: never take the screen back from the radio or another app.
     } else if(c.function==Chosen || c.function==Icon) {
         ihu_log(L"[wheel] CarPlay was chosen, way %u",c.function);
-        if(c.function==Icon) reopen::door=GetTickCount()|1;
-        if(c.function==Chosen) reopen::chosen=GetTickCount()|1;
+        // No reopen::door / reopen::chosen: the driver chose the radio's own CarPlay or another app.
         if(c.function==Chosen) shared::press(1);          // play, and never a pause
     }
 }
