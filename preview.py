@@ -62,17 +62,17 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
                 assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
                 continue
             press('button0'); press('button1')
-            assert calls == {'start': [1], 'plug': [3], 'call': [3], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
+            assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
             calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
             press('button2'); assert not first and calls == ([] if state.get('running') == 1 else [4]), (name, first, calls)
             calls.clear(); press('button3'); assert calls == ([] if state.get('running') == 1 else [5]), (name, calls)
             for blue, step in [(1, 1), (1, 2), (1, 4)]+[(1, i) for i in (7, 8, 9)]+[(2, i) for i in range(1, 10)]+[(3, 2)] if name == 'start' else []:
                 root.setProperty('blue', blue); root.setProperty('blueStep', step); root.setProperty('far', 0 if blue == 2 and step < 9 else (0, 2, 7)[step % 3]); QTest.qWait(20)
-                calls.clear(); press('button0'); press('button1'); press('button3'); assert calls == ([5] if blue == 1 else [1, 2, 5]), (blue, step, calls)
+                calls.clear(); press('button0'); press('button1'); press('button3'); assert calls == [1, 2, 5], (blue, step, calls)
                 if step in (2, 7, 8, 9): view.grabWindow().save(str(base/f'out/bluetooth-{blue}-{step}.png'))
             if name in ('call', 'good'):    # without a cable: the receiver works at the same time
                 root.setProperty('blueStep', 9); root.setProperty('knocks', 1); root.setProperty('blue', 1 if name == 'call' else 2); QTest.qWait(20)
-                calls.clear(); press('button0'); press('button3'); assert calls == ([5] if name == 'call' else [1, 5]), (name, calls)
+                calls.clear(); press('button0'); press('button3'); assert calls == [1, 5], (name, calls)
                 view.grabWindow().save(str(base/f'out/air-{name}.png'))
             root.setProperty('blue', 0)
             root.setProperty('wiped', 2); QTest.qWait(20)

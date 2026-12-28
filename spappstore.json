@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "SensusCarPlay",
+  "discoverable": true,
+  "apps": [
+    {
+      "id": "0x000000E9",
+      "name": "SensusCarPlay",
+      "version": "0.14.5-alpha",
+      "versionCode": 29,
+      "summary": "自研 CarPlay 接收器：有线与无线连接、中控画面与仪表地图。基于 LIVI。",
+      "author": "SensusPlay",
+      "url": "packages/0x000000E9-0.14.5-alpha.zip",
+      "size": 276704,
+      "sha256": "efe5973aedc09c7ce4b80da5a6419fcbc345d58f5a3f00eaa083f98291664ac8",
+      "ihu": [
+        "3.2"
+      ]
+    }
+  ]
+}

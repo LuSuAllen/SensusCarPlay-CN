@@ -276,7 +276,7 @@ static unsigned info() {
     format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",pcm,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
     format(a,100,"media",0x800,0); format(a,100,"telephony",mono,mono); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",pcm,0);
     a=w.set(r,"extendedFeatures",w.array());
-    w.add(a,w.text("vocoderInfo")); w.add(a,w.text("enhancedRequestCarUI"));
+    w.add(a,w.text("vocoderInfo"));
     a=w.set(r,"displays",w.array());
     display(a,false); display(a,true);
     a=w.set(r,"hidDevices",w.array());
