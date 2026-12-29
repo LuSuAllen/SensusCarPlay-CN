@@ -238,6 +238,8 @@ python tools/coldstart/build_coldstart.py \
 python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.15-beta-cn_coldstart.vbf --app-version 56
 ```
 
+GitHub Release 发布后会自动把同一个 Release 同步到 Gitee 镜像仓库（`.github/workflows/gitee-release.yml`）。需要配置 `GITEE_TOKEN` secret，并可用 `workflow_dispatch` 按 tag 回填历史版本；详见 [docs/gitee-release-sync.md](docs/gitee-release-sync.md)。
+
 ## 测试
 
 为 macOS 与 clang 编写，需要 FFmpeg 和 OpenSSL：
