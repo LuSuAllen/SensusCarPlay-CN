@@ -34,8 +34,10 @@ static aoadev g_phone;
 static void record(const wchar_t *s) {
   ihu_log(L"%s", s);
   if(!logPath[0]) return;
-  HANDLE f = CreateFileW(logPath, 0x00000004u, FILE_SHARE_READ|FILE_SHARE_WRITE, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-  if(f == INVALID_HANDLE_VALUE) return;
+  // 1.0.17: 0x00000004u (FILE_APPEND_DATA) is not a valid access for WinCE CreateFileW: the
+  // file opened in start() stayed empty. Open for writing and append by hand.
+  HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+  if(f == INVALID_HANDLE_VALUE) { ihu_log(L"[aoa] cannot open log for writing: %u", GetLastError()); return; }
   char b[1800];
   int n = 0;
   for(const wchar_t *p = s; *p && n < (int)sizeof b - 3; ++p) {
@@ -44,7 +46,9 @@ static void record(const wchar_t *s) {
   }
   b[n++] = '\r'; b[n++] = '\n';
   DWORD w = 0;
-  WriteFile(f, b, (DWORD)n, &w, 0);
+  SetFilePointer(f, 0, 0, 2);                          // FILE_END
+  if(!WriteFile(f, b, (DWORD)n, &w, 0) || w != (DWORD)n) ihu_log(L"[aoa] cannot write log: %u", GetLastError());
+  FlushFileBuffers(f);
   CloseHandle(f);
 }
 #define AOA(...) do { wchar_t _a[1000]; wsprintfW(_a, __VA_ARGS__); aoaprobe::record(_a); } while(0)

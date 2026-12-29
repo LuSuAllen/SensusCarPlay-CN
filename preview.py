@@ -52,7 +52,7 @@ def setstate(state):
     for key in good:
         root.setProperty(key, state.get(key, 0))
     QTest.qWait(60)
-root.setProperty('nativeHost', 1); root.setProperty('activePane', 1)
+root.setProperty('nativeHost', 1); root.setProperty('activePane', 1); root.setProperty('stickReady', 1)
 for key, value in zip(('full', 'placeX', 'placeY', 'placeWidth', 'placeHeight'), (1, 10, 56, 748, 856)):
     root.setProperty(key, value)
 
@@ -103,6 +103,11 @@ assert '不一致' in find(root, 'carNote').property('text')
 view.grabWindow().save(str(base/'out/simple-car-warn.png'))
 setstate(states['start'])
 assert find(root, 'carMetric0').property('text') == '—' and find(root, 'carNote').property('text') == '未收到车辆数据'
+# no stick: the save link on the simple page is disabled and does not react
+root.setProperty('stickReady', 0); QTest.qWait(20)
+assert find(root, 'homeSave').property('enabled') is False
+calls.clear(); press('homeSave'); assert calls == [], calls
+root.setProperty('stickReady', 1); QTest.qWait(20)
 
 # hidden entry: four taps on the version do nothing, the fifth opens the engineering page
 setstate(states['start'])
@@ -155,18 +160,28 @@ root.setProperty('stickReady', 0); root.setProperty('running', 0); root.setPrope
 assert find(root, 'stickNote').isVisible() and '未检测到' in find(root, 'stickNote').property('text')
 assert '不需要 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
 calls.clear(); press('aoaButton'); assert calls == [12], calls          # works without a USB stick
-root.setProperty('aoaState', 2); root.setProperty('aoaStage', 5); root.setProperty('exported', 2); QTest.qWait(20)
+# no stick: saving is refused on both pages and the button says why
+assert find(root, 'button1').childItems()[0].property('text') == '未检测到 U 盘'
+calls.clear(); press('button1'); assert calls == [], calls
+root.setProperty('aoaState', 2); root.setProperty('aoaStage', 5); root.setProperty('exported', 0); QTest.qWait(20)
 assert '未检测到 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
-assert find(root, 'button1').childItems()[0].property('text') == '无 U 盘·重试'
-assert '重试' in root.property('saveText')
 assert view.grabWindow().save(str(base/'out/eng-aoa-nostick.png'))
 root.setProperty('stickReady', 1); QTest.qWait(20)
 assert '已检测到' in find(root, 'stickNote').property('text')
+assert find(root, 'button1').childItems()[0].property('text') == '保存日志到 U 盘'
+calls.clear(); press('button1'); assert calls == [2], calls
+root.setProperty('exported', 1); QTest.qWait(20)
+assert find(root, 'button1').childItems()[0].property('text') == '已保存'
+assert '已保存到 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+root.setProperty('exported', 3); QTest.qWait(20)
+assert find(root, 'button1').childItems()[0].property('text') == '保存失败·重试'
+assert '保存失败' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+root.setProperty('exported', 0); root.setProperty('aoaState', 0); QTest.qWait(20)
 root.setProperty('running', 1); root.setProperty('aoaState', 0); QTest.qWait(20)
 calls.clear(); press('aoaButton'); assert calls == [], calls
 assert '请先断开' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
 assert view.grabWindow().save(str(base/'out/eng-aoa-busy.png'))
-root.setProperty('running', 0); root.setProperty('stickReady', 0); root.setProperty('exported', 0); QTest.qWait(20)
+root.setProperty('running', 0); root.setProperty('stickReady', 1); root.setProperty('exported', 0); QTest.qWait(20)
 root.setProperty('carKnown', 1); root.setProperty('carRecorded', 0); QTest.qWait(20)
 
 # ---- engineering mode: the former full interface ----

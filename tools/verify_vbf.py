@@ -65,7 +65,7 @@ def runs_here(data):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("vbf", nargs="?", default=os.path.join(OLD, "fix", "sensusplay-1.0.14", "SensusCarPlay_v1.0.14-beta-cn.vbf"))
+    ap.add_argument("vbf", nargs="?", default=os.path.join(OLD, "fix", "sensusplay-1.0.17", "SensusCarPlay_v1.0.17-beta-cn.vbf"))
     ap.add_argument("--app-version", help="期望的 ApplicationVersion（默认只打印不校验）")
     ap.add_argument("--deploy-vbf", default=os.environ.get("SENSUS_DEPLOY_VBF", os.path.join(OLD, "SPAppstore", "tools", "deploy-vbf.py")))
     a = ap.parse_args()

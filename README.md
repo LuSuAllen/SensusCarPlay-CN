@@ -13,7 +13,7 @@
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.16-beta-cn`，基于上游 `1.0.12-beta`（提交 `70811b8`），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.17-beta-cn`，基于上游 `1.0.12-beta`（提交 `70811b8`），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示；1.0.17 修复 AOA 探测日志写入 0 字节的问题，并在未检测到 U 盘时禁用保存按钮、导出时跳过空文件。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -43,11 +43,18 @@
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用：需在安卓 HyperCar 中允许蓝牙访问热点共享，几轮后车机会拿到手机共享的 172.20.10.x 地址并连上（测试机 小米 17 Pro / HyperOS 4，CarWith 模式） |
 | 车况卡片（原车续航/油耗/车速/门窗/胎压） | **待实车验证**：通过车机自带 `QtVictoriaIF.dll` 读取；无总里程表、无油量百分比、无机油；门窗/胎压需先在工程模式记录一次“正常状态”才能比较 |
 | 仪表地图导航指示遮挡 | **待实车验证**：本版对 Apple 地图 URL 加 `maneuverLayout=topAligned`；高德/Google 等自绘地图不受影响 |
-| AOA 探测（有线 CarLife+ / CarWith 路线验证） | **实验性，待实车验证**：工程模式「AOA 探测」按钮通过车机自带 Android Auto 驱动（`aoap.dll` 的 `AOA1:` 与 `UsbDummyClient.dll` 的 `DUM0:` 系列设备）尝试把安卓手机切换为 USB 配件模式，并把手机随后发来的原始数据记录到 `aoaprobe.txt`；目前只读不写，不发送 CarLife 握手。**探测不需要 U 盘**：日志先存在车机内（每次探测前的上一份保留为 `aoaprobe_prev.txt`），探测结束后若检测到 U 盘会自动导出，否则插上 U 盘后随时点「保存到 U 盘」导出；手机在配件模式下不能当 U 盘存日志 |
+| AOA 探测（有线 CarLife+ / CarWith 路线验证） | **实验性，待实车验证**：工程模式「AOA 探测」按钮通过车机自带 Android Auto 驱动（`aoap.dll` 的 `AOA1:` 与 `UsbDummyClient.dll` 的 `DUM0:` 系列设备）尝试把安卓手机切换为 USB 配件模式，并把手机随后发来的原始数据记录到 `aoaprobe.txt`；目前只读不写，不发送 CarLife 握手。**探测不需要 U 盘**：日志先存在车机内（每次探测前的上一份保留为 `aoaprobe_prev.txt`），探测结束后若检测到 U 盘会自动导出，否则插上 U 盘后再点底部「保存日志到 U 盘」导出；未检测到 U 盘时该按钮禁用并显示“未检测到 U 盘”。手机在配件模式下不能当 U 盘存日志。1.0.17 修复了日志写入 0 字节的问题 |
 | 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **1.0.16 起不再提供新的冷启动封装**：外壳版本字母两位已用尽（`ZZ` 为上限，最后发布的是 1.0.15 的封装）；请用方式一/二安装，或使用 1.0.15 的冷启动封装 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.16-beta-cn 的改动：
+1.0.17-beta-cn 的改动：
+
+* **修复 AOA 探测日志为 0 字节**：`aoaprobe::record()` 过去用 `0x00000004`（`FILE_APPEND_DATA`）打开日志，WinCE 的 `CreateFileW` 不接受该访问权限，导致 `aoaprobe.txt` 只有 `start()` 建出的空文件、一直写入失败。现改为 `GENERIC_WRITE` 打开、`SetFilePointer(..., FILE_END)` 追加写并 `FlushFileBuffers`；打开/写入失败会记到 `view.log`（`[aoa] cannot ...`）。
+* **未检测到 U 盘时禁止保存**：主界面底部「保存日志到 U 盘」与工程模式底部保存按钮在 `stickReady=0` 时禁用并显示“未检测到 U 盘”，插上 U 盘后自动恢复为可点（保存日志到 U 盘 / 已保存 / 保存失败·重试）；「复制屏幕程序到 U 盘」按钮同样在无 U 盘时禁用。工程模式按钮与 AOA 提示文字统一使用「保存日志到 U 盘」这个按钮名。
+* **导出更可靠**：`stick::run()` 跳过 0 字节或不存在的源文件（不再在 U 盘留下空文件），写入字节数不一致时删除不完整目标文件并记日志（`[stick] saved/not saved ...`、`[stick] report: x of y files saved`）；无 U 盘时不再产生“无 U 盘·重试”状态（按钮直接禁用），探测结束仅在检测到 U 盘时自动导出。
+* 应用版本 `58` / `1.0.17-beta-cn`；`31667039` 软件版本字母 `CU`；本版无新的冷启动封装。
+
+1.0.16-beta-cn 的改动（历史）：
 
 * **车况卡片单位修正**：平均油耗与平均车速改为按车机的实际单位显示——平均油耗按数值判断是否为 0.1 单位（`L/100km`、`km/L` 大于 30，或 `mpg` 大于 100 时保留一位小数，否则为整数），平均车速与续航为整数（与 Lysview 的 `qml/Car.qml`、`view/gauge.c` 解析方式一致）。此前一律除以 10，导致平均车速小了 10 倍、车机给整数平均油耗时也小了 10 倍。门窗/胎压与“正常状态”的比较逻辑不变。
 * 应用版本 `57` / `1.0.16-beta-cn`；`31667039` 软件版本字母 `CT`；本版无新的冷启动封装。
@@ -145,7 +152,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 方式二：U 盘手动安装（VBF）
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.16-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.17-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
 2. 把 U 盘插到车上，等几秒。
 3. 打开 **Homebrew → Repositories（仓库） → Install from USB（从 U 盘安装）**，进入对应文件夹，点该 VBF → **Install**。
 4. 安装由车机应用管理器接手，通常当场生效；若提示重启，则重启车机后生效。桌面会多出 CarPlay+ 图标。
@@ -181,8 +188,8 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `57` / `1.0.16-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CT`（1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `58` / `1.0.17-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CU`（1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
 * 冷启动封装外壳版本字母：本版**无新的冷启动封装**；最后一个为 1.0.15 的 `ZZ`（1.0.14 也是 `ZZ`、1.0.13 `ZY`、1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；`ZZ` 已是两位大写字母的上限，之后冷启动封装需要换新模板或新方案（自动发布任务遇到字母耗尽会停下报告）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
@@ -196,7 +203,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 主界面：**连接 CarPlay / 断开连接 / 重新连接**，上方有车况卡片（续航 / 平均油耗 / 平均车速 + 门·窗与胎压状态），底部 **保存日志到 U 盘** 与版本号。测试无线期间主按钮会变为 **改用有线**（先停测试，结束后自动转有线连接）。
 
-工程模式（主界面右下角版本号连点 5 次进入，右上角“退出工程模式”返回）：九行连接状态；**随车启动** 开关（开/关后接收器下次随车机启动/不再随车启动）；**复制屏幕程序到 U 盘**；**音乐：媒体 / 旧方式**（1.0.7 起的媒体输出，或改回旧方式）；**记录车况正常状态**（车辆通电、门窗全关且胎压正常时点一次）；**AOA 探测**（插上安卓手机后点一次，约 90 秒，不需要 U 盘；结果写到车机内的 `aoaprobe.txt`，探测结束若检测到 U 盘会自动导出，否则插上 U 盘后点「保存到 U 盘」导出；上一份保留为 `aoaprobe_prev.txt`）；U 盘状态行；**连接 / 重新连接 / 停止**、**保存到 U 盘**（无 U 盘/失败时显示“重试”）、**清除数据**、**无线测试 / 停止测试**。
+工程模式（主界面右下角版本号连点 5 次进入，右上角“退出工程模式”返回）：九行连接状态；**随车启动** 开关（开/关后接收器下次随车机启动/不再随车启动）；**复制屏幕程序到 U 盘**（无 U 盘时禁用）；**音乐：媒体 / 旧方式**（1.0.7 起的媒体输出，或改回旧方式）；**记录车况正常状态**（车辆通电、门窗全关且胎压正常时点一次）；**AOA 探测**（插上安卓手机后点一次，约 90 秒，不需要 U 盘；结果写到车机内的 `aoaprobe.txt`，探测结束若检测到 U 盘会自动导出，否则插上 U 盘后点底部「保存日志到 U 盘」导出；上一份保留为 `aoaprobe_prev.txt`）；U 盘状态行；**连接 / 重新连接 / 停止**、**保存日志到 U 盘**（无 U 盘时禁用并显示“未检测到 U 盘”，失败时显示“保存失败·重试”）、**清除数据**、**无线测试 / 停止测试**。
 
 ## 构建
 
@@ -216,8 +223,8 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CT --app-version 1.0.16-beta-cn
-python tools/verify_vbf.py out/vbf/SensusCa_v1.0.16-beta-cn.vbf --app-version 57
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CU --app-version 1.0.17-beta-cn
+python tools/verify_vbf.py out/vbf/SensusCa_v1.0.17-beta-cn.vbf --app-version 58
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的封装；1.0.16 起外壳字母 `ZZ` 已用尽，下面以 1.0.15 为例）：

@@ -7,7 +7,7 @@ Checks, independently of the builder:
   - LZSS 0x10 streams decompress; descriptor Z/L/C/a/l/i are consistent
   - the payload zip extracts and its ManifestFile.ini is the expected app
 
-Usage: verify_coldstart.py <file.vbf> [--package-id 0x000000E9] [--app-version 56]
+Usage: verify_coldstart.py <file.vbf> [--package-id 0x000000E9] [--app-version 58]
 """
 import argparse
 import binascii
@@ -76,7 +76,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("vbf")
     ap.add_argument("--package-id", default="0x000000E9")
-    ap.add_argument("--app-version", default="56")
+    ap.add_argument("--app-version", default="58")
     a = ap.parse_args()
     b = open(a.vbf, "rb").read()
     m = re.search(rb"file_checksum = 0x([0-9A-Fa-f]{8});\r\n}", b)
