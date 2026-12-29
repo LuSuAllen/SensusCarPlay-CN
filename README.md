@@ -159,8 +159,8 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 ### 版本号
 
 * 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `53` / `1.0.13-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CP`（1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。
-* 冷启动封装外壳版本字母：本版 `ZY`（1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CP`（1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 冷启动封装外壳版本字母：本版 `ZY`（1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；两位大写字母只剩 `ZZ` 一次余量。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
 ## 使用
@@ -194,6 +194,7 @@ python build.py
 
 ```sh
 python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CP --app-version 1.0.13-beta-cn
+python tools/verify_vbf.py out/vbf/SensusCa_v1.0.13-beta-cn.vbf --app-version 53
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的 0.14.5/0.14.6 封装）：

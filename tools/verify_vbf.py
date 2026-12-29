@@ -1,0 +1,134 @@
+# -*- coding: utf-8 -*-
+"""检查部署型 VBF 的格式、应用清单、图标与 ARM PE，按 Homebrew 自带 reader（core/util/vbf.c）的视角校验。
+
+用法:
+  python tools/verify_vbf.py <file.vbf> [--app-version N] [--deploy-vbf PATH]
+
+需要 SPAppstore 的 deploy-vbf.py；默认在旧工作区 SPAppstore/tools 下寻找，
+也可用 --deploy-vbf 或环境变量 SENSUS_DEPLOY_VBF 指定。
+"""
+import argparse
+import importlib.util
+import os
+import re
+import struct
+import sys
+
+OLD = os.environ.get("SENSUS_OLD_WORKSPACE", r"C:\Users\lusuallen\.agents-anywhere\workspaces\2026-12-26\de6ccfc0")
+
+
+def in_app(folder, name):
+    full = folder + "\\" + name
+    seg, p = [], 0
+    while p < len(full):
+        while p < len(full) and full[p] in "\\/":
+            p += 1
+        if p >= len(full):
+            break
+        s = p
+        while p < len(full) and full[p] not in "\\/":
+            p += 1
+        part = full[s:p]
+        if part == ".":
+            continue
+        if part == "..":
+            if seg:
+                seg.pop()
+            continue
+        seg.append(part)
+    if len(seg) < 5 or seg[0].upper() != "HDD3" or seg[1].upper() != "QT":
+        return None
+    if not seg[2].upper().startswith("0X") or len(seg[2]) != 10:
+        return None
+    try:
+        pid = int(seg[2], 16)
+    except ValueError:
+        return None
+    if len(seg) > 6 and seg[2].upper() == "0X000000C1" and seg[3].upper() == "DATA" and seg[4].upper() == "UPDATE" and seg[5].upper() == "APP":
+        at = 6
+    elif seg[3].upper() != "APP":
+        return None
+    else:
+        at = 4
+    return "/".join(seg[at:]), pid
+
+
+def runs_here(data):
+    if data[:2] != b"MZ":
+        return False
+    at = struct.unpack_from("<I", data, 60)[0]
+    if at >= 0x100000 or data[at:at + 4] != b"PE\0\0":
+        return False
+    cpu = struct.unpack_from("<H", data, at + 4)[0]
+    return cpu in (0x1C0, 0x1C2, 0x1C4)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("vbf", nargs="?", default=os.path.join(OLD, "fix", "sensusplay-1.0.13", "SensusCarPlay_v1.0.13-beta-cn.vbf"))
+    ap.add_argument("--app-version", help="期望的 ApplicationVersion（默认只打印不校验）")
+    ap.add_argument("--deploy-vbf", default=os.environ.get("SENSUS_DEPLOY_VBF", os.path.join(OLD, "SPAppstore", "tools", "deploy-vbf.py")))
+    a = ap.parse_args()
+
+    spec = importlib.util.spec_from_file_location("dv", a.deploy_vbf)
+    dv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dv)
+
+    raw = open(a.vbf, "rb").read()
+    hdr, fields, mods, payload = dv.check(raw)
+    print("VBF: %s (%d bytes)" % (os.path.basename(a.vbf), len(raw)))
+    for k in ("sw_part_number", "sw_version", "sw_part_type", "data_format_identifier", "ecu_address"):
+        m = re.search(k + r"\s*=\s*([^;]+);", hdr)
+        print("  %-24s %s" % (k, m.group(1).strip() if m else "-"))
+    print("  modules:", [(m["P"], len(m["files"])) for m in mods])
+
+    app = {}
+    it = iter(payload)
+    for m in mods:
+        for fname, _a, _l in m["files"]:
+            data = next(it)
+            r = in_app(m["P"], fname)
+            if r:
+                rel, pid = r
+                print("  app  0x%08X  %s" % (pid, rel))
+                assert rel not in app, "duplicate app entry " + rel
+                app[rel] = data
+            else:
+                print("  skip           %s" % fname)
+    ids = set(pid for pid in [in_app(m["P"], f[0])[1] if in_app(m["P"], f[0]) else None for m in mods for f in m["files"]] if pid)
+    assert ids == {0xE9}, ids
+
+    print("app entries: %d" % len(app))
+    mf = app["ManifestFile.ini"]
+    t = mf.decode("utf-16") if mf[:2] in (b"\xff\xfe", b"\xfe\xff") else mf.decode("latin-1")
+
+    def get(key):
+        m = re.search(r'^[ \t]*%s[ \t]*=[ \t]*"?([^"\r\n;]*)"?' % key, t, re.M)
+        return m.group(1).strip() if m else ""
+
+    pid = int(get("PackageID"), 16)
+    print("  PackageID=%#010x name=%s version=%s view=%s build=%s" % (
+        pid, get("ApplicationName"), get("ApplicationVersion"), get("ViewProcessName"),
+        re.search(r'BuildVersion\s*=\s*"([^"]+)"', t).group(1) if re.search(r'BuildVersion\s*=\s*"([^"]+)"', t) else ""))
+    assert pid == 0xE9
+    assert get("ViewProcessName") == "SensusCarPlay.exe"
+    assert get("ViewProcessName") in app, "view exe missing from VBF"
+    assert get("IconPath") in app and get("IconPathOTA") in app, "icons missing"
+    assert runs_here(app[get("ViewProcessName")]), "view exe is not an ARM PE"
+    for f in (get("IconPath"), get("IconPathOTA")):
+        d = app[f]
+        assert d[:8] == b"\x89PNG\r\n\x1a\n", f + " is not PNG"
+        print("  PNG %s %dx%d" % (f, struct.unpack(">II", d[16:24])[0], struct.unpack(">II", d[16:24])[1]))
+    for k in ("ManifestFile.ini", "icon.png", "tile_icon.png", "app_pane.png"):
+        print("  look PARTS %-18s %s" % (k, "found" if k in app else "-"))
+    assert "ManifestFile.ini" in app and "icon.png" in app and "app_pane.png" in app
+    if a.app_version:
+        assert get("ApplicationVersion") == str(a.app_version), "ApplicationVersion %s != %s" % (get("ApplicationVersion"), a.app_version)
+    assert "ServiceProcessName" not in t
+    for rel in app:
+        assert rel and not rel.startswith("/") and "\\" not in rel and ".." not in rel.split("/") and ":" not in rel and len(rel) <= 180, rel
+    print("OK: Homebrew would see app 0xE9 SensusCarPlay, %d files, manifest/icon/view all valid" % len(app))
+
+
+if __name__ == "__main__":
+    main()

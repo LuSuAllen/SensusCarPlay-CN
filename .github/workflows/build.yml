@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       sw_version:
-        description: 'VBF 软件版本字母（两位大写字母，如 CP）'
+        description: 'VBF 软件版本字母（两位大写字母）；留空则读取 tools/vbf-version.conf'
         required: false
-        default: 'CP'
+        default: ''
 
 permissions:
   contents: read
@@ -39,12 +39,16 @@ jobs:
         run: python build.py
       - name: Pack VBF
         env:
-          SW_VERSION: ${{ inputs.sw_version || 'CP' }}
+          SW_VERSION: ${{ inputs.sw_version }}
         run: |
           git clone --depth 1 https://github.com/aaayd/SPAppstore.git /tmp/SPAppstore
           version=$(sed -n 's/^VersionName[[:space:]]*=[[:space:]]*//p' app.conf | tr -d ' \r')
+          sw="$SW_VERSION"
+          if [ -z "$sw" ]; then sw=$(sed -n 's/^sw_31667039=//p' tools/vbf-version.conf | tr -d ' \r'); fi
+          echo "VBF sw-version: $sw"
+          test -n "$sw"
           mkdir -p out/vbf
-          python /tmp/SPAppstore/tools/deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version "$SW_VERSION" --app-version "$version"
+          python /tmp/SPAppstore/tools/deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version "$sw" --app-version "$version"
           f=$(ls out/vbf/*.vbf | head -n 1)
           cp "$f" "out/vbf/SensusCarPlay_v${version}.vbf"
           ls -l out/vbf
