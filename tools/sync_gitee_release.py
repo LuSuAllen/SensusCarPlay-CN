@@ -247,7 +247,10 @@ class Gitee:
         resp = self.http.request(
             'POST', f'{self.prefix}/releases/{release_id}/attach_files',
             data={'access_token': self.token}, files_factory=files_factory,
-            timeout=(30, 600), retries=0)
+            # GitHub Actions 节点到 Gitee 上传较慢（实测 ~30KB/s）：urllib3 在发送
+            # 请求体时沿用连接超时，30s 会触发 "The write operation timed out"。
+            # 调大连接/写超时，给附件上传留足时间。
+            timeout=(900, 600), retries=0)
         try:
             return resp.json()
         except ValueError:
