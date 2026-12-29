@@ -15,6 +15,22 @@ static bool copy(const wchar_t *from,const wchar_t *to) {
     return ok;
 }
 static wchar_t folder[300];
+// Whether a stick is mounted right now (the same \UH<digits> folders run() writes into).
+// AOA 探测本身不需要 U 盘；这里只用来给界面的 U 盘提示和"插上后再点保存"用。
+static bool found() {
+    WIN32_FIND_DATAW entry;
+    HANDLE h=FindFirstFileW(L"\\UH*",&entry);
+    if(h==INVALID_HANDLE_VALUE) return false;
+    bool any=false;
+    do {
+        const wchar_t *s=entry.cFileName+2;
+        bool ok=(entry.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && *s;
+        for(;*s;s++) ok&=*s>='0' && *s<='9';
+        if(ok) { any=true; break; }
+    } while(FindNextFileW(h,&entry));
+    FindClose(h);
+    return any;
+}
 // Each report saved to the stick carries the time it was made in its name: a later run then
 // does not write over the report of an earlier one.
 static void stampOf(wchar_t *out) {
@@ -56,7 +72,7 @@ static unsigned run(const wchar_t *base) {
         {L"odbiornik.txt",true},{L"odbiornik-1.txt",true},{L"odbiornik-2.txt",true},{L"odbiornik-3.txt",true},
         {L"view.log",true},{L"view_prev.log",true},
         {L"bluetooth.txt",true},{L"bluetooth_prev.txt",true},
-        {L"aoaprobe.txt",true},
+        {L"aoaprobe.txt",true},{L"aoaprobe_prev.txt",true},
         {L"names.txt",false}};
     unsigned good=0;
     for(auto &f:files) {

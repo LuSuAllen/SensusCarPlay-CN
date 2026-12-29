@@ -71,10 +71,13 @@ Item {
     // AOA / CarLife 探针（1.0.13）：0 未运行，1 探测中，2 完成，3 失败
     property int aoaState: 0
     property int aoaStage: 0        // 0 等手机，1 找到手机，2 切换中，3 已切换，4 读数据，5 结束
-    property string aoaNoteText: aoaState===1 ? ("AOA 探测中" + (aoaStage===4 ? "（读取手机发来的数据，30 秒）…" : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…")) :
-        aoaState===2 ? "AOA 探测完成：手机已进入配件模式。点“保存日志到 U 盘”导出 aoaprobe.txt。" :
-        aoaState===3 ? "AOA 探测未连通：手机未进入配件模式或读取失败。点“保存日志到 U 盘”导出 aoaprobe.txt 查看原因。" :
-        "AOA 探测：插上安卓手机（车机原生 Android Auto 的 USB 口）后点按钮，约 90 秒；仅停车时测试。"
+    property int stickReady: 0      // 车机检测到 U 盘挂载（与 AOA 探测无关；探测本身不需要 U 盘）
+    property string aoaSaveText: exported===1 ? " 日志已保存到 U 盘。" : exported===2 ? " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后点“保存到 U 盘”即可导出。" : exported===3 ? " 保存失败：请重试或换一个 U 盘。" : (stickReady ? " 点“保存到 U 盘”导出 aoaprobe.txt。" : " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后再点“保存到 U 盘”。")
+    property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断开 CarPlay / 停止无线测试后再点（探测会占用 USB 口，不需要 U 盘）。" :
+        aoaState===1 ? ("AOA 探测中" + (aoaStage===4 ? "（读取手机发来的数据，30 秒）…" : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…") + " 探测不需要 U 盘，日志会保存在车机内。") :
+        aoaState===2 ? "AOA 探测完成：手机已进入配件模式。" + aoaSaveText :
+        aoaState===3 ? "AOA 探测未连通：手机未进入配件模式或读取失败。" + aoaSaveText :
+        "AOA 探测：插上安卓手机（车机原生 Android Auto 的 USB 口）后点按钮，约 90 秒；探测不需要 U 盘，日志先存在车机内，之后插上 U 盘可随时导出；仅停车时测试。"
     // 无线 CarPlay：1 测试中，2 已结束，3 意外中断。blueStep：走到第几步；hotspot：1 已就绪，2 没被告知，3 打不开；
     // knocks：1 我们的应答丢了，2 手机连进来了；far：1 热点上有设备应答车机，2 在热点上找到了 iPhone，4 它同意连接
     property int blue: 0
@@ -84,7 +87,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.14-beta-cn"
+    property string versionText: "1.0.15-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -154,7 +157,7 @@ Item {
         "用数据线连接 iPhone，然后点下方按钮开始。"
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
-    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘" : exported===3 ? "日志保存失败" : "保存日志到 U 盘"
+    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘（插上后点此重试）" : exported===3 ? "日志保存失败（点此重试）" : "保存日志到 U 盘"
     // 车况文字：单位由车辆给出，数值除以 10（速度取整）；门窗/胎压与记录的“正常状态”比较
     property var carFuelUnits: ["L/100km", "km/L", "mpg", "mpg (US)"]
     property var carSpeedUnits: ["km/h", "mph"]
@@ -448,14 +451,14 @@ Item {
                 Rectangle {
                     objectName: "aoaButton"
                     width: 190; height: 54; radius: 12
-                    color: aoaTap.pressed ? "#2b4352" : (aoaState===1 ? "#123340" : "#0f2431")
+                    color: !aoaTap.enabled ? "#2b4352" : aoaTap.pressed ? "#2b4352" : (aoaState===1 ? "#123340" : "#0f2431")
                     border.color: aoaState===1 ? "#44dec4" : "#1e3e52"; border.width: 1
                     Text {
                         anchors.centerIn: parent; font.pixelSize: 19
-                        color: aoaState===1 ? "#77e4d3" : "#dcebf4"
+                        color: !aoaTap.enabled ? "#9db6c4" : (aoaState===1 ? "#77e4d3" : "#dcebf4")
                         text: aoaState===1 ? "AOA 探测中…" : "AOA 探测"
                     }
-                    MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1; onClicked: root.probe(12) }
+                    MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: root.probe(12) }
                 }
             }
             Text {
@@ -473,8 +476,15 @@ Item {
                 text: root.aoaNoteText
             }
             Text {
-                id: license
+                id: stickNote
+                objectName: "stickNote"
                 x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? "#77e4d3" : "#7f98a6"
+                text: "U 盘：" + (stickReady ? "已检测到（保存时写入 U 盘里的 SensusCarPlay 文件夹）" : "未检测到（AOA 探测不需要 U 盘；手机在配件模式下不能当 U 盘存日志，日志先存在车机内，插上 U 盘后可随时点“保存到 U 盘”导出）")
+            }
+            Text {
+                id: license
+                x: 28; anchors.top: stickNote.bottom; anchors.topMargin: 4; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 16; color: "#7f98a6"
                 text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
             }
@@ -488,7 +498,7 @@ Item {
                         color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                         Text {
                             anchors.centerIn: parent; font.pixelSize: 20; color: tap.enabled ? "#07131d" : "#9db6c4"
-                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘","保存失败"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘·重试","保存失败·重试"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
                             enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1

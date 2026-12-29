@@ -245,7 +245,8 @@ public:
       return;
     }
     if(what==12) {
-      if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { aoaprobe::start(g_base); showAoa(); }
+      if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base); showAoa(); }
+      else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
       return;
     }
     if(what==9 || what==10) {
@@ -257,7 +258,7 @@ public:
       set("oldMusic",voice::old);
       return;
     }
-    if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); return; }
+    if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); set("stickReady",stick::found() ? 1 : 0); return; }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
       if(!shared::area) return;
@@ -314,6 +315,7 @@ public:
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
     set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
+    set("stickReady",stick::found() ? 1 : 0);
     if(!sysui) return;
     look();
     settle=SETTLE;
@@ -326,6 +328,17 @@ protected:
     readStatus(); readBlue(); automatic();
     if(car::beat()) showCar();
     { static unsigned aoaLast=0xFFFFFFFFu; const unsigned aoaNow=aoaprobe::stage | (aoaprobe::state<<8); if(aoaNow!=aoaLast) { aoaLast=aoaNow; if(aoaprobe::state) showAoa(); } }
+    {
+      static unsigned probeWas=0;
+      if(aoaprobe::state==aoaprobe::Running) probeWas=1;
+      else if(probeWas && (aoaprobe::state==aoaprobe::Done || aoaprobe::state==aoaprobe::Failed)) {
+        probeWas=0;
+        ihu_log(L"[host] AOA probe finished: exporting the report");
+        onProbe(2);                                       // keep the report on the stick at once when one is fitted
+      }
+      static int stickBeat=0;
+      if(++stickBeat>=100) { stickBeat=0; set("stickReady",stick::found() ? 1 : 0); }   // about two seconds
+    }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).

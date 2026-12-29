@@ -137,6 +137,24 @@ root.setProperty('aoaState', 1); root.setProperty('aoaStage', 2); QTest.qWait(20
 assert 'AOA' in find(root, 'aoaButton').childItems()[0].property('text')
 assert view.grabWindow().save(str(base/'out/eng-aoa.png'))
 root.setProperty('aoaState', 0); QTest.qWait(20)
+# AOA probe does not need a stick: the report stays on the unit until a stick is fitted.
+root.setProperty('aoaState', 0); root.setProperty('aoaStage', 0); root.setProperty('exported', 0)
+root.setProperty('stickReady', 0); root.setProperty('running', 0); root.setProperty('blue', 0); QTest.qWait(20)
+assert find(root, 'stickNote').isVisible() and '未检测到' in find(root, 'stickNote').property('text')
+assert '不需要 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+calls.clear(); press('aoaButton'); assert calls == [12], calls          # works without a USB stick
+root.setProperty('aoaState', 2); root.setProperty('aoaStage', 5); root.setProperty('exported', 2); QTest.qWait(20)
+assert '未检测到 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+assert find(root, 'button1').childItems()[0].property('text') == '无 U 盘·重试'
+assert '重试' in root.property('saveText')
+assert view.grabWindow().save(str(base/'out/eng-aoa-nostick.png'))
+root.setProperty('stickReady', 1); QTest.qWait(20)
+assert '已检测到' in find(root, 'stickNote').property('text')
+root.setProperty('running', 1); root.setProperty('aoaState', 0); QTest.qWait(20)
+calls.clear(); press('aoaButton'); assert calls == [], calls
+assert '请先断开' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+assert view.grabWindow().save(str(base/'out/eng-aoa-busy.png'))
+root.setProperty('running', 0); root.setProperty('stickReady', 0); root.setProperty('exported', 0); QTest.qWait(20)
 root.setProperty('carKnown', 1); root.setProperty('carRecorded', 0); QTest.qWait(20)
 
 # ---- engineering mode: the former full interface ----

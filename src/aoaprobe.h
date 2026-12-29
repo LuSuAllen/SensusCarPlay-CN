@@ -269,7 +269,7 @@ static int awaitAccessory(DWORD ms, const found *p) {
 
 static DWORD __stdcall work(void *) {
   stage = 0;
-  AOA(L"[aoa] ==== probe start (SensusCarPlay 1.0.14-beta-cn) ====");
+  AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.15-beta-cn) ====");
   open_aoa();
   listDevices();
   if(aoa == INVALID_HANDLE_VALUE) {
@@ -399,6 +399,11 @@ static DWORD __stdcall work(void *) {
 static void start(const wchar_t *base) {
   if(state == Running) return;
   wsprintfW(logPath, L"%sdata\\aoaprobe.txt", base);
+  {                                                  // keep the last report until it can be carried to the stick
+    wchar_t prev[340];
+    wsprintfW(prev, L"%sdata\\aoaprobe_prev.txt", base);
+    stick::copy(logPath, prev);
+  }
   HANDLE f = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
   if(f != INVALID_HANDLE_VALUE) CloseHandle(f);
   answer = -1; attaches = 0; datas = 0; stage = 0;
