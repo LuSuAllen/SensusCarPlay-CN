@@ -6,12 +6,15 @@ static bool copy(const wchar_t *from,const wchar_t *to) {
     static unsigned char block[16384];
     HANDLE in=CreateFileW(from,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(in==INVALID_HANDLE_VALUE) return false;
+    const DWORD size=GetFileSize(in,0);
+    if(size==0 || size==0xFFFFFFFFu) { CloseHandle(in); return false; }   // empty source: leave no empty file on the stick
     HANDLE out=CreateFileW(to,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
     bool ok=out!=INVALID_HANDLE_VALUE;
-    DWORD n=0,put=0;
-    while(ok) { if(!ReadFile(in,block,sizeof block,&n,0)) ok=false; else if(!n) break; else ok=WriteFile(out,block,n,&put,0) && put==n; }
-    if(out!=INVALID_HANDLE_VALUE) { ok=FlushFileBuffers(out) && ok; CloseHandle(out); }
+    DWORD n=0,put=0,done=0;
+    while(ok) { if(!ReadFile(in,block,sizeof block,&n,0)) ok=false; else if(!n) break; else { ok=WriteFile(out,block,n,&put,0) && put==n; done+=put; } }
+    if(out!=INVALID_HANDLE_VALUE) { ok=FlushFileBuffers(out) && ok && done==size; CloseHandle(out); }
     CloseHandle(in);
+    if(!ok) DeleteFileW(to);                             // never leave a 0 byte or half written file
     return ok;
 }
 static wchar_t folder[300];
@@ -80,8 +83,17 @@ static unsigned run(const wchar_t *base) {
         wsprintfW(from,L"%sdata\\%s",base,f.name);
         if(f.dated) datedName(mark,f.name,outName); else { unsigned i=0; for(;f.name[i];i++) outName[i]=f.name[i]; outName[i]=0; }
         wsprintfW(to,L"%s\\%s",folder,outName);
-        if(copy(from,to)) ++good;
+        if(copy(from,to)) { ++good; ihu_log(L"[stick] saved %s",outName); }
+        else {
+            WIN32_FIND_DATAW fd;
+            HANDLE hh=FindFirstFileW(from,&fd);
+            const bool there=hh!=INVALID_HANDLE_VALUE && !(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY);
+            const DWORD size=there ? fd.nFileSizeLow : 0;
+            if(hh!=INVALID_HANDLE_VALUE) FindClose(hh);
+            ihu_log(L"[stick] not saved %s (%s)",f.name,!there ? L"missing" : size ? L"copy failed" : L"empty");
+        }
     }
+    ihu_log(L"[stick] report: %u of %u files saved to %s",good,(unsigned)(sizeof files/sizeof files[0]),folder);
     return good ? 1 : 3;
 }
 }

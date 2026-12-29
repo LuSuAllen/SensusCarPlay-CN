@@ -72,7 +72,7 @@ Item {
     property int aoaState: 0
     property int aoaStage: 0        // 0 等手机，1 找到手机，2 切换中，3 已切换，4 读数据，5 结束
     property int stickReady: 0      // 车机检测到 U 盘挂载（与 AOA 探测无关；探测本身不需要 U 盘）
-    property string aoaSaveText: exported===1 ? " 日志已保存到 U 盘。" : exported===2 ? " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后点“保存到 U 盘”即可导出。" : exported===3 ? " 保存失败：请重试或换一个 U 盘。" : (stickReady ? " 点“保存到 U 盘”导出 aoaprobe.txt。" : " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后再点“保存到 U 盘”。")
+    property string aoaSaveText: exported===1 ? " 日志已保存到 U 盘。" : exported===3 ? " 保存失败：请检查 U 盘后重试。" : (stickReady ? " 页面底部“保存日志到 U 盘”按钮可用。" : " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后底部“保存日志到 U 盘”按钮才可用。")
     property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断开 CarPlay / 停止无线测试后再点（探测会占用 USB 口，不需要 U 盘）。" :
         aoaState===1 ? ("AOA 探测中" + (aoaStage===4 ? "（读取手机发来的数据，30 秒）…" : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…") + " 探测不需要 U 盘，日志会保存在车机内。") :
         aoaState===2 ? "AOA 探测完成：手机已进入配件模式。" + aoaSaveText :
@@ -87,7 +87,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-property string versionText: "1.0.16-beta-cn"
+property string versionText: "1.0.17-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -129,7 +129,7 @@ property string versionText: "1.0.16-beta-cn"
         row("中控画面", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "错误 "+mainError),
         row("仪表地图", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "已绘制   •   "+mapDrawn, mapDisplay ? "显示错误 "+mapDisplay : "解码错误 "+(mapDecoder&65535))
     ]
-    property string libraryButtonText: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : libraries===2 ? "已保存 "+libraryKept+" / "+libraryCount+" 个文件" : libraries===3 ? "未找到 U 盘（再点一次重试）" : libraries===4 ? "复制失败（再点一次重试）" : "复制屏幕程序到 U 盘"
+    property string libraryButtonText: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : libraries===2 ? "已保存 "+libraryKept+" / "+libraryCount+" 个文件" : libraries===3 ? "未找到 U 盘（再点一次重试）" : libraries===4 ? "复制失败（再点一次重试）" : !stickReady ? "未检测到 U 盘" : "复制屏幕程序到 U 盘"
     property string autoNoteText: autoFailed===2 ? "它自己关掉了：最近两次随车启动时应用都没有打开。你可以再次开启。" :
         autoFailed ? "随车启动设置未能保存，请关闭应用后重开再试。" :
         autoStart ? "已开启（实验性）：车辆启动约一分钟后自动准备接收；下次启动后请手动打开一次本应用，之后才会保持开启。如果应用没有打开，请再重启一次车辆，或插上 U 盘并在根目录放一个名为 SensusCarPlay-off 的文件。" :
@@ -157,7 +157,7 @@ property string versionText: "1.0.16-beta-cn"
         "用数据线连接 iPhone，然后点下方按钮开始。"
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
-    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘（插上后点此重试）" : exported===3 ? "日志保存失败（点此重试）" : "保存日志到 U 盘"
+    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")
     // 车况文字：单位由车辆给出；平均油耗按数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时），
     // 平均车速与续航为整数（与 Lysview 的 qml/Car.qml、view/gauge.c 一致）；门窗/胎压与记录的“正常状态”比较
     property var carFuelUnits: ["L/100km", "km/L", "mpg", "mpg (US)"]
@@ -334,8 +334,8 @@ property string versionText: "1.0.16-beta-cn"
                     id: saveItem
                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
                     width: saveLabel.width; height: 44
-                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: "#7C96A7"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
-                    MouseArea { objectName: "homeSave"; anchors.fill: parent; onClicked: root.probe(2) }
+                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: root.stickReady ? "#7C96A7" : "#4f6573"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
+                    MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1; onClicked: root.probe(2) }
                 }
                 Item {
                     id: verItem
@@ -423,7 +423,7 @@ property string versionText: "1.0.16-beta-cn"
                         anchors.centerIn: parent; font.pixelSize: 19; color: copyTap.enabled ? "#07131d" : "#9db6c4"
                         text: root.libraryButtonText
                     }
-                    MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
+                    MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1 && stickReady===1; onClicked: root.probe(6) }
                 }
                 Rectangle {
                     objectName: "musicButton"
@@ -482,7 +482,7 @@ property string versionText: "1.0.16-beta-cn"
                 objectName: "stickNote"
                 x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? "#77e4d3" : "#7f98a6"
-                text: "U 盘：" + (stickReady ? "已检测到（保存时写入 U 盘里的 SensusCarPlay 文件夹）" : "未检测到（AOA 探测不需要 U 盘；手机在配件模式下不能当 U 盘存日志，日志先存在车机内，插上 U 盘后可随时点“保存到 U 盘”导出）")
+                text: "U 盘：" + (stickReady ? "已检测到（保存时写入 U 盘里的 SensusCarPlay 文件夹）" : "未检测到（AOA 探测不需要 U 盘；手机在配件模式下不能当 U 盘存日志，日志先存在车机内，插上 U 盘后底部“保存日志到 U 盘”按钮才可用）")
             }
             Text {
                 id: license
@@ -499,11 +499,11 @@ property string versionText: "1.0.16-beta-cn"
                         width: (pane.width-92)/4; height: 78; radius: 12
                         color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                         Text {
-                            anchors.centerIn: parent; font.pixelSize: 20; color: tap.enabled ? "#07131d" : "#9db6c4"
-                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘·重试","保存失败·重试"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                            anchors.centerIn: parent; font.pixelSize: index===1 ? 18 : 20; color: tap.enabled ? "#07131d" : "#9db6c4"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exported===1 ? "已保存" : exported===3 ? "保存失败·重试" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
-                            enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                            enabled: index===0 ? true : index===1 ? root.stickReady===1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                             onClicked: {
                                 if(index===3) root.probe(5);
                                 else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);

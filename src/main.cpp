@@ -258,7 +258,12 @@ public:
       set("oldMusic",voice::old);
       return;
     }
-    if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); set("stickReady",stick::found() ? 1 : 0); return; }
+    if(what==2) {
+      if(!stick::found()) { ihu_log(L"[host] report not saved: no stick"); set("stickReady",0); return; }
+      const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved);
+      set("exported",saved==2 ? 0 : saved); set("stickReady",stick::found() ? 1 : 0);
+      return;
+    }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
       if(!shared::area) return;
@@ -333,8 +338,8 @@ protected:
       if(aoaprobe::state==aoaprobe::Running) probeWas=1;
       else if(probeWas && (aoaprobe::state==aoaprobe::Done || aoaprobe::state==aoaprobe::Failed)) {
         probeWas=0;
-        ihu_log(L"[host] AOA probe finished: exporting the report");
-        onProbe(2);                                       // keep the report on the stick at once when one is fitted
+        if(stick::found()) { ihu_log(L"[host] AOA probe finished: exporting the report"); onProbe(2); }   // keep the report on the stick at once when one is fitted
+        else { ihu_log(L"[host] AOA probe finished: no stick, report kept on the unit"); set("stickReady",0); set("exported",0); }
       }
       static int stickBeat=0;
       if(++stickBeat>=100) { stickBeat=0; set("stickReady",stick::found() ? 1 : 0); }   // about two seconds
