@@ -127,6 +127,16 @@ root.setProperty('libraries', 0); QTest.qWait(20)
 calls.clear(); press('carNormal'); assert calls == [11], calls
 root.setProperty('carKnown', 0); QTest.qWait(20)
 assert find(root, 'carNormalNote').property('text')
+calls.clear(); press('aoaButton'); assert calls == [12], calls
+for sts, stg in ((1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 5), (3, 5), (0, 0)):
+    root.setProperty('aoaState', sts); root.setProperty('aoaStage', stg); QTest.qWait(20)
+    assert find(root, 'aoaNote').property('text'), (sts, stg)
+    if sts == 1:
+        calls.clear(); press('aoaButton'); assert calls == [], calls
+root.setProperty('aoaState', 1); root.setProperty('aoaStage', 2); QTest.qWait(20)
+assert 'AOA' in find(root, 'aoaButton').childItems()[0].property('text')
+assert view.grabWindow().save(str(base/'out/eng-aoa.png'))
+root.setProperty('aoaState', 0); QTest.qWait(20)
 root.setProperty('carKnown', 1); root.setProperty('carRecorded', 0); QTest.qWait(20)
 
 # ---- engineering mode: the former full interface ----

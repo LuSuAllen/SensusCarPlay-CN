@@ -56,6 +56,7 @@ static unsigned run(const wchar_t *base) {
         {L"odbiornik.txt",true},{L"odbiornik-1.txt",true},{L"odbiornik-2.txt",true},{L"odbiornik-3.txt",true},
         {L"view.log",true},{L"view_prev.log",true},
         {L"bluetooth.txt",true},{L"bluetooth_prev.txt",true},
+        {L"aoaprobe.txt",true},
         {L"names.txt",false}};
     unsigned good=0;
     for(auto &f:files) {
