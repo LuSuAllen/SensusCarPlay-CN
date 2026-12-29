@@ -219,7 +219,7 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
 static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
     const unsigned wide=map?MapWidth:Width,high=map?MapHeight:Height;
-    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
+    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",60u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
     w.set(d,"widthPhysical",map?110u:129u); w.set(d,"heightPhysical",map?83u:148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
