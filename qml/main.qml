@@ -87,7 +87,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.15-beta-cn"
+property string versionText: "1.0.16-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -158,15 +158,17 @@ Item {
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
     property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘（插上后点此重试）" : exported===3 ? "日志保存失败（点此重试）" : "保存日志到 U 盘"
-    // 车况文字：单位由车辆给出，数值除以 10（速度取整）；门窗/胎压与记录的“正常状态”比较
+    // 车况文字：单位由车辆给出；平均油耗按数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时），
+    // 平均车速与续航为整数（与 Lysview 的 qml/Car.qml、view/gauge.c 一致）；门窗/胎压与记录的“正常状态”比较
     property var carFuelUnits: ["L/100km", "km/L", "mpg", "mpg (US)"]
     property var carSpeedUnits: ["km/h", "mph"]
     property var carDistUnits: ["km", "mi"]
     property var carDoorNames: ["左前门", "右前门", "左后门", "右后门", "尾门", "左前窗", "右前窗", "左后窗", "右后窗", "天窗"]
     property var carTyreNames: ["左前", "右前", "左后", "右后"]
-    function carAmount(value, units, unit, decimals) {
+    property int carFuelStep: carAvgFuel > (carUnitFuel > 1 ? 100 : 30) ? 10 : 1
+    function carAmount(value, units, unit, step) {
         if(value <= 0 || value >= 10000 || unit < 0 || unit >= units.length) return "—"
-        return (value / 10).toFixed(decimals) + " " + units[unit]
+        return (value / step).toFixed(step > 1 ? 1 : 0) + " " + units[unit]
     }
     function carList(mask, names) {
         var out = []
@@ -174,8 +176,8 @@ Item {
         return out.join("、")
     }
     property string carReachText: (carReach > 0 && carReach < 10000 && carUnitDist >= 0 && carUnitDist < 2) ? (carReach + " " + carDistUnits[carUnitDist]) : "—"
-    property string carFuelText: carAmount(carAvgFuel, carFuelUnits, carUnitFuel, 1)
-    property string carSpeedText: carAmount(carAvgSpeed, carSpeedUnits, carUnitSpeed, 0)
+    property string carFuelText: carAmount(carAvgFuel, carFuelUnits, carUnitFuel, carFuelStep)
+    property string carSpeedText: carAmount(carAvgSpeed, carSpeedUnits, carUnitSpeed, 1)
     property string carOpenText: carOpen ? (carList(carOpen, carDoorNames) + "未关") : "全部关闭"
     property string carTyreText: carTyres ? (carList(carTyres, carTyreNames) + "轮胎压力需检查") : "正常"
     // 磁贴卡片上的状态文字

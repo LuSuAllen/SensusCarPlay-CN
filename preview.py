@@ -27,7 +27,7 @@ if not testing:
     sys.exit(app.exec())
 good = dict(running=2, ms=70000, step=6, problem=0, wall=1, shownToPhone=1, phone=1, asked=200, joined=2, paired=1, verified=1, chip=1, session=1, offers=1, live=1,
             mainPictures=1234, mainWidth=748, mainHeight=856, mapPictures=456, mapWidth=640, mapHeight=480, exported=1, now=0, playing=0, mainError=0, mapDecoder=0, mapDrawn=450, mapDisplay=0, soundKind=1, sounded=99, saving=0,
-            carHas=1, carKnown=1, carAny=1, carRecorded=1, carUnitFuel=0, carUnitSpeed=0, carUnitDist=0, carAvgFuel=68, carAvgSpeed=420, carFuelNow=55, carReach=520, carOpen=0, carTyres=0)
+            carHas=1, carKnown=1, carAny=1, carRecorded=1, carUnitFuel=0, carUnitSpeed=0, carUnitDist=0, carAvgFuel=68, carAvgSpeed=42, carFuelNow=55, carReach=520, carOpen=0, carTyres=0)
 states = {
     'start': dict(),
     'plug': dict(running=1, ms=9000, step=2, wall=1, shownToPhone=1),
@@ -82,6 +82,18 @@ assert find(root, 'carMetric2').property('text') == '42 km/h', find(root, 'carMe
 assert find(root, 'carOpen').property('text') == '门 / 窗：全部关闭', find(root, 'carOpen').property('text')
 assert find(root, 'carTyre').property('text') == '胎压：正常', find(root, 'carTyre').property('text')
 assert find(root, 'carNote').property('text') == '车辆状态正常'
+# fuel may come in tenths or whole units, speed and range are whole numbers (as in Lysview's Car.qml)
+for avg_fuel, fuel_unit, fuel_text, avg_speed, speed_unit, speed_text in (
+        (7, 0, '7 L/100km', 42, 0, '42 km/h'),
+        (68, 0, '6.8 L/100km', 65, 1, '65 mph'),
+        (25, 2, '25 mpg', 42, 0, '42 km/h'),
+        (250, 2, '25.0 mpg', 42, 0, '42 km/h')):
+    root.setProperty('carAvgFuel', avg_fuel); root.setProperty('carUnitFuel', fuel_unit)
+    root.setProperty('carAvgSpeed', avg_speed); root.setProperty('carUnitSpeed', speed_unit)
+    QTest.qWait(20)
+    assert find(root, 'carMetric1').property('text') == fuel_text, find(root, 'carMetric1').property('text')
+    assert find(root, 'carMetric2').property('text') == speed_text, find(root, 'carMetric2').property('text')
+setstate(states['good'])
 for key, value in dict(carOpen=3, carTyres=2).items():
     root.setProperty(key, value)
 QTest.qWait(30)

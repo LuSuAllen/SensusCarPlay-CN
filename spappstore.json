@@ -6,17 +6,27 @@
     {
       "id": "0x000000E9",
       "name": "CarPlay+",
-      "version": "1.0.15-beta-cn",
-      "versionCode": 56,
-      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出。",
+      "version": "1.0.16-beta-cn",
+      "versionCode": 57,
+      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出；车况卡片油耗与车速按车机单位显示。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.15-beta-cn.zip",
-      "size": 348748,
-      "sha256": "232a72dfdb24bb47efeb9fc54dd0b4fdaffc7a6c9177b88aaac86501474b0aa4",
+      "url": "packages/0x000000E9-1.0.16-beta-cn.zip",
+      "size": 348898,
+      "sha256": "3c16b9a4eecc9d0e5f6afc71c0c1aaf91c4f2e9f390dd26fc8c228c924c7cb00",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.15-beta-cn",
+          "versionCode": 56,
+          "url": "packages/0x000000E9-1.0.15-beta-cn.zip",
+          "size": 348748,
+          "sha256": "232a72dfdb24bb47efeb9fc54dd0b4fdaffc7a6c9177b88aaac86501474b0aa4",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.14-beta-cn",
           "versionCode": 55,
