@@ -8,6 +8,12 @@ static bool refuse,silent; static int first0;
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <netinet/in.h>
+#include <fcntl.h>
+#ifdef __APPLE__
+#define LENGTH(x) x                                      // only a Mac's addresses have their length in front
+#else
+#define LENGTH(x)
+#endif
 #include <unistd.h>
 #include <errno.h>
 #include <signal.h>
@@ -22,7 +28,7 @@ DWORD GetLastError() { return last; } void SetLastError(DWORD e) { last=e; }
 static std::wstring format(const wchar_t *f,va_list v) { std::wstring o; for(;*f;f++) { if(*f!='%') { o+=*f; continue; } switch(*++f) { case 's': o+=va_arg(v,const wchar_t*); break; case 'u': o+=std::to_wstring(va_arg(v,unsigned)); break; case 'd': o+=std::to_wstring(va_arg(v,int)); break; case 'x': { wchar_t b[16]; swprintf(b,16,L"%x",va_arg(v,unsigned)); o+=b; break; } default: assert(0); } } return o; }
 int wsprintfW(wchar_t *o,const wchar_t *f,...) { va_list v; va_start(v,f); auto s=format(f,v); va_end(v); wcscpy(o,s.c_str()); return (int)s.size(); }
 void ihu_log(const wchar_t *f,...) { va_list v; va_start(v,f); auto s=format(f,v); va_end(v); std::lock_guard<std::recursive_mutex> l(m); for(wchar_t c:s) said+=(char)c; said+='\n'; }
-void ihu_log_to_file(const wchar_t *p) { disk[p]={'x'}; } void ihu_log_end() {} static wchar_t word_[]=L"by-app"; wchar_t *ihu_cmdline=word_;
+void ihu_log_to_file(const wchar_t *p) { disk[p]={'x'}; } void ihu_log_end() {} static wchar_t word_[]=L"by-app"; wchar_t *ihu_cmdline=word_; BOOL TerminateProcess(HANDLE,DWORD) { abort(); }
 struct File { std::wstring name; size_t at; bool chip; }; static std::map<HANDLE,File> open_; static size_t handles=100; static unsigned char reg; static Bytes certificate,challenge,signature; static int signs,busy; static DWORD signing; static bool atWork;
 static Bytes slurp(const std::string &p) { std::ifstream f(p,std::ios::binary); return Bytes(std::istreambuf_iterator<char>(f),{}); }
 HANDLE CreateFileW(const wchar_t *n,DWORD,DWORD,void*,DWORD how,DWORD,HANDLE) { std::lock_guard<std::recursive_mutex> l(m); std::wstring s=n; const bool c=s==L"IPD1:"; if(!s.compare(0,5,L"\\UH0\\")) return INVALID_HANDLE_VALUE; if(!c) { if(how==CREATE_ALWAYS) disk[s].clear(); else if(!disk.count(s)) return INVALID_HANDLE_VALUE; } HANDLE h=(HANDLE)++handles; open_[h]={s,0,c}; return h; }
@@ -37,7 +43,7 @@ static std::vector<std::thread> workers; HANDLE CreateThread(void*,DWORD,DWORD(*
 DWORD GetModuleFileNameW(HANDLE,wchar_t *o,DWORD) { wcscpy(o,L"\\HDD3\\Qt\\0x000000E9\\app\\SensusCarPlayReceiver.exe"); return (DWORD)wcslen(o); }
 // ---- the radio's sockets on those of this computer
 static bool air;    // without a cable: everything over IPv4
-static void there(const void *a,sockaddr_in6 &o) { memcpy(&o,a,air?16:28); if(air) { assert(((const unsigned char*)a)[0]==2 && !((const unsigned char*)a)[1]); auto &f=(sockaddr_in&)o; f.sin_len=16; f.sin_family=AF_INET; return; } assert(((const unsigned char*)a)[0]==23 && !((const unsigned char*)a)[1]); o.sin6_len=28; o.sin6_family=AF_INET6; } static void back(const sockaddr_in6 &i,void *a) { memcpy(a,&i,air?16:28); ((unsigned char*)a)[0]=air?2:23; ((unsigned char*)a)[1]=0; }
+static void there(const void *a,sockaddr_in6 &o) { memcpy(&o,a,air?16:28); if(air) { assert(((const unsigned char*)a)[0]==2 && !((const unsigned char*)a)[1]); auto &f=(sockaddr_in&)o; LENGTH(f.sin_len=16;) f.sin_family=AF_INET; return; } assert(((const unsigned char*)a)[0]==23 && !((const unsigned char*)a)[1]); LENGTH(o.sin6_len=28;) o.sin6_family=AF_INET6; } static void back(const sockaddr_in6 &i,void *a) { memcpy(a,&i,air?16:28); ((unsigned char*)a)[0]=air?2:23; ((unsigned char*)a)[1]=0; }
 static int w_start(WORD,void*) { return 0; } static unsigned w_open(int f,int t,int) { assert(f==(air?2:23)); int s=socket(air?AF_INET:AF_INET6,t,0),one=1; setsockopt(s,SOL_SOCKET,SO_REUSEADDR,&one,4); return (unsigned)s; }
 static int w_bind(unsigned s,const void *a,int n) { assert(n==(air?16:28)); sockaddr_in6 o; there(a,o); return bind((int)s,(sockaddr*)&o,n); } static int w_listen(unsigned s,int n) { return listen((int)s,n); }
 static unsigned w_accept(unsigned s,void *a,int *n) { assert(*n==28); sockaddr_in6 i; socklen_t k=28; int r=accept((int)s,(sockaddr*)&i,&k); back(i,a); return (unsigned)r; }
@@ -48,7 +54,7 @@ static int w_from(unsigned s,void *p,int n,int,void *a,int*) { sockaddr_in6 i; s
 static unsigned short bonjour; static int asks; static unsigned long e_echo(HANDLE,DWORD to,const void*,WORD n,const void*,void *r,DWORD,DWORD ms) { assert(n==8 && (to&0xffffff)==0x37a8c0); usleep(1000); auto *w=(unsigned*)r; w[0]=to; w[1]=0; if(to>>24==13 || to>>24==1) return 1; w[1]=11010; return 0; } static HANDLE e_open() { return (HANDLE)0x71; } static BOOL e_close(HANDLE h) { assert(h==(HANDLE)0x71); return 1; }
 static unsigned e_none(void*,unsigned*) { return 1; }
 static int w_to(unsigned s,const void *p,int n,int,const void *a,int) { sockaddr_in6 o; there(a,o); if(air) { auto &f=(sockaddr_in&)o; if(ntohs(f.sin_port)==5353) { ++asks; const unsigned ip=ntohl(f.sin_addr.s_addr); assert(ip>>8==0xc0a837 || ip==0xe00000fb || ip==0x7f000001); if(ip!=0xc0a8370d && ip!=0x7f000001) return n; f.sin_port=htons(bonjour); f.sin_addr.s_addr=htonl(INADDR_LOOPBACK); } } return (int)sendto((int)s,p,(size_t)n,0,(sockaddr*)&o,air?16:28); }
-static int w_close(unsigned s) { return close((int)s); } static int w_control(unsigned,long c,unsigned*) { assert(c==(long)0x8004667e); return 0; } static int w_option(unsigned,int,int,const void*,int) { return 0; } static int w_error() { return errno==EINPROGRESS?10035:errno; }
+static int w_close(unsigned s) { return close((int)s); } static int w_control(unsigned s,long c,unsigned *on) { assert(c==(long)0x8004667e); const int f=fcntl((int)s,F_GETFL); return fcntl((int)s,F_SETFL,*on?f|O_NONBLOCK:f&~O_NONBLOCK); } static int w_option(unsigned,int,int,const void*,int) { return 0; } static int w_error() { return errno==EINPROGRESS?10035:errno; }
 static int refs; static bool announced,seen,resolved,addressed,recorded; static int listed,which; static std::vector<std::string> numbers;
 static int w_select(int,void *r,void *w,void*,const void *t) { auto tv=(const int*)t; fd_set a,b; FD_ZERO(&a); FD_ZERO(&b); int top=0; auto s=(sock::Set*)r,x=(sock::Set*)w; sock::Set pretended={}; const bool finder=s && s->count && s->s[0]>=1000;
     if(finder) { Sleep(100); for(unsigned i=0;i<s->count;i++) { unsigned k=s->s[i]-1000; if((k==1 && !announced) || (k==2 && !seen && GetTickCount()>9000) || (k==3 && !resolved) || (k==4 && !addressed) || (k==5 && listed<2) || (k==6 && !recorded)) pretended.s[pretended.count++]=s->s[i]; } *s=pretended; return (int)s->count; }

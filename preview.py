@@ -9,6 +9,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView, QQuickItem
 from PySide6.QtTest import QTest
 base = Path(__file__).resolve().parent
+if testing:
+    (base/'out').mkdir(exist_ok=True)
 app = QGuiApplication([])
 view = QQuickView()
 view.setColor('#03090f')
@@ -88,6 +90,12 @@ root.setProperty('autoStart', 1); QTest.qWait(20)
 calls.clear(); press('autoSwitch'); assert calls == [8], calls
 root.setProperty('autoStart', 0); QTest.qWait(20)
 calls.clear(); press('button4'); assert calls == [6], calls
+root.setProperty('oldMusic', 0); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [10], calls
+root.setProperty('oldMusic', 1); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [9], calls
+root.setProperty('oldMusic', 0); QTest.qWait(20)
+for af in (1, 2):
+    root.setProperty('autoFailed', af); QTest.qWait(20); assert find(root, 'autoNote').property('text')
+root.setProperty('autoFailed', 0); QTest.qWait(20)
 root.setProperty('libraries', 1); root.setProperty('libraryCount', 10); root.setProperty('libraryDone', 4); root.setProperty('libraryCopying', 1); QTest.qWait(20)
 assert '4' in find(root, 'button4').childItems()[0].property('text'), find(root, 'button4').childItems()[0].property('text')
 calls.clear(); press('button4'); assert calls == [], calls
@@ -110,6 +118,9 @@ for name, state in states.items():
         continue
     press('button0'); press('button1')
     assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
+    for old in (1, 0):
+        root.setProperty('oldMusic', old); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [9 if old else 10], (name, calls)
+    root.setProperty('oldMusic', 0); QTest.qWait(20)
     calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
     press('button2'); assert not first and calls == ([] if state.get('running') == 1 else [4]), (name, first, calls)
     calls.clear(); press('button3'); assert calls == ([] if state.get('running') == 1 else [5]), (name, calls)
@@ -145,6 +156,16 @@ for name, state in states.items():
     setstate(state)
     assert view.grabWindow().save(str(base/f'out/{name}-tile.png'))
 view.grabWindow().save(str(base/'out/live-tile.png'))
+assert find(root, 'tileIcon').property('visible')
+# The open tile as the car gives it: in the upper 179 the unit draws the name and icon itself
+for key, value in dict(placeX=10, placeY=379, placeWidth=748, placeHeight=397, banner=179).items():
+    root.setProperty(key, value)
+QTest.qWait(40)
+assert not find(root, 'tileIcon').property('visible')
+assert find(root, 'tileCard').isVisible() and find(root, 'tileOpen').isVisible()
+view.grabWindow().save(str(base/'out/tile-banner.png'))
+root.setProperty('banner', 0); root.setProperty('placeY', 200); root.setProperty('placeHeight', 397); QTest.qWait(40)
+assert find(root, 'tileIcon').property('visible')
 asked = []
 root.wantsFullScreen.connect(lambda: asked.append(1))
 # The tile: a touch opens the whole screen, with a picture and without. The phone hears nothing of it.

@@ -2,7 +2,7 @@
 // The car's Bluetooth lets go of the phone while CarPlay is on, or the car treats a call as its own and keeps the voices'
 // output and the microphone. The iPhone asks for it in each session ("disableBluetooth"). The radio's own CarPlay does it with
 // two events for the HMI, which passes them on to the telephone's part: requestBTDeactive, and requestBTActive when the phone
-// has gone. The same is done here. A mark in a file remembers it: should this program end badly, its next start gives it back.
+// has gone. The same is done here. The HMI says so when it is done (wheel.h), about a second later; a call waits for that (voice.h). A mark in a file remembers it: should this program end badly, its next start gives it back.
 namespace release {
 static volatile unsigned asked;                           // the phone wants it (session.h)
 static bool gone;                                         // the radio was told to let go
@@ -24,7 +24,7 @@ static void begin(const wchar_t *folder) {
 static void back() {
     if(!gone || !tiles::ready()) return;
     if(!tiles::post(L"requestBTActive",0,tiles::Nothing)) return;
-    gone=false; asked=0;
+    gone=false; asked=0; shared::area->letting=0;
     DeleteFileW(mark);
 }
 // here: a session is on
@@ -34,6 +34,6 @@ static void step(bool here) {
     HANDLE h=CreateFileW(mark,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
     if(h==INVALID_HANDLE_VALUE) { ihu_log(L"[release] no mark, error %u: the car's Bluetooth stays",GetLastError()); asked=0; return; }
     CloseHandle(h);
-    if(tiles::post(L"requestBTDeactive",0,tiles::Nothing)) gone=true; else { DeleteFileW(mark); asked=0; }
+    if(tiles::post(L"requestBTDeactive",0,tiles::Nothing)) { gone=true; shared::area->letting=GetTickCount()|1; } else { DeleteFileW(mark); asked=0; }
 }
 }

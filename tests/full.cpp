@@ -15,5 +15,9 @@ int main() {
     f.touched(60000); assert(f.ask(60000) && !f.ask(60020) && f.ask(62000));
     f.begins(62010); assert(!f.ask(65000) && !f.stuck(65000) && f.stuck(68100) && f.ask(68100)); f.begins(68200); f.ends(); assert(!f.stuck(90000) && f.ask(90000));
     f.there(); assert(!f.ask(99000));
+    // A touch while the car has not said that a move is over
+    f.begins(100000); f.touched(100100); assert(f.ask(100100)); f.there();
+    // A phone comes: once the app is in its tile it is asked for, soon after; long afterwards it is left alone
+    f.came(200000); assert(!f.ask(203000) && f.ask(203500)); f.there(); assert(!f.ask(204000) && !f.ask(206000)); f.came(300000); assert(!f.ask(308100) && !f.ask(309000));
     puts("OK");
 }

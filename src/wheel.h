@@ -12,7 +12,7 @@
 // anything else, and one look has to do. Still an end or a beginning may be missed: each alone is a press as well.
 #include "reopen.h"
 namespace wheel {
-enum : unsigned { Screen=0, Own=3, Key=2, Icon=13, Chosen=17, Nothing=~0u };
+enum : unsigned { Screen=0, Own=3, Key=2, Icon=13, Chosen=17, LetGo=10, Nothing=~0u };
 struct Call { unsigned function,kind,press; };
 static HANDLE (*create)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*); static void *(*map)(HANDLE,DWORD,DWORD,DWORD,DWORD);
 static const volatile unsigned *list,*queue;
@@ -75,6 +75,8 @@ static void step() {
     const Call c=read();
     // For the report: what the HMI wants to know of CarPlay
     if((queue[3]==1 || queue[3]==2) && written && c.function!=askedLast && c.function<64 && asks<80) { ++asks; askedLast=c.function; ihu_log(L"[wheel] the radio asks its own CarPlay, function %u: %x %x",c.function,c.kind,c.press); }
+    // The car's Bluetooth has let go of the phone (release.h)
+    if((queue[3]==1 || queue[3]==2) && written && c.function==LetGo && shared::area->letting) { ihu_log(L"[wheel] the car's Bluetooth has let go after %u ms",GetTickCount()-shared::area->letting); shared::area->letting=0; }
     // While it is asked a button has all its three words; afterwards nothing is written.
     const bool asked=written==12 && c.function==Key,after=written==0;
     if(written && !asked) last.function=Nothing;          // something else was asked in between
@@ -89,13 +91,15 @@ static void step() {
     if(c.function==Key) button(c.kind,c.press);
     else if(c.function==Screen) {
         if(screens++<60) ihu_log(L"[wheel] on the radio's screen: %u (3 is its own CarPlay)",c.kind);
-        // No reopen::door: never take the screen back from the radio or another app.
+        reopen::door=c.kind==Own ? GetTickCount()|1 : 0;
     } else if(c.function==Chosen || c.function==Icon) {
         ihu_log(L"[wheel] CarPlay was chosen, way %u",c.function);
-        // No reopen::door / reopen::chosen: the driver chose the radio's own CarPlay or another app.
+        if(c.function==Icon) reopen::door=GetTickCount()|1;
+        if(c.function==Chosen) reopen::chosen=GetTickCount()|1;
         if(c.function==Chosen) shared::press(1);          // play, and never a pause
     }
 }
+static void (*also)(bool here);                           // choice.h: another memory that is read along
 static DWORD run(void*) {
     HANDLE c=LoadLibraryW(L"coredll.dll");
     *(void**)&create=(void*)GetProcAddressW(c,L"CreateFileMappingW"); *(void**)&map=(void*)GetProcAddressW(c,L"MapViewOfFile");
@@ -104,6 +108,7 @@ static DWORD run(void*) {
     if(set) set((HANDLE)(size_t)0x41,Before);             // 0x41: this thread. It does next to nothing each time
     while(!over) {
         find();
+        if(also) also(quiet::wanted!=0);
         // Without a phone there is nobody to tell; what is asked then is passed over.
         if(quiet::wanted) { step(); Sleep(1); }
         else { if(queue) last=read(); if(last.function!=Key) last.kind=last.press=0; held=Nothing; Sleep(100); }

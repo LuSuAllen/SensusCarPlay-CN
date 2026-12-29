@@ -46,7 +46,8 @@ Item {
     property int sure: 0
     // 随车启动（上游 1.0.0）：开关状态与保存失败提示
     property int autoStart: 0
-    property int autoFailed: 0
+    property int oldMusic: 0                             // 音乐走 1.0.7 之前的老输出方式
+    property int autoFailed: 0                           // 1 无法修改，2 自己关掉了
     // 复制车机屏幕程序到 U 盘（上游 1.0.0）：1 进行中，2 完成，3 无 U 盘，4 失败
     property int libraries: 0
     property int libraryDone: 0
@@ -62,7 +63,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.1-beta-cn"
+    property string versionText: "1.0.11-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -105,9 +106,10 @@ Item {
         row("仪表地图", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "已绘制   •   "+mapDrawn, mapDisplay ? "显示错误 "+mapDisplay : "解码错误 "+(mapDecoder&65535))
     ]
     property string libraryButtonText: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : libraries===2 ? "已保存 "+libraryKept+" / "+libraryCount+" 个文件" : libraries===3 ? "未找到 U 盘（再点一次重试）" : libraries===4 ? "复制失败（再点一次重试）" : "复制屏幕程序到 U 盘"
-    property string autoNoteText: autoFailed ? "随车启动设置未能保存，请关闭应用后重开再试。" :
-        autoStart ? "随车启动已开启：车辆启动约一分钟后自动准备接收，插上 iPhone 会自动打开全屏。" :
-        "随车启动已关闭：开启后，插上 iPhone 会自动准备并打开全屏。"
+    property string autoNoteText: autoFailed===2 ? "它自己关掉了：最近两次随车启动时应用都没有打开。你可以再次开启。" :
+        autoFailed ? "随车启动设置未能保存，请关闭应用后重开再试。" :
+        autoStart ? "已开启（实验性）：车辆启动约一分钟后自动准备接收；下次启动后请手动打开一次本应用，之后才会保持开启。如果应用没有打开，请再重启一次车辆，或插上 U 盘并在根目录放一个名为 SensusCarPlay-off 的文件。" :
+        "已关闭。实验性功能：开启后，插上 iPhone 时会自动打开全屏。"
     // ------- 普通用户界面（简洁版） -------
     property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
     property string homeChip: blue===1 ? "无线测试" :
@@ -331,6 +333,15 @@ Item {
                     }
                     MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
                 }
+                Rectangle {
+                    objectName: "musicButton"
+                    width: 164; height: 54; radius: 12; color: musicTap.pressed ? "#2b4352" : "#0f2431"; border.color: "#1e3e52"; border.width: 1
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 19; color: oldMusic ? "#ffca81" : "#77e4d3"
+                        text: oldMusic ? "音乐：旧方式" : "音乐：媒体"
+                    }
+                    MouseArea { id: musicTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(oldMusic ? 9 : 10) }
+                }
             }
             Text {
                 id: license
@@ -408,17 +419,19 @@ Item {
             Image {
                 objectName: "tileIcon"
                 source: "../tile.png"
+                visible: root.banner < 1
                 x: 56; y: 42; width: 84; height: 84; sourceSize: Qt.size(84, 84); smooth: true
             }
-            Rectangle { x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
+            Rectangle { visible: root.banner < 1; x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
             Text {
+                visible: root.banner < 1
                 x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "SensusCarPlay"
             }
             Text {
-                x: 154; y: 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
+                x: 154; y: root.banner > 0 ? 28 : 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
             }
             Text {
-                x: 56; y: 152; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
+                x: 56; y: root.banner > 0 ? 72 : 152; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
                 elide: Text.ElideRight; text: tileDesc
             }
             Rectangle {

@@ -1,10 +1,14 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <cwchar>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -21,7 +25,7 @@ HANDLE LoadLibraryW(const wchar_t*); void *GetProcAddressW(HANDLE,const wchar_t*
 HANDLE CreateFileW(const wchar_t*,DWORD,DWORD,void*,DWORD,DWORD,HANDLE); BOOL ReadFile(HANDLE,void*,DWORD,DWORD*,void*); BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*);
 BOOL FlushFileBuffers(HANDLE); DWORD GetFileSize(HANDLE,DWORD*); BOOL DeleteFileW(const wchar_t*); BOOL CreateDirectoryW(const wchar_t*,void*);
 HANDLE FindFirstFileW(const wchar_t*,WIN32_FIND_DATAW*); BOOL FindNextFileW(HANDLE,WIN32_FIND_DATAW*); BOOL FindClose(HANDLE);
-DWORD WaitForSingleObject(HANDLE,DWORD); HANDLE CreateThread(void*,DWORD,DWORD(*)(void*),void*,DWORD,DWORD*); HANDLE CreateMutexW(void*,BOOL,const wchar_t*);
+DWORD WaitForSingleObject(HANDLE,DWORD); HANDLE CreateThread(void*,DWORD,DWORD(*)(void*),void*,DWORD,DWORD*); BOOL TerminateProcess(HANDLE,DWORD); HANDLE CreateMutexW(void*,BOOL,const wchar_t*);
 DWORD GetModuleFileNameW(HANDLE,wchar_t*,DWORD);
 LONG RegOpenKeyExW(HANDLE,const wchar_t*,DWORD,DWORD,HANDLE*); LONG RegQueryValueExW(HANDLE,const wchar_t*,DWORD*,DWORD*,void*,DWORD*); LONG RegCloseKey(HANDLE);
 int wsprintfW(wchar_t*,const wchar_t*,...); void ihu_log(const wchar_t*,...); void ihu_log_to_file(const wchar_t*); void ihu_log_end(); extern wchar_t *ihu_cmdline;

@@ -1,7 +1,7 @@
 // src/wheel.h and src/present.h against a pretended radio, which calls its own CarPlay as the real one does.
 #include <ihu/ihu.h>
 namespace quiet { static volatile int wanted,named; static volatile unsigned turn; }
-namespace shared { static struct { unsigned window,seen,wantFull; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
+namespace shared { static struct { unsigned window,opened,reloaded,seen,wantFull,letting; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"
 static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
@@ -28,7 +28,7 @@ static void name(unsigned i,const char *n) { auto *w=(WORD*)(list_+1)+(0x88+128*
 static unsigned *q=queue_+1;
 // The HMI: reads what was put there, as it does, and empties it
 static std::string hear() { std::string o; unsigned *e=events+1; auto text=[&] { const unsigned n=e[4+e[2]/4]; e[2]+=4; std::string s; for(unsigned i=0;i<n;i++) s+=(char)((WORD*)&e[4+e[2]/4])[i]; e[2]+=(n*2+3)/4*4; return s; }; auto word=[&] { const unsigned v=e[4+e[2]/4]; e[2]+=4; return v; };
-    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { assert(text()=="DiPO"); const std::string s=text(); assert(!word()); const unsigned k=word(); assert(k==0 || k==1 || k==3); o+=(s=="notifyDimMediaInfoUpdate" ? "Dim" : s[0]=="U"[0] && s[6]=='F' ? "Fun" : s.substr(6,3))+(k==1 ? std::to_string(word()) : k==3 ? "="+text() : "")+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
+    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { const std::string who=text(),s=text(); assert(who==(s=="NotifyUpdateAppPaneAll" ? "FavouriteKey" : "DiPO"));  assert(!word()); const unsigned k=word(); assert(k==0 || k==1 || k==3); o+=(s=="notifyDimMediaInfoUpdate" ? "Dim" : s[0]=="U"[0] && s[6]=='F' ? "Fun" : s.substr(6,3))+(k==1 ? std::to_string(word()) : k==3 ? "="+text() : "")+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
 static void look(int n=3) { while(n--) wheel::step(); }
 // A question with its values, then what is left of it. answer: -1 none
 static void ask(unsigned f,std::vector<unsigned> v,int answer=-1,bool seen=true) {
@@ -42,6 +42,8 @@ int main() {
     list_[1+0x80/4]=3; name(0,"HMI"); name(1,"DIPOX"); name(2,"DIPO"); q[0]=0x10400; q[4]=2|7<<16; q[5]=0; q[6]=2;                   // an old button is there
     clock_+=4000; wheel::find(); assert(wheel::queue==q); look(); assert(p.empty());
     ask(2,{0,0}); ask(2,{0,2}); assert(p==V({4})); ask(2,{1,0}); ask(2,{1,1}); ask(2,{1,2}); assert(p==V({4,5})); ask(2,{2,0}); ask(2,{2,2}); assert(p==V({4,5,3}));
+    // The car's Bluetooth has let go: only the question counts, not an answer that looks like it
+    shared::area->letting=clock_|1; ask(6,{},10); assert(shared::area->letting); ask(10,{}); assert(!shared::area->letting && p==V({4,5,3}));
     // Quickly one after the other; other questions in between, whose answer looks like a button's number
     p.clear(); for(int i=0;i<3;i++) { ask(2,{0,0},-1,i&1); ask(2,{0,2},-1,i&1); } assert(p==V({4,4,4}));
     ask(6,{},2); ask(6,{},2,false); ask(0,{3}); ask(22,{1,2,3,4},17); ask(6,{},17); assert(p.size()==3);
@@ -71,6 +73,9 @@ int main() {
     tiles::step(true,true,true); { const std::string s=hear(); assert(s=="Sou1 Med1 Dim " && events[1]==0x40000); } tiles::step(true,true,true); assert(hear()=="");
     said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 Dim ");
     tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Dim Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
+    // DiPO.exe answers for a phone, and then no longer: each time the list of sources is made anew, once
+    tiles::step(true,false,false); hear(); quiet::turn=quiet::turn+1; tiles::step(true,false,false); assert(hear()=="Sta Upd "); tiles::step(true,false,false); assert(hear()=="");
+    quiet::turn=quiet::turn+1; tiles::step(false,false,false); assert(hear()=="Sta Upd Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
     // CarPlay chosen in the driver's list. The window stays: nothing is opened, the tiles are told once more
     { using namespace reopen; auto run=[&](unsigned ms,int sign) { int n=0; for(unsigned i=0;i<ms;i+=100) { clock_+=100; if(sign) shared::area->window=clock_; n+=step(shared::area->window,sign==1); } return n; };
       assert(!run(5000,0) && !opened); chosen=clock_|1; assert(run(10000,1)==1 && !opened && !began && !chosen);
@@ -83,14 +88,30 @@ int main() {
       // It is gone already; it does not end; the driver goes on to something else at once
       run(1500,0); door=clock_|1; run(2500,0); assert(opened==2 && closed==1); run(5000,1); door=clock_|1; run(9000,2); assert(closed==2 && opened==2 && !door && !closing); door=clock_|1; run(300,2); door=0; run(5000,2); assert(closed==2 && opened==2);
       door=chosen=clock_|1; run(1500,0); run(1500,0); assert(opened==3 && closed==2); run(9000,1); assert(!door && !began);
-      // "Start with the car", and the phone comes. No window: opened. It is seen, or comes forward when asked: nothing more. It stays unseen: ended and opened
-      opened=closed=0; full=0; run(1500,0); arrived=1; run(1000,0); assert(opened==1 && !full && !arrived); run(9000,1); assert(!began);
-      arrived=1; run(9000,1); assert(full==1 && !arrived && opened==1 && !closed);
-      arrived=1; run(1000,2); assert(full==2 && arrived); run(9000,1); assert(!arrived && opened==1 && !closed);
-      arrived=1; run(4500,2); assert(full==3 && closed==1 && opened==1); run(2500,0); assert(opened==2); run(9000,1); assert(!began && !door && !arrived && full==3); }
+      // Chosen, and our window is hidden but goes on: the HMI is to read its tiles anew, once, and nothing is ended: it plays the sound (logi38)
+      static int told_,read_; opens=[] { ++told_; }; reload=[] { ++read_; }; opened=closed=0; full=0; run(2000,1); chosen=clock_|1; run(2600,2); assert(full==1 && !closed && read_==1 && !told_); shared::area->opened=0; assert(run(9000,1)==1); assert(!began && !chosen && !closed && !opened && shared::area->opened);
+      chosen=clock_|1; run(60000,2); assert(full==2 && read_==2 && !closed && !opened && !began && !chosen && !door);
+      // The window is gone: the HMI opens it with its tiles, or, if it does not, we do. The window that is seen all the time is left alone
+      run(9000,1); chosen=clock_|1; run(3000,0); assert(read_==3 && !opened); shared::area->opened=0; run(3000,1); assert(!opened && !began && shared::area->opened); chosen=clock_|1; run(5500,0); assert(read_==4 && !opened); run(1500,0); assert(opened==1 && told_==1); run(3000,1); assert(!began && opened==1);
+      chosen=clock_|1; run(9000,1); assert(read_==4 && opened==1 && !began); run(2000,0); door=clock_|1; run(2500,0); assert(read_==4 && opened==2); run(5000,1); opened=0;
+      // "Start with the car", and the phone comes: without a window ours is opened, one that is there is left alone. It does not come: that is told
+      opens=0; missing=0; run(9000,1); arrived=1; run(5000,1); assert(!arrived && !opened && full==2); run(3000,0); arrived=1; run(500,0); assert(opened==1); run(3000,1); assert(!began && !chosen && !missing); run(3000,0); arrived=1; opened=0; run(30000,0); assert(opened==2 && missing && !began && read_==4); missing=0; opened=0; run(3000,1);
+      // The driver had left it, and it sleeps: the tiles are read anew all the same, and it is known that ours runs. Ended meanwhile: it does not
+      { const int was=read_; run(5000,1); run(4000,2); chosen=clock_|1; run(9000,2); assert(read_==was+1 && full==3 && sleeps && !opened && !closed && !began && !chosen); chosen=clock_|1; run(3000,0); assert(read_==was+2 && !sleeps); run(3000,1); assert(!began); read_=was; full=2; opened=0; }
+      // It was seen for long enough: the driver may leave it
+      full=2; chosen=clock_|1; run(4000,1); run(9000,2); assert(full==2 && !closed && !opened); opens=0; }
+
+    // The HMI has read all its tiles: the one for media is loaded afterwards, once, and hears again what plays. Not when it is of an app like ours
+    { using namespace present; static unsigned app_; hear(); fourthTile=[](bool) { static int n; return ++n==1 || n==60 ? 2u : 0u; }; mediaTile=&app_; app_=1; tick=0; over=0; wanted=1; source=music=1; from=clock_; said="";
+      tick=[] { const unsigned t=clock_-from; if(t>=5500) app_=0x64; if(t>12000) over=1; }; run(0); const std::string s=said; size_t n=0,at=0; for(size_t i=0;(i=s.find("WidgetOne 1",i))!=s.npos;i++) { ++n; at=i; } size_t all=0; for(size_t i=0;(i=s.find("WidgetAll",i))!=s.npos;i++) ++all;
+      if(n!=1 || all!=2) puts(s.c_str()); assert(n==1 && all==2 && s.find("WidgetAll")<at && s.find("notifyMediaStatus 1",at)!=s.npos); events[2]=events[3]=0; fourthTile=0; mediaTile=0; mendAt=retellAt=0; wanted=0; tick=0; tiles::active=tiles::media=tiles::Unknown; tiles::looked=false; tiles::step(true,true,true); hear(); }
+    // Read anew while our app runs off the screen: the HMI is told two times that it was opened. Not when the HMI opens it, or it is gone
+    for(int how=0;how<3;how++) { using namespace present; static unsigned number_=125; static int how_; how_=how; events[2]=events[3]=0; static int n; n=0; fourthTile=[](bool) { return ++n==1 ? 2u : 0u; }; ourNumber=&number_; reopen::sleeps=how!=1; over=0; wanted=1; source=music=1; from=clock_; said="";
+      tick=[] { shared::area->window=how_==2 ? 0 : clock_|1; if(clock_-from>8000) over=1; }; run(0); size_t k=0; for(size_t i=0;(i=said.find("NotifyLaunchQtApp",i))!=said.npos;i++) ++k; if(k!=(how?0:2)) puts(said.c_str()); assert(k==(how?0:2));
+      events[2]=events[3]=0; fourthTile=0; ourNumber=0; mendAt=retellAt=nameAt=0; wanted=0; tick=0; shared::area->window=0; reopen::sleeps=false; tiles::active=tiles::media=tiles::Unknown; tiles::looked=false; tiles::step(true,true,true); hear(); }
     // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
-    { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
-      gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked); assert(hear()=="tBT "); back(); assert(hear()=="");
+    { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone && shared::area->letting); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
+      gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked && !shared::area->letting); assert(hear()=="tBT "); back(); assert(hear()=="");
       assert(said.find("requestBTDeactive")<said.find("requestBTActive")); }
     // The lock is not to be had, or it is full: left alone
     free_=false; rings=0; tiles::step(true,true,true); assert(!rings && !events[2]); free_=true; events[2]=0x40000-8; tiles::play(tiles::Pauses); assert(!rings && events[2]==0x40000-8); events[2]=0;

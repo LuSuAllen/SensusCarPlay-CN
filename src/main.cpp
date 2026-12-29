@@ -74,7 +74,7 @@ static void describe(bool collapsed)
 }
 
 // ---- the middle screen's way into the decoder
-static hw::Counter watching;                             // the app is on the screen, whole or in its tile, and a session is on
+static hw::Counter watching;                             // the app has the whole screen, and a session is on
 alignas(8) static unsigned char work[projection::LiveInput::Room+projection::Queue::Capacity];
 static projection::LiveInput input(work);
 static bool resumed=true;
@@ -187,26 +187,33 @@ public:
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
     if(blue!=1 && wiredAfterBlue && running!=1) { wiredAfterBlue=false; ihu_log(L"[host] the wireless test is over: connecting by cable"); onProbe(1); }
   }
-  // The picture of the middle screen: on as long as there is somebody to see it.
+  // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   void watch() {
-    const bool on=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
     if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
-  // "Start with the car": the radio opens an app that was in the fourth tile by itself, and it listens then. A receiver
+  // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
+  unsigned fullSeen=0; bool phone=false;
+  // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
   // that works already is seen within a second.
-  DWORD autoAt=0; unsigned fullSeen=0;
+  DWORD autoAt=0;
   void automatic() {
     const DWORD now=GetTickCount();
     if(autoAt && (int)(now-autoAt)>=0) {
       autoAt=0;
-      if(!running && blue!=1) { ihu_log(L"[host] start with the car: listening for the phone"); onProbe(1); }
+      const bool serving=shared::area && shared::area->serving && (int)(now-shared::area->serving)<5000;
+      const int how=boot::opened(g_base,g_dir,serving);
+      set("autoStart",how==1); set("autoFailed",how==2 ? 2 : 0);
+      if(how==1 && !running && blue!=1) { ihu_log(L"[host] start with the car: listening for the phone"); onProbe(1); }
     }
-    // The phone has come. Never pull the app forward after the driver has left it (Home / another app).
     if(!shared::area) return;
+    const bool with=running==1 && shared::area->status.now;
+    if(with && !phone) whole.came(now);
+    phone=with;
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
@@ -222,9 +229,17 @@ public:
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
       ihu_log(L"[host] start with the car: %s%s",now ? L"on" : L"off",done ? L"" : L", it could not be changed");
-      set("autoStart",now); set("autoFailed",!done);
-      if(what==8) autoAt=0;
-      else if(done && running!=1 && blue!=1) onProbe(1);  // from now on, not only from the next start
+      set("autoStart",now); set("autoFailed",!done); autoAt=0;
+      if(what==7 && done && running!=1 && blue!=1) onProbe(1);      // from now on, not only from the next start
+      return;
+    }
+    if(what==9 || what==10) {
+      // The way music is played (voice.h), kept for the next start
+      const wchar_t *file=boot::in(g_base,L"music-old");
+      if(what==10) boot::put(file,4); else DeleteFileW(file);
+      voice::old=boot::there(file);
+      ihu_log(L"[host] music goes %s",voice::old ? L"the old way" : L"to the output for media");
+      set("oldMusic",voice::old);
       return;
     }
     if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); return; }
@@ -266,7 +281,7 @@ public:
     seen=check::Status{};
     publish();
     wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
-    static wchar_t word[]=L"by-app";                      // else it takes itself for started by the radio
+    static wchar_t word[]=L"by-app";                      // else it could take itself for started by the radio
     if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
     changedAt=GetTickCount();
     state(1);
@@ -279,13 +294,11 @@ public:
   }
   void begin() {
     set("nativeHost",1);
+    voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
-    const bool boots=boot::wanted(g_base);
-    set("autoStart",boots);
-    boot::manifest(g_dir,boots);                         // an update brings a new one, with the line asleep
-    if(boots) autoAt=(GetTickCount()+2500)|1;
+    set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
     if(!sysui) return;
     look();
     settle=SETTLE;
@@ -296,14 +309,6 @@ protected:
   void timerEvent(QTimerEvent *) override {
     if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
     readStatus(); readBlue(); automatic();
-    // By itself at launch: plug in the iPhone and the car starts here, no tap needed.
-    if (!autoConnect && running == 0 && blue != 1 && shared::area && boot::wanted(g_base)) {
-      const check::Status &s = shared::area->status;
-      const bool busy = s.magic == check::Magic && s.step && s.step != check::StepDone;
-      autoConnect = true;
-      if (busy) ihu_log(L"[host] a receiver is already running, not connecting again");
-      else { ihu_log(L"[host] connecting by cable on start"); onProbe(1); }
-    }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
@@ -336,7 +341,8 @@ private:
   {
     SystemUi *ui = reinterpret_cast<SystemUi *>(sysui);
     Layout l = (ui->*ivi_layout)();
-    int now = l.state == COLLAPSED ? 1 : 2;
+    const bool wanted = l.state != FULL;               // the unit draws the tile's name and icon; cleared on the whole screen
+    const int now = wanted ? 1 : 2;
     if (described != now) { described = now; describe(now == 1); }
     if (whole.moving && l.state != TILE && l.state != FULL) return;
     put(l);
@@ -353,6 +359,7 @@ private:
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
         place = l;
+        if (shared::area && (l.state == TILE || l.state == FULL)) shared::area->moved = GetTickCount()|1;
         int banner = 0;                                  /* there the unit takes the touches: room for a title */
         if (l.state == TILE && l.free_y > l.y && l.free_y < l.y + l.h) { banner = l.free_y - l.y; place.y += banner; place.h -= banner; }
         if (place.w > SCREEN_W) place.w = SCREEN_W;
@@ -388,7 +395,6 @@ private:
   int settle, blank;
   FullScreen whole;
   bool leftAlone = false;                                /* the driver pressed Home or opened another app */
-  bool autoConnect = false;                              /* the cable was started by itself at launch */
 };
 
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
@@ -469,7 +475,7 @@ static bool reg_write(HANDLE f, const char *s, unsigned n)
 static int homebrew_register()
 {
   wchar_t dir[320], data[320], path[320], tmp[320];
-  static const char REPO[] = "https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-Source/main/spappstore.json";
+  static const char REPO[] = "https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.json";
   wsprintfW(dir, L"\\HDD3\\Qt\\0x000000C1\\app");
   if (GetFileAttributesW(dir) == 0xffffffffu) return 0;          // Homebrew is not on this unit: nothing to do
   wsprintfW(data, L"\\HDD3\\Qt\\0x000000C1\\data");
@@ -502,7 +508,6 @@ static int homebrew_register()
   e = reg_add(e, "{\"id\":\"0x000000E9\",\"versionCode\":");
   { char rev[16], num[16]; unsigned r = 0, k = 0; for (int x = code; x; x /= 10) rev[r++] = (char)('0' + x % 10); while (r) num[k++] = rev[--r]; num[k] = 0; e = reg_add(e, num); }
   e = reg_add(e, ",\"name\":\"SensusCarPlay\",\"version\":\"");
-  // only plain ASCII in the version string
   for (const char *q = version; *q; q++) if ((unsigned char)*q >= 32 && (unsigned char)*q < 127 && *q != '"' && *q != '\\') *e++ = *q;
   e = reg_add(e, "\",\"repo\":\"");
   e = reg_add(e, REPO);
@@ -559,7 +564,7 @@ static int homebrew_register()
       static const char NEW[] = "[\r\n  ", TAIL[] = "\r\n]\r\n", TAIL2[] = "\r\n";
       if (mode == 0) ok = reg_write(f, NEW, 4) && reg_write(f, entry, elen) && reg_write(f, TAIL, 5);
       else if (mode == 1) {
-        const unsigned last = keep - 1;                          // index of the closing ]
+        const unsigned last = keep - 1;
         ok = reg_write(f, old, last) && reg_write(f, comma, reg_len(comma)) && reg_write(f, "\r\n  ", 4) &&
              reg_write(f, entry, elen) && reg_write(f, TAIL, 5);
       } else {
