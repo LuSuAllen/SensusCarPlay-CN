@@ -148,7 +148,7 @@ public:
   void onDid() { whole.ends(); look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void askFull() { ihu_log(L"[host] asking for full screen, %u", whole.asked); if (sysui) ivi.full_screen(sysui); }
-  void onFull() { whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
+  void onFull() { leftAlone=false; whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
 
   check::Status seen={};
   DWORD readAt=0,changedAt=0;
@@ -175,7 +175,7 @@ public:
     if(running==1 && now-changedAt>15000) state(3);
   }
   // The Bluetooth test: 0 none, 1 it works, 2 it is over, 3 gone without a word
-  int blue=0; DWORD blueAt=0; unsigned blueBeat=0;
+  int blue=0; DWORD blueAt=0; unsigned blueBeat=0; bool wiredAfterBlue=false;
   void readBlue() {
     if(!shared::area) return;
     auto &b=shared::area->blue;
@@ -185,6 +185,7 @@ public:
     if(blue==1 && running>1) b.stop=1;
     set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("far",(int)b.far);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
+    if(blue!=1 && wiredAfterBlue && running!=1) { wiredAfterBlue=false; ihu_log(L"[host] the wireless test is over: connecting by cable"); onProbe(1); }
   }
   // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   void watch() {
@@ -196,7 +197,7 @@ public:
   }
   int mainError=0;
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
-  unsigned fullSeen=0; DWORD fullAgain=0; bool phone=false;
+  unsigned fullSeen=0; bool phone=false;
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
   // that works already is seen within a second.
   DWORD autoAt=0;
@@ -216,10 +217,9 @@ public:
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
-      ihu_log(L"[host] CarPlay shall come forward, state %u",last.state);
-      if(last.state==TILE) whole.touched(now); else if(last.state!=FULL) { askFull(); fullAgain=(now+1200)|1; }
+      ihu_log(L"[host] the phone has come, state %u",last.state);
+      if(last.state==TILE && !leftAlone) whole.touched(now);
     }
-    if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
   }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
@@ -242,12 +242,19 @@ public:
       set("oldMusic",voice::old);
       return;
     }
-    if(what==2) { set("exported",(int)stick::run(g_base)); return; }
-    if(what==3) { if(shared::area) shared::area->stop=1; return; }
+    if(what==2) { const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved); set("exported",saved); return; }
+    if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
       if(!shared::area) return;
-      if(blue==1) { shared::area->blue.stop=1; return; }
+      if(blue==1) { wiredAfterBlue=false; shared::area->blue.stop=1; return; }
       if(running==1) return;
+    }
+    if(what==1 && blue==1) {
+      // Use the cable without waiting for the wireless test to end by hand: stop it, connect once it is over.
+      wiredAfterBlue=true;
+      if(shared::area) { shared::area->blue.stop=1; shared::area->stop=1; }
+      ihu_log(L"[host] the wireless test is stopped: connecting by cable once it is over");
+      return;
     }
     if(blue==1) return;
     if(what==4) {
@@ -263,7 +270,8 @@ public:
     }
     if((what!=1 && what!=5) || running==1) return;
     const bool air=what==5;
-    set("wiped",0); blue=0; set("blue",0);
+    leftAlone=false;
+    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
@@ -306,7 +314,7 @@ protected:
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
     // Not after Home, or nobody could leave it.
     if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
-    if (last.state == TILE && whole.ask(GetTickCount())) askFull();
+    if (!leftAlone && last.state == TILE && whole.ask(GetTickCount())) askFull();
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -333,7 +341,8 @@ private:
   {
     SystemUi *ui = reinterpret_cast<SystemUi *>(sysui);
     Layout l = (ui->*ivi_layout)();
-    int now = l.state == COLLAPSED ? 1 : 2;
+    const bool wanted = l.state != FULL;               // the unit draws the tile's name and icon; cleared on the whole screen
+    const int now = wanted ? 1 : 2;
     if (described != now) { described = now; describe(now == 1); }
     if (whole.moving && l.state != TILE && l.state != FULL) return;
     put(l);
@@ -343,7 +352,9 @@ private:
   {
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
     if (memcmp(&l, &last, sizeof l)) {
+      const bool wasFull = last.state == FULL;
       last = l;
+      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; ihu_log(L"[host] left alone: not asking for the whole screen again"); }
       if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
@@ -359,7 +370,11 @@ private:
         set("placeHeight", place.h);
         set("banner", banner);
         set("full", l.state == FULL);
-        hw::where = hw::Rect{ place.x, SCREEN_H-place.y-place.h, place.w, place.h };
+        // Only the whole-screen view shows the phone's picture; in the tile QML draws a card.
+        if (l.state == FULL)
+          hw::where = hw::Rect{ place.x, SCREEN_H-place.y-place.h, place.w, place.h };
+        else
+          hw::where = hw::Rect{ 0, 0, 0, 0 };
       }
     }
     if (visible == shown) return;
@@ -379,6 +394,7 @@ private:
   unsigned frames;
   int settle, blank;
   FullScreen whole;
+  bool leftAlone = false;                                /* the driver pressed Home or opened another app */
 };
 
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
@@ -435,6 +451,141 @@ static void read_arguments()
   }
 }
 
+/* ---- tell Homebrew (0x000000C1, SPAppstore) that this app is installed, so it can be updated from the repository ----
+ * The store keeps its installed apps in \HDD3\Qt\0x000000C1\data\installed.json : a JSON array of objects with
+ * id, versionCode, name, version, repo. We read our manifest and merge one entry into that file (the file is left
+ * untouched if it is not what we expect). Written by hand: no JSON library here. */
+static const char *reg_find(const char *h, const char *n)
+{
+  for (; *h; h++) { const char *a = h, *b = n; while (*b && *a == *b) { a++; b++; } if (!*b) return h; }
+  return 0;
+}
+static unsigned reg_len(const char *s) { unsigned n = 0; while (s[n]) n++; return n; }
+static char *reg_add(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
+static bool reg_write(HANDLE f, const char *s, unsigned n)
+{
+  DWORD w = 0;
+  while (n) {
+    const DWORD part = n > 65536 ? 65536 : n;
+    if (!WriteFile(f, s, part, &w, 0) || w != part) return false;
+    s += part; n -= part;
+  }
+  return true;
+}
+static int homebrew_register()
+{
+  wchar_t dir[320], data[320], path[320], tmp[320];
+  static const char REPO[] = "https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.json";
+  wsprintfW(dir, L"\\HDD3\\Qt\\0x000000C1\\app");
+  if (GetFileAttributesW(dir) == 0xffffffffu) return 0;          // Homebrew is not on this unit: nothing to do
+  wsprintfW(data, L"\\HDD3\\Qt\\0x000000C1\\data");
+  CreateDirectoryW(data, 0);
+  wsprintfW(path, L"%s\\ManifestFile.ini", dir);
+  HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if (f == INVALID_HANDLE_VALUE) return 0;
+  static char raw[16384], text[8192], entry[512];
+  DWORD n = 0;
+  const bool read = ReadFile(f, raw, sizeof raw - 1, &n, 0) != 0;
+  CloseHandle(f);
+  if (!read || n < 4) return 0;
+  unsigned t = 0;                                                // the manifest is UTF-16LE; the fields we need are ASCII
+  for (unsigned i = 0; i + 1 < n && t + 1 < sizeof text; i += 2) {
+    const unsigned char c = (unsigned char)raw[i];
+    text[t++] = c >= 32 && c < 127 ? (char)c : ' ';
+  }
+  text[t] = 0;
+  int code = 0; char version[96]; version[0] = 0;
+  const char *p = reg_find(text, "ApplicationVersion");
+  if (p && (p = reg_find(p, "="))) { for (p++; *p == ' ' || *p == '\t'; p++) {} for (; *p >= '0' && *p <= '9'; p++) code = code * 10 + (*p - '0'); }
+  p = reg_find(text, "BuildVersion");
+  if (p && (p = reg_find(p, "="))) {
+    for (p++; *p == ' ' || *p == '\t'; p++) {}
+    if (*p == '"') { p++; unsigned v = 0; for (; *p && *p != '"' && v + 1 < sizeof version; p++) version[v++] = *p; version[v] = 0; }
+  }
+  if (!code || !version[0]) { ihu_log(L"[host] Homebrew registration: no version in the manifest"); return 0; }
+  if (version[0] == 'v' || version[0] == 'V') { for (unsigned i = 1; i <= reg_len(version); i++) version[i - 1] = version[i]; }
+  char *e = entry;
+  e = reg_add(e, "{\"id\":\"0x000000E9\",\"versionCode\":");
+  { char rev[16], num[16]; unsigned r = 0, k = 0; for (int x = code; x; x /= 10) rev[r++] = (char)('0' + x % 10); while (r) num[k++] = rev[--r]; num[k] = 0; e = reg_add(e, num); }
+  e = reg_add(e, ",\"name\":\"SensusCarPlay\",\"version\":\"");
+  for (const char *q = version; *q; q++) if ((unsigned char)*q >= 32 && (unsigned char)*q < 127 && *q != '"' && *q != '\\') *e++ = *q;
+  e = reg_add(e, "\",\"repo\":\"");
+  e = reg_add(e, REPO);
+  e = reg_add(e, "\"}");
+  const unsigned elen = (unsigned)(e - entry);
+  wsprintfW(path, L"%s\\installed.json", data);
+  wsprintfW(tmp, L"%s\\installed.tmp", data);
+  char *old = (char *)ihu_alloc(300000);
+  if (!old) return 4;
+  DWORD have = 0;
+  f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if (f != INVALID_HANDLE_VALUE) {
+    const bool rok = ReadFile(f, old, 299999, &have, 0) != 0;
+    CloseHandle(f);
+    if (!rok) { ihu_free(old); return 4; }
+  }
+  old[have] = 0;
+  unsigned keep = have;
+  while (keep && (old[keep - 1] == ' ' || old[keep - 1] == '\t' || old[keep - 1] == '\r' || old[keep - 1] == '\n')) keep--;
+  unsigned lead = 0;
+  while (lead < keep && (old[lead] == ' ' || old[lead] == '\t' || old[lead] == '\r' || old[lead] == '\n')) lead++;
+  const bool array = keep >= lead + 2 && old[lead] == '[' && old[keep - 1] == ']';
+  int mode = 0;                                                  // 0 new, 1 append, 2 replace, 3 unchanged, -1 refuse
+  const char *open = 0, *close = 0, *comma = "";
+  if (have == 0) mode = 0;
+  else if (!array) mode = -1;
+  else {
+    const char *id = reg_find(old, "\"0x000000E9\"");
+    if (id && id < old + keep) {
+      open = id; while (open > old && *open != '{') open--;
+      close = id; while (close < old + keep && *close != '}') close++;
+      const char *vc = open < old + keep && close < old + keep ? reg_find(open, "\"versionCode\"") : 0;
+      if (open < old && *open == '{' && close < old + keep && vc && vc < close && (vc = reg_find(vc, ":")) && vc < close) {
+        int haveCode = 0;
+        for (vc++; vc < close && (*vc == ' ' || *vc == '\t'); vc++) {}
+        if (vc < close && *vc >= '0' && *vc <= '9') {
+          for (; vc < close && *vc >= '0' && *vc <= '9'; vc++) haveCode = haveCode * 10 + (*vc - '0');
+          mode = haveCode >= code ? 3 : 2;
+        } else mode = -1;
+      } else mode = -1;
+    } else {
+      const char *b = old + lead + 1, *be = old + keep - 1;
+      while (be > b && (be[-1] == ' ' || be[-1] == '\t' || be[-1] == '\r' || be[-1] == '\n')) be--;
+      comma = be > b ? "," : "";
+      mode = 1;
+    }
+  }
+  int result = 0;
+  if (mode == 3) result = 1;
+  else if (mode >= 0) {
+    f = CreateFileW(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    bool ok = f != INVALID_HANDLE_VALUE;
+    if (ok) {
+      static const char NEW[] = "[\r\n  ", TAIL[] = "\r\n]\r\n", TAIL2[] = "\r\n";
+      if (mode == 0) ok = reg_write(f, NEW, 4) && reg_write(f, entry, elen) && reg_write(f, TAIL, 5);
+      else if (mode == 1) {
+        const unsigned last = keep - 1;
+        ok = reg_write(f, old, last) && reg_write(f, comma, reg_len(comma)) && reg_write(f, "\r\n  ", 4) &&
+             reg_write(f, entry, elen) && reg_write(f, TAIL, 5);
+      } else {
+        ok = reg_write(f, old, (unsigned)(open - old)) && reg_write(f, entry, elen) &&
+             reg_write(f, close + 1, (unsigned)(old + keep - (close + 1))) && reg_write(f, TAIL2, 2);
+      }
+      if (ok) ok = FlushFileBuffers(f) != 0;
+      CloseHandle(f);
+    }
+    if (ok) {
+      DeleteFileW(path);
+      ok = MoveFileW(tmp, path) != 0;
+    }
+    if (ok) result = mode == 2 ? 3 : 2;
+    else { DeleteFileW(tmp); result = 4; }
+  }
+  ihu_free(old);
+  ihu_log(L"[host] Homebrew registration: %d (0 no store, 1 up to date, 2 added, 3 replaced, 4 failed)", result);
+  return result;
+}
+
 extern "C" int ihu_main(void)
 {
   wchar_t path[320];
@@ -448,10 +599,17 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sdata\\view.log", g_base);
   // A few runs in one file: the radio ends the app and starts it again as it likes.
   HANDLE old = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-  if (old != INVALID_HANDLE_VALUE) { const DWORD size = GetFileSize(old, 0); CloseHandle(old); if (size > 150000) DeleteFileW(path); }
+  if (old != INVALID_HANDLE_VALUE) {
+    const DWORD size = GetFileSize(old, 0); CloseHandle(old);
+    if (size > 600000) {
+      wchar_t prev[320]; wsprintfW(prev, L"%sdata\\view_prev.log", g_base);
+      DeleteFileW(prev); MoveFileW(path, prev);
+    }
+  }
   ihu_log_to_file(path);
   ihu_log(L"[host] SensusCarPlay in %s, arguments: %s", g_dir, ihu_cmdline ? ihu_cmdline : L"");
   read_arguments();
+  homebrew_register();
 
   qInstallMessageHandler(on_qt_message);
   new (ihu_alloc(1024)) QGuiApplication(g_argc, g_argv, 0x050100);

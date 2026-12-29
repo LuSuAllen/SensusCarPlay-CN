@@ -9,7 +9,6 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.11 beta"
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -45,323 +44,328 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
-    // Copying the radio's libraries: 1 it goes on, 2 done, 3 no stick, 4 failed
+    // 随车启动（上游 1.0.0）：开关状态与保存失败提示
+    property int autoStart: 0
+    property int oldMusic: 0                             // 音乐走 1.0.7 之前的老输出方式
+    property int autoFailed: 0                           // 1 无法修改，2 自己关掉了
+    // 复制车机屏幕程序到 U 盘（上游 1.0.0）：1 进行中，2 完成，3 无 U 盘，4 失败
     property int libraries: 0
     property int libraryDone: 0
     property int libraryCount: 0
     property int libraryKept: 0
     property int libraryCopying: 0
-    property string libraryGuide: libraries===1 ? (libraryCopying ? "Copying to the USB stick" : "Reading the screen programs")+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the stick in and this screen open." :
-        libraries===2 ? "Saved "+libraryKept+" of "+libraryCount+" files. You can remove the USB stick." :
-        libraries===3 ? "No USB stick found. Plug one in and tap again." : "The screen programs could not be copied. The report on the USB stick says why."
-    // CarPlay without a cable: 1 it works, 2 it is over, 3 it broke off. How far it came over Bluetooth;
-    // the car's hotspot: 1 ready, 2 not told, 3 it does not go on; knocks: 1 our answer is lost, 2 the phone got through;
-    // far: 1 a guest of the hotspot answers the radio, 2 the iPhone was found there, 4 it agreed to connect
+    // 无线 CarPlay：1 测试中，2 已结束，3 意外中断。blueStep：走到第几步；hotspot：1 已就绪，2 没被告知，3 打不开；
+    // knocks：1 我们的应答丢了，2 手机连进来了；far：1 热点上有设备应答车机，2 在热点上找到了 iPhone，4 它同意连接
     property int blue: 0
     property int blueStep: 0
     property int blueError: 0
     property int hotspot: 0
     property int knocks: 0
     property int far: 0
-    property string blueGuide: "Wireless test: "+(blue===1 ?
-        (now ? (mainPictures ? "it works, CarPlay runs without a cable." : "the iPhone is connected, waiting for the picture.") : live ? "the iPhone disconnected. It may come again." : joined ? "the iPhone has reached us over Wi-Fi. Unlock it and allow CarPlay." :
-         blueStep<2 ? "starting." : blueStep===2 ? "on the iPhone turn Bluetooth off and on. If nothing happens in a minute, remove the car there and pair it again." :
-         blueStep<7 ? "the iPhone is talking to us. Please wait." :
-         blueStep===7 ? (hotspot===2 || hotspot===3 ? "please open the car’s Wi-Fi hotspot settings and turn the hotspot on." : "the iPhone wants the Wi-Fi, getting the car’s hotspot ready.") :
-         far>=4 ? "the iPhone agreed to connect. Unlock it and wait." : far>=2 ? "the iPhone was found on the hotspot, asking it to connect." : "check that the iPhone is on the car’s hotspot, then wait.") :
-        (mainPictures ? "success, CarPlay ran without a cable." : live ? "the iPhone connected, but no picture came." : joined ? "the iPhone reached us over Wi-Fi, but did not finish." :
-         blue===3 ? "it stopped unexpectedly." :
-         blueStep<2 ? "the car did not let us in, error "+blueError+"." : blueStep===2 ? "the iPhone did not come." :
-         blueStep<5 ? "the iPhone came, but did not accept us." : blueStep===5 ? "the iPhone accepted us, but not the signature." :
-         blueStep===6 ? "the iPhone accepted us, but did not ask for CarPlay." : blueStep===7 ? "the car did not give us its hotspot." :
-         knocks===1 ? "the iPhone called us over Wi-Fi, but our answer did not get back." : far>=4 ? "the iPhone agreed to connect, but did not reach us." : far>=2 ? "the iPhone was found on the hotspot, but did not agree to connect." : far===1 ? "a device on the hotspot answered, but no iPhone with CarPlay." : "nothing on the hotspot answered the radio.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick (Settings, Test)."))
+    property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
+    property string versionText: "1.0.11-beta-cn"
+    property string blueGuide: "无线测试："+(blue===1 ?
+        (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
+         blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
+         blueStep<7 ? "iPhone 正在与我们通信，请稍候。" :
+         blueStep===7 ? (hotspot===2 || hotspot===3 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" : "iPhone 需要 Wi-Fi，正在准备车机热点。") :
+         far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求它连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
+        (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : live ? "iPhone 已连接，但没有画面。" : joined ? "iPhone 已通过 Wi-Fi 连上，但未完成连接。" :
+         blue===3 ? "意外停止了。" :
+         blueStep<2 ? "车机没有让我们连入，错误码 "+blueError+"。" : blueStep===2 ? "iPhone 没有来。" :
+         blueStep<5 ? "iPhone 来了，但没有接受我们。" : blueStep===5 ? "iPhone 接受了我们，但没有接受签名。" :
+         blueStep===6 ? "iPhone 接受了我们，但没有请求 CarPlay。" : blueStep===7 ? "车机没有把热点交给我们。" :
+         knocks===1 ? "iPhone 通过 Wi-Fi 呼叫了我们，但我们的应答没有回去。" : far>=4 ? "iPhone 同意连接，但没能连上我们。" : far>=2 ? "已在热点上找到 iPhone，但它没有同意连接。" : far===1 ? "热点上有设备应答，但没有带 CarPlay 的 iPhone。" : "热点上没有任何东西应答车机。")+(exported===1 ? " 日志已保存到 U 盘。" : " 可将日志保存到 U 盘。"))
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
     onRunningChanged: sure=0
     signal wantsFullScreen()
     signal probe(int what)
     property bool over: running>1
-    property string guide: running===4 ? "The receiver did not start." :
-        running===3 ? "The receiver stopped unexpectedly. Save the report to a USB stick (Settings, Test)." :
-        running===2 ? (problem ? "The receiver could not begin." : live ? "Disconnected." : joined ? "The iPhone joined but did not finish connecting." : phone ? "The iPhone was found but did not connect." : "The car did not see the iPhone.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick (Settings, Test).") :
-        running===1 ? (saving ? "Saving the report and files for analysis. Do not remove the USB stick." : step<2 ? "Preparing the receiver. Do not plug in the iPhone yet." :
-                       now ? (mainError ? "iPhone connected, but the centre picture does not work. Stop and save the report (Settings, Test)." : "iPhone connected.") :
-                       live ? "The iPhone disconnected. Plug it in again or stop the receiver." :
-                       joined ? "The iPhone is connecting. Unlock it and allow CarPlay." :
-                       phone ? "Calling the iPhone. Unlock it and allow CarPlay." :
-                               "Now unlock the iPhone and plug it in with a cable.") :
-        "Unplug the iPhone, then tap Connect."
-    // 0 waiting, 1 good, 2 bad
-    function none(text) { return over ? text : "waiting" }
-    function row(name,good,bad,yes,no) { return [name, good ? yes : bad ? no : none("not reached"), good ? 1 : bad ? 2 : 0] }
+    property string guide: running===4 ? "接收器没有启动。" :
+        running===3 ? "接收器意外停止了，请将日志保存到 U 盘。" :
+        running===2 ? (problem ? "接收器无法启动。" : live ? "已断开。" : joined ? "iPhone 已加入，但没有完成连接。" : phone ? "已找到 iPhone，但没有连接上。" : "车机没有看到 iPhone。")+(exported===1 ? " 日志已保存到 U 盘。" : " 可将日志保存到 U 盘。") :
+        running===1 ? (saving ? "正在保存日志和分析文件，请勿拔出 U 盘。" : step<2 ? "正在准备接收器，请先不要插上 iPhone。" :
+                       now ? (mainError ? "iPhone 已连接，但中控画面不工作，请停止并保存日志。" : "iPhone 已连接。") :
+                       live ? "iPhone 已断开，请重新插线或停止接收器。" :
+                       joined ? "iPhone 正在连接，请解锁并允许 CarPlay。" :
+                       phone ? "正在呼叫 iPhone，请解锁并允许 CarPlay。" :
+                               "现在请解锁 iPhone 并插上数据线。") :
+        "请拔下 iPhone，然后点“连接”。"
+    // 0 未到达，1 正常，2 失败
+    function none(text) { return over ? text : "等待中" }
+    function row(name,good,bad,yes,no) { return [name, good ? yes : bad ? no : none("未到达"), good ? 1 : bad ? 2 : 0] }
     property var rows: [
-        row("Car firewall", wall===1, wall, "open", "error "+(wall&65535)),
-        row("Our receiver", shownToPhone===1, shownToPhone || problem, "announced", "error "+(problem || (shownToPhone&65535))),
-        row("iPhone", asked>=200 && asked<300, asked, "accepted the call", asked===1 ? "no answer" : "refused: "+asked),
-        row("Connection to us", joined, false, "yes", ""),
-        row("Pairing", verified===1, verified===2 || paired===2, "done", "rejected"),
-        row("Apple authorisation", chip>0 && chip<65536, chip>=65536, "signed", "chip did not sign"),
-        row("Sound", sounded, false, soundKind===1 ? "music" : soundKind===2 ? "speech" : "received", ""),
-        row("Centre picture", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "error "+mainError),
-        row("Driver display map", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "drawn   •   "+mapDrawn, mapDisplay ? "display error "+mapDisplay : "decoder error "+(mapDecoder&65535))
+        row("车机防火墙", wall===1, wall, "已放行", "错误 "+(wall&65535)),
+        row("接收器", shownToPhone===1, shownToPhone || problem, "已宣告", "错误 "+(problem || (shownToPhone&65535))),
+        row("iPhone", asked>=200 && asked<300, asked, "已接听", asked===1 ? "无应答" : "拒绝："+asked),
+        row("连接到我们", joined, false, "是", ""),
+        row("配对", verified===1, verified===2 || paired===2, "完成", "被拒绝"),
+        row("Apple 认证", chip>0 && chip<65536, chip>=65536, "已签名", "芯片未签名"),
+        row("声音", sounded, false, soundKind===1 ? "音乐" : soundKind===2 ? "语音" : "已收到", ""),
+        row("中控画面", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "错误 "+mainError),
+        row("仪表地图", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "已绘制   •   "+mapDrawn, mapDisplay ? "显示错误 "+mapDisplay : "解码错误 "+(mapDecoder&65535))
     ]
-    property int autoStart: 0
-    property int oldMusic: 0                             // music goes the way it did before 1.0.7
-    property int autoFailed: 0                           // 1 it could not be changed, 2 it went off by itself
-    property bool big: !!full || !nativeHost
-    property int page: 0                                 // 0 the first screen, 1 settings, 2 test
-    property bool settings: big && page>0
-    onNowChanged: if(now) page=0                         // when the phone has gone, the first screen is there again
-    property string words: libraries && running!==1 && blue!==1 ? libraryGuide : blue ? blueGuide : guide
-    // Keep graphics static and use the system font on the head unit.
-    property color surface: "#1c1c1e"
-    property color secondary: "#b1b1ba"
-    property color accent: "#64b2ff"
-    property color warning: "#ffb340"
-    property color positive: "#42df80"
-    property bool failed: running===3 || running===4 || (running===2 && !live) ||
-                          !!mainError || blue===3 || libraries>=3
-    property string headline: libraries && running!==1 && blue!==1 ?
-                                  ["", "Saving files", "Files saved", "USB drive needed", "Copy failed"][libraries] :
-                              blue ? (blue===1 ? "Wireless test" : "Test complete") :
-                              running===1 ? (saving ? "Saving report" : step<2 ? "Getting ready" :
-                                  now ? (mainError ? "Display unavailable" : "Connected") :
-                                  live ? "Disconnected" : joined || phone ? "Connecting" : "Plug in your iPhone") :
-                              failed ? "Connection failed" : running ? "Disconnected" : "Connect your iPhone"
-    property string actionText: running===1 ? "Stop" : running ? "Reconnect" : "Connect"
-    property bool canConnect: libraries!==1 && blue!==1 && (running!==1 || step>1)
-
-    // The radio owns this part of the tile. All controls stay below it.
-    Rectangle {
-        objectName: "header"
-        visible: !!activePane && banner>0
-        x: placeX; y: placeY-banner; width: placeWidth; height: banner
-        color: "#09090b"; clip: true
-        Image { objectName: "logo"; x: 16; anchors.verticalCenter: parent.verticalCenter; source: "logo.png" }
-        Text {
-            objectName: "headerText"
-            x: 126; anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: 36; font.bold: true; color: "white"; text: "SensusCarPlay"
-        }
-        Rectangle { x: 36; width: parent.width-72; height: 1; anchors.bottom: parent.bottom; color: "#36363b" }
-    }
+    property string libraryButtonText: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : libraries===2 ? "已保存 "+libraryKept+" / "+libraryCount+" 个文件" : libraries===3 ? "未找到 U 盘（再点一次重试）" : libraries===4 ? "复制失败（再点一次重试）" : "复制屏幕程序到 U 盘"
+    property string autoNoteText: autoFailed===2 ? "它自己关掉了：最近两次随车启动时应用都没有打开。你可以再次开启。" :
+        autoFailed ? "随车启动设置未能保存，请关闭应用后重开再试。" :
+        autoStart ? "已开启（实验性）：车辆启动约一分钟后自动准备接收；下次启动后请手动打开一次本应用，之后才会保持开启。如果应用没有打开，请再重启一次车辆，或插上 U 盘并在根目录放一个名为 SensusCarPlay-off 的文件。" :
+        "已关闭。实验性功能：开启后，插上 iPhone 时会自动打开全屏。"
+    // ------- 普通用户界面（简洁版） -------
+    property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
+    property string homeChip: blue===1 ? "无线测试" :
+        running===1 ? (now ? "已连接" : saving ? "保存中" : "连接中") :
+        running===2 ? (problem ? "未启动" : "已断开") :
+        homeError ? "异常" : "未连接"
+    property string homeDot: homeError ? "#FF8E7A" : (running===1 && blue!==1) ? "#6FE38F" : "#FFC46B"
+    property string homeTitle: blue===1 ? "无线测试中" :
+        running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : (phone || joined) ? "正在连接 iPhone" : "正在连接 iPhone") :
+        running===2 ? (problem ? "无法启动" : "已断开") :
+        homeError ? "连接异常" : "未连接"
+    property string homeDesc: blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
+            blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
+            blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
+            far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
+        running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "画面、声音与仪表地图已就绪。" :
+            step<2 ? "正在准备接收器，请稍候。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
+        running===2 ? (problem ? "接收器无法启动，请重新连接；若仍不行，请打开工程模式保存日志。" :
+            live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
+        homeError ? "连接意外停止，请点下方按钮重试；若仍不行，请在工程模式保存日志。" :
+        "用数据线连接 iPhone，然后点下方按钮开始。"
+    property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
+    property bool homeButtonQuiet: blue!==1 && running===1
+    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘" : exported===3 ? "日志保存失败" : "保存日志到 U 盘"
+    // 磁贴卡片上的状态文字
+    property bool tileBad: blue===3 || running===3 || running===4 || (blue!==1 && running===2 && problem!==0)
+    property string tileStatus: blue===1 ? "无线测试中" :
+        running===1 ? (now ? "CarPlay 已连接" : saving ? "正在保存日志" : "正在连接") :
+        running===2 ? (live ? "已断开" : "未连接") : running===3 || running===4 ? "接收器异常" : "未连接"
+    property string tileDesc: blue===1 ? "正在测试无线 CarPlay，打开全屏可停止测试或改用有线连接。" :
+        running===1 ? (now ? "CarPlay 正在运行，点下方按钮回到全屏。" : saving ? "正在把日志保存到 U 盘，请勿拔出。" : "正在连接 iPhone，请解锁并允许 CarPlay。") :
+        running===2 ? "重新插好数据线，点下方按钮打开全屏重新连接。" :
+        running===3 || running===4 ? "连接异常，点下方按钮打开全屏重试或保存日志。" :
+        "点下方按钮打开全屏，用数据线连接 iPhone。"
+    property string tileButton: running===1 && now ? "继续 CarPlay  ›" : "打开  ›"
     Rectangle {
         id: pane
         visible: activePane || !nativeHost
         x: placeX; y: placeY
         width: placeWidth || root.width; height: placeHeight || root.height
-        color: "#09090b"; clip: true
+        color: "#07131d"; clip: true
+
+        // ======== 普通用户界面（简洁版） ========
         Item {
-            visible: big
-            width: parent.width; height: 100
-            Image { visible: !settings; x: 22; y: 10; width: 80; height: 80; source: "logo.png" }
-            Text {
-                x: settings ? 36 : 104; anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: settings ? 40 : 30; font.bold: true; color: "white"
-                text: settings ? "Settings" : "SensusCarPlay"
-            }
-            Item {
-                objectName: "gear"
-                visible: !now || !!mainError || page>0
-                width: 178; height: parent.height; anchors.right: parent.right
-                Text {
-                    anchors.right: parent.right; anchors.rightMargin: 36; anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 28; font.bold: settings; color: gearTap.pressed ? "white" : accent
-                    text: settings ? "Done" : "Settings"
-                }
-                MouseArea { id: gearTap; anchors.fill: parent; onClicked: page=page ? 0 : 1 }
-            }
-        }
-        Column {
-            visible: !big
-            anchors.centerIn: parent; width: parent.width-72; spacing: 22
-            Text {
-                visible: pane.height>300
-                width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 36
-                font.bold: true; color: "white"; text: banner ? headline : "SensusCarPlay"
-            }
-            Text {
-                objectName: "tileWords"
-                width: parent.width; horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
-                font.pixelSize: 26; color: failed ? warning : secondary
-                text: banner && now && !mainError && !blue ? "Open CarPlay on the centre display." :
-                      running || blue || libraries ? words : "Open full screen to get started."
-            }
-            Rectangle {
-                objectName: "wide"
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 352; height: 86; radius: 43; color: larger.pressed ? "#0055b7" : "#076bdf"
-                Text { objectName: "wideText"; anchors.centerIn: parent; font.pixelSize: 29; font.bold: true; color: "white"; text: "Full screen" }
-            }
-        }
-        Item {
-            visible: big && page===0
+            id: simplePage
+            objectName: "simplePage"
             anchors.fill: parent
-            Image {
-                id: illustration
-                anchors.horizontalCenter: parent.horizontalCenter
-                // Leave room for multiline diagnostics without moving the button.
-                y: Math.min(Math.round(parent.height*0.19), connectButton.y-illustration.height-heading.height-instructions.height-84)
-                source: "devices.png"
+            visible: (!!full || !nativeHost) && !root.eng
+            Rectangle {
+                anchors.fill: parent; color: "#07131D"
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#0E2434" }
+                    GradientStop { position: 0.45; color: "#091925" }
+                    GradientStop { position: 1.0; color: "#07131D" }
+                }
             }
             Text {
-                id: heading
-                anchors.horizontalCenter: parent.horizontalCenter; y: illustration.y+illustration.height+42
-                color: "white"; font.pixelSize: 46; font.bold: true; text: headline
-            }
-            Text {
-                id: instructions; objectName: "words"
-                anchors.horizontalCenter: parent.horizontalCenter; y: heading.y+heading.height+14
-                width: parent.width-88; horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap; font.pixelSize: 27
-                color: failed ? warning : secondary; text: words
+                id: brand
+                x: 36; y: 26; font.pixelSize: 25; font.bold: true; color: "#DCEBF4"
+                text: "SensusCarPlay"
             }
             Rectangle {
-                id: connectButton; objectName: "connect"
-                anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 102
-                width: parent.width-128; height: 96; radius: 48
-                color: !start.enabled ? surface : running===1 ? (start.pressed ? "#652527" : "#3e1a1e") :
-                       start.pressed ? "#0055b7" : "#076bdf"
+                id: homeChipBox
+                anchors.right: parent.right; anchors.rightMargin: 36; y: 20
+                height: 44; radius: 22; width: chipRow.width + 40
+                color: "#10222F"; border.color: "#234355"; border.width: 1
+                Row {
+                    id: chipRow; anchors.centerIn: parent; spacing: 10
+                    Rectangle { width: 12; height: 12; radius: 6; anchors.verticalCenter: parent.verticalCenter; color: homeDot }
+                    Text { objectName: "homeChip"; font.pixelSize: 21; color: "#DCEBF4"; text: homeChip }
+                }
+            }
+            Image {
+                id: hero
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(parent.height * 0.13)
+                width: 168; height: 168
+                source: "../tile.png"; sourceSize: Qt.size(168, 168); smooth: true
+            }
+            Text {
+                id: homeTitleText
+                objectName: "homeTitle"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: hero.bottom; anchors.topMargin: 4
+                width: Math.min(parent.width - 96, 640)
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                font.pixelSize: 46; font.bold: true; color: "#FFFFFF"
+                text: root.homeTitle
+            }
+            Text {
+                id: homeDescText
+                objectName: "homeDesc"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: homeTitleText.bottom; anchors.topMargin: 14
+                width: Math.min(parent.width - 80, 640)
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                font.pixelSize: 26; lineHeight: 1.25; color: "#A7BCCA"
+                text: root.homeDesc
+            }
+            Rectangle {
+                id: homeButton
+                objectName: "homeButton"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 140
+                width: parent.width - 96; height: 100; radius: 26
+                color: homeButtonQuiet ? "#12283A" : "#63D97E"
+                border.color: homeButtonQuiet ? "#2F556D" : "#63D97E"; border.width: 2
+                opacity: homeTap.pressed ? 0.85 : 1.0
                 Text {
-                    anchors.centerIn: parent; font.pixelSize: 32; font.bold: true
-                    color: !start.enabled ? secondary : running===1 ? "#ff7572" : "white"
-                    text: actionText
+                    anchors.centerIn: parent
+                    font.pixelSize: 32; font.bold: true
+                    color: homeButtonQuiet ? "#E6F2F8" : "#04121C"
+                    text: homeButtonText
                 }
                 MouseArea {
-                    id: start
-                    anchors.fill: parent; enabled: canConnect
-                    onClicked: { libraries=0; root.probe(running===1 ? 3 : 1) }
-                }
-            }
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 34
-                spacing: 12
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; radius: 7
-                    color: now ? positive : running===1 || blue===1 ? accent : "#85858f"
-                }
-                Text {
-                    font.pixelSize: 22; color: secondary
-                    text: (blue===1 ? "Wireless" : "USB") + (now ? " connected" : running===1 || blue===1 ? " active" : " idle") +
-                          (autoStart ? "   •   Auto-start on" : "")
-                }
-            }
-        }
-        Rectangle {
-            visible: settings
-            x: 32; y: 102; width: parent.width-64; height: 72; radius: 20; color: surface
-            Repeater {
-                model: 2
-                Rectangle {
-                    objectName: "tab"+index
-                    width: (parent.width-12)/2; height: 62; radius: 16; x: 5+index*(width+2); y: 5
-                    color: page===index+1 ? "#444449" : tabTap.pressed ? "#303034" : "transparent"
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 25; font.bold: page===index+1
-                        color: "white"; text: index ? "Test" : "General"
+                    id: homeTap; anchors.fill: parent; enabled: libraries !== 1
+                    onClicked: {
+                        if(blue===1) root.probe(1);
+                        else if(running===1) root.probe(3);
+                        else root.probe(1);
                     }
-                    MouseArea { id: tabTap; anchors.fill: parent; onClicked: page=index+1 }
+                }
+            }
+            Item {
+                id: footer
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 46
+                width: parent.width - 72; height: 44
+                Item {
+                    id: saveItem
+                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
+                    width: saveLabel.width; height: 44
+                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: "#7C96A7"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
+                    MouseArea { objectName: "homeSave"; anchors.fill: parent; onClicked: root.probe(2) }
+                }
+                Item {
+                    id: verItem
+                    anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right
+                    width: verLabel.width + 24; height: 44
+                    property int taps: 0
+                    Timer { id: tapReset; interval: 2500; onTriggered: verItem.taps = 0 }
+                    Text { id: verLabel; anchors.centerIn: parent; font.pixelSize: 18; color: "#55707F"; text: "v" + versionText }
+                    MouseArea {
+                        objectName: "engEntry"; anchors.fill: parent
+                        onClicked: { verItem.taps++; tapReset.restart();
+                            if(verItem.taps>=5) { verItem.taps=0; tapReset.stop(); root.eng=true } }
+                    }
                 }
             }
         }
+
+        // ======== 工程模式（原有界面 + 随车启动 + 复制屏幕程序） ========
         Item {
-            visible: big && page===1
-            x: 32; y: 212; width: parent.width-64; height: parent.height-212
-            Rectangle {
-                width: parent.width; height: 100; radius: 24; color: surface
-                Text { x: 26; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 28; color: "white"; text: "Start with the car" }
-                Rectangle {
-                    objectName: "switch"
-                    anchors.right: parent.right; anchors.rightMargin: 24; y: 22; width: 98; height: 56; radius: 28
-                    color: autoStart ? "#30c85a" : "#525257"; opacity: libraries===1 ? 0.5 : 1
-                    Rectangle { x: autoStart ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
-                    MouseArea { anchors.fill: parent; anchors.margins: -18; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
-                }
-            }
-            Text {
-                objectName: "explain"
-                x: 22; y: 120; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 24; color: autoFailed ? warning : secondary
-                text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
-                          autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
-                          autoStart ? "On (experimental). SensusCarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named SensusCarPlay-off." :
-                                      "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
-            }
-            Text {
-                x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-44
-                wrapMode: Text.WordWrap; font.pixelSize: 20; color: secondary
-                text: "SensusCarPlay "+root.version+"\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI). GPL-3.0, no warranty."
-            }
-        }
-        // ---- the test: how far it has come, and the reports
-        Item {
-            visible: big && page===2
+            id: engPage
+            objectName: "engPage"
             anchors.fill: parent
+            visible: (!!full || !nativeHost) && root.eng
+            Rectangle { anchors.fill: parent; color: "#07131d" }
             Text {
-                id: help; objectName: "testGuide"
-                x: 36; y: 189; width: parent.width-(running===1 && !blue ? 160 : 72); height: 108; verticalAlignment: Text.AlignVCenter
-                wrapMode: Text.WordWrap; font.pixelSize: 21; color: failed ? warning : secondary; text: words
+                id: title
+                x: 28; y: 18; font.pixelSize: 30; color: "white"; text: "SensusCarPlay"
             }
             Text {
-                anchors.right: parent.right; anchors.rightMargin: 52; anchors.verticalCenter: help.verticalCenter
-                font.pixelSize: 19; color: secondary; text: running===1 && !blue ? Math.floor(ms/1000)+" s" : ""
+                id: engHead
+                objectName: "engBack"
+                anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
+                font.pixelSize: 21; color: "#9db6c4"
+                text: (running===1 ? Math.floor(ms/1000)+" 秒" : versionText) + "  ·  退出工程模式 ›"
+                MouseArea { anchors.fill: parent; onClicked: root.eng = false }
             }
-            Rectangle {
-                x: 32; y: 306; width: parent.width-64; height: 376; radius: 22; color: surface
+            Text {
+                id: help
+                x: 28; anchors.top: title.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 22; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
+                text: blue ? blueGuide : guide
             }
             Column {
-                id: rowsList
-                x: 54; y: 314; width: parent.width-108
+                id: rowsCol
+                x: 28; anchors.top: help.bottom; anchors.topMargin: 8; width: parent.width-56
                 Repeater {
                     model: 9
                     Item {
-                        width: parent.width; height: 40
-                        Rectangle { width: parent.width; height: 1; visible: index>0; color: "#35353a" }
+                        width: parent.width; height: 42
+                        Rectangle { width: parent.width; height: 1; color: "#1d3444" }
                         Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 23; color: "white"; text: rows[index][0] }
                         Text {
                             objectName: "row"+index
-                            anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 24
-                            color: [secondary,positive,warning][rows[index][2]]; text: rows[index][1]
+                            anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 23
+                            color: ["#9db6c4","#44dec4","#ffca81"][rows[index][2]]; text: rows[index][1]
                         }
                     }
                 }
             }
-            Rectangle {
-                objectName: "button4"
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 92; x: 32; width: (parent.width-76)/2; height: 66; radius: 18
-                color: copying.pressed ? "#39393d" : surface
-                Text {
-                    anchors.centerIn: parent; font.pixelSize: 21; color: copying.enabled ? accent : "#85858f"
-                    text: libraries===1 ? "Copying…" : "Copy programs to USB"
-                }
-                MouseArea { id: copying; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
-            }
-            Rectangle {
-                objectName: "button5"
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 92; x: 44+width; width: (parent.width-76)/2; height: 66; radius: 18
-                color: musicTap.pressed ? "#39393d" : surface
-                Text { anchors.centerIn: parent; font.pixelSize: 21; color: !musicTap.enabled ? "#85858f" : oldMusic ? warning : accent; text: oldMusic ? "Music output: old way" : "Music output: media" }
-                MouseArea { id: musicTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(oldMusic ? 9 : 10) }
+            Text {
+                id: autoNote
+                objectName: "autoNote"
+                x: 28; anchors.top: rowsCol.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 18; color: autoFailed ? "#ffca81" : "#9db6c4"
+                text: root.autoNoteText
             }
             Row {
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 16; x: 32; spacing: 12
+                id: extras
+                x: 28; anchors.top: autoNote.bottom; anchors.topMargin: 8; spacing: 12
+                Rectangle {
+                    objectName: "autoSwitch"
+                    width: 214; height: 54; radius: 12; color: "#0f2431"; border.color: "#1e3e52"; border.width: 1
+                    Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 21; color: "white"; text: "随车启动" }
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                        width: 64; height: 34; radius: 17; color: autoStart ? "#44dec4" : "#2b4352"
+                        Rectangle { x: autoStart ? 33 : 3; y: 3; width: 28; height: 28; radius: 14; color: "white" }
+                    }
+                    MouseArea { anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
+                }
+                Rectangle {
+                    objectName: "button4"
+                    width: 300; height: 54; radius: 12; color: copyTap.enabled ? "#c9b8ff" : "#2b4352"
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 19; color: copyTap.enabled ? "#07131d" : "#9db6c4"
+                        text: root.libraryButtonText
+                    }
+                    MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
+                }
+                Rectangle {
+                    objectName: "musicButton"
+                    width: 164; height: 54; radius: 12; color: musicTap.pressed ? "#2b4352" : "#0f2431"; border.color: "#1e3e52"; border.width: 1
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 19; color: oldMusic ? "#ffca81" : "#77e4d3"
+                        text: oldMusic ? "音乐：旧方式" : "音乐：媒体"
+                    }
+                    MouseArea { id: musicTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(oldMusic ? 9 : 10) }
+                }
+            }
+            Text {
+                id: license
+                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 16; color: "#7f98a6"
+                text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
+            }
+            Row {
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 24; x: 28; spacing: 12
                 Repeater {
                     model: 4
                     Rectangle {
                         objectName: "button"+index
-                        width: (pane.width-100)/4; height: 66; radius: 18
-                        color: tap.pressed ? "#39393d" : index===2 && sure ? "#9d2226" : surface
+                        width: (pane.width-92)/4; height: 78; radius: 12
+                        color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                         Text {
-                            anchors.centerIn: parent; font.pixelSize: 20
-                            color: !tap.enabled ? "#85858f" : index===2 ? (sure ? "white" : "#ff716c") :
-                                   (!index && running===1) || (index===3 && blue===1) ? "#ff716c" : accent
-                            text: index===3 ? (blue===1 ? "Stop test" : "Wireless test") : index===2 ? (sure ? "Delete?" : ["Clear data","Data deleted","Incomplete"][wiped]) : index ? ["Save to USB","Saved","No drive","Save failed"][exported] : actionText
+                            anchors.centerIn: parent; font.pixelSize: 20; color: tap.enabled ? "#07131d" : "#9db6c4"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? ["保存到 U 盘","已保存","无 U 盘","保存失败"][exported] : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
-                            enabled: libraries!==1 && (index===3 ? running!==1 || blue===1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : canConnect))
+                            enabled: index===0 || index===1 ? true : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                             onClicked: {
-                                if(index!==1) libraries=0;
                                 if(index===3) root.probe(5);
-                                else if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);
+                                else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
                                 else if(sure) { sure=0; root.probe(4) }
                                 else sure=1;
                             }
@@ -370,11 +374,12 @@ Item {
                 }
             }
         }
-        // The host draws the phone's picture over this.
+
+        // The host draws the phone's picture over this, whole screen only.
         Rectangle {
             objectName: "carplay"
-            anchors.fill: parent; visible: !!playing && big; z: 1; color: "black"
-            Text { anchors.centerIn: parent; font.pixelSize: 26; color: secondary; text: "Waiting for CarPlay…" }
+            anchors.fill: parent; visible: !!playing && !!full; color: "black"
+            Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "等待画面" }
             MouseArea {
                 id: finger
                 anchors.fill: parent; enabled: !!full; preventStealing: true
@@ -391,7 +396,51 @@ Item {
                 onCanceled: tell({x:lastX,y:lastY},0)
             }
         }
-        // A touch anywhere in the tile opens the whole screen, nothing else.
-        MouseArea { id: larger; anchors.fill: parent; z: 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+        // In the tile the picture is only to be seen: a touch opens the whole screen, nothing else.
+        MouseArea { anchors.fill: parent; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+    }
+    // 磁贴：不画手机画面，改为一张说明卡片，点整张卡片打开全屏。
+    Rectangle {
+        id: tileCard
+        objectName: "tileCard"
+        visible: !full && placeWidth > 0
+        x: placeX; y: placeY; width: placeWidth || root.width; height: placeHeight || root.height
+        color: "transparent"
+        Rectangle {
+            id: tileSurface
+            objectName: "tileSurface"
+            anchors.fill: parent; radius: 22
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#10283A" }
+                GradientStop { position: 1.0; color: "#0A1A27" }
+            }
+            border.color: "#1E3E52"; border.width: 2
+            clip: true
+            Image {
+                objectName: "tileIcon"
+                source: "../tile.png"
+                visible: root.banner < 1
+                x: 56; y: 42; width: 84; height: 84; sourceSize: Qt.size(84, 84); smooth: true
+            }
+            Rectangle { visible: root.banner < 1; x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
+            Text {
+                visible: root.banner < 1
+                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "SensusCarPlay"
+            }
+            Text {
+                x: 154; y: root.banner > 0 ? 28 : 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
+            }
+            Text {
+                x: 56; y: root.banner > 0 ? 72 : 152; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
+                elide: Text.ElideRight; text: tileDesc
+            }
+            Rectangle {
+                objectName: "tileOpen"
+                x: 40; y: parent.height - 98; width: parent.width - 80; height: 64; radius: 16; color: "#63D97E"
+                Text {
+                    anchors.centerIn: parent; font.pixelSize: 26; font.bold: true; color: "#04121C"; text: tileButton
+                }
+            }
+        }
     }
 }

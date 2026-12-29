@@ -8,6 +8,7 @@ static unsigned begun;
 #include "hotspot.h"
 #include "places.h"
 #include "names.h"
+#include "export.h"
 extern "C" int ihu_main(void) {
     static wchar_t base[260],file[320];
     int n=(int)GetModuleFileNameW(0,base,260);
@@ -17,10 +18,14 @@ extern "C" int ihu_main(void) {
     CreateMutexW(0,FALSE,L"SensusCarPlayBluetoothRun");
     if(GetLastError()==183) return 1;
     check::path(file,base,L"bluetooth.txt");
+    wchar_t prev[320];
+    check::path(prev,base,L"bluetooth_prev.txt");
+    DeleteFileW(prev);
+    stick::copy(file,prev);                               // keep the report of the run before
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 1.0.11-beta");
+    ihu_log(L"[bluetooth] SensusCarPlay 1.0.11-beta-cn");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
@@ -36,7 +41,7 @@ extern "C" int ihu_main(void) {
         if(lookAt && (int)(GetTickCount()-lookAt)<1000) return;
         lookAt=GetTickCount()|1;
         // The inner address when there is no other: a guest did not get there in our tests, but the car needs no phone for its internet.
-        places::look(); net.ips=places::way ? places::way : places::count; net.all=places::all; b.way=places::way;
+        places::look(); net.ips=places::way ? places::way : places::count; net.all=places::all; net.way=places::way; b.way=places::way;
         unsigned half,up;
         places::knocks(net.port,half,up);
         if(half!=begunSeen || up!=upSeen) { begunSeen=half; upSeen=up; ihu_log(L"[places] at our door: %u begun and not finished, %u open",half,up); }
@@ -47,8 +52,12 @@ extern "C" int ihu_main(void) {
         if(!net.name[0]) { memcpy(net.name,hotspot::name,sizeof net.name); memcpy(net.key,hotspot::key,sizeof net.key); }
         return true;
     },[&]{ return status.now ? 2 : status.joined ? 1 : 0; });
-    hotspot::over=1;
-    if(side) { WaitForSingleObject(side,3000); CloseHandle(side); }
+    if(side) {
+        hotspot::restore=1;                               // put the car's Wi-Fi back if the test switched it on
+        for(int i=0;i<40 && hotspot::restore;i++) Sleep(100);
+        hotspot::over=1;
+        WaitForSingleObject(side,3000); CloseHandle(side);
+    } else hotspot::over=1;
     shared::area->stop=1;                                 // the receiver has nobody to wait for now
     b.step=blue::best; b.error=blue::code;
     __atomic_store_n(&b.done,1u,__ATOMIC_RELEASE);

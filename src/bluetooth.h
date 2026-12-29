@@ -12,7 +12,7 @@
 #include "chip.h"
 namespace blue {
 using U=unsigned; using u8=unsigned char;
-enum : U { Ours=0x53435031, Frame=0x7db, Credits=7, Security=0x12, Uuid=0x12, Services=2, Limit=420000 };
+enum : U { Ours=0x53435031, Frame=0x7db, Credits=7, Security=0x12, Uuid=0x12, Services=2, Limit=900000 };
 enum Kind { Asks=1, Open=2, Closed=4, Data=5 };           // of the library's events
 enum Step { Starting=1, Waiting, Opened, Answers, Known, Trusted, Wanted, Told, Started };
 static U best,code;                                       // how far a phone came; the car's error
@@ -60,10 +60,10 @@ static u8 raw[65536],text[65536];
 static U rawSize,textSize;
 static U heardAt;                                         // when the phone last said something
 // ---- what the phone is told, once it asks: filled in by the caller
-struct Net { char name[34],key[66],id[40],mac[18]; u8 number[6]; U port; const char (*ip)[16]; U ips,all; };     // all: another number when the addresses are others
+struct Net { char name[34],key[66],id[40],mac[18]; u8 number[6]; U port; const char (*ip)[16]; U ips,all,way; };     // all: another number when the addresses are others
 static Net net;
 static bool asksWifi,offered,told_,lived;               // lived: a session has been, so the phone is not called back
-static U toldAt,startedAt,tries_,toldAll,toldChannel;
+static U toldAt,startedAt,tries_,toldAll,toldChannel,offeredAt,toldWay,restarts;
 // What is to be sent waits here. A frame may be as large as the phone allows on this line, which the
 // library does not tell: in the car it took some hundred bytes and refused 928 with error 18. So a piece that is
 // refused is halved, down to a size that has worked; if that is refused too, the line is full, and it waits.
@@ -108,7 +108,7 @@ static void syn() {
     link.synAt=GetTickCount(); ++link.syns;
     packet(0x80,0,wish,sizeof wish);
 }
-static void begin() { asksWifi=offered=told_=lived=false; startedAt=tries_=0; memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; storeSize=storeAt=good=refusedAt=refusals=0; piece=480; heardAt=GetTickCount(); marker(); }
+static void begin() { asksWifi=offered=told_=lived=false; startedAt=tries_=0; offeredAt=toldWay=0; memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; storeSize=storeAt=good=refusedAt=refusals=0; piece=480; heardAt=GetTickCount(); marker(); }
 static void tick() {
     if(!link.on || link.up || link.dead) return;
     const U t=GetTickCount();
@@ -195,11 +195,13 @@ static void message(const u8 *b,U n) {
             while(q.next()) if(!q.id && q.size) ihu_log(L"[bluetooth]   CarPlay %s: %u",p.id ? L"without a cable" : L"by cable",q.at[0]);
         }
         if(startedAt && (int)(GetTickCount()-startedAt)>10000) startedAt=0;    // it offers it once more
+        if(!offered) offeredAt=GetTickCount();
         offered=true; reach(Wanted);
     }
 }
-// The car does not tell its hotspot's channel. A computer in the hotspot saw 6, so that is told most of the time.
-static U channelOf(U n) { static const u8 list[]={6,6,6,1,6,11,6,36,6}; return list[n%sizeof list]; }
+// The car does not tell its hotspot's channel. A computer in the hotspot saw 6. Always 6: the phone joined the
+// hotspot on the first tell, and a wrong channel on a later try (1, 11, 36) only makes it fail to join.
+static U channelOf(U) { return 6; }
 static void tellWifi() {
     m.start(0x5703); m.word(1,net.name); m.word(2,net.key); m.one(3,2); m.one(4,channelOf(tries_)); m.send();
     ihu_log(L"[bluetooth] the phone is told the hotspot, channel %u",channelOf(tries_));
@@ -211,8 +213,15 @@ static void tellStart() {
     m.four(2,net.port); m.word(3,net.mac); m.word(4,net.id); m.word(5,"950.7.1");
     m.send();
     ihu_log(L"[bluetooth] the phone is told to begin: port %u, %u addresses, try %u",net.port,net.ips,tries_+1);
-    startedAt=GetTickCount()|1; toldAll=net.all; reach(Started);
+    for(U i=0;i<net.ips;i++) {
+        wchar_t w[16]; U k=0;
+        while(k<15 && net.ip[i][k]) { w[k]=(wchar_t)(unsigned char)net.ip[i][k]; k++; }
+        w[k]=0;
+        ihu_log(L"[bluetooth]   address %u: %s",i+1,w);
+    }
+    startedAt=GetTickCount()|1; toldAll=net.all; toldWay=net.way ? 1 : 0; reach(Started);
 }
+static void down();
 // ready: the hotspot is known and on the air. at: what run() calls there. Without an address
 // of ours it is not told to begin. As soon as there is one, or another one, it is told.
 static void lead(bool ready,int at) {
@@ -221,9 +230,17 @@ static void lead(bool ready,int at) {
     const U t=GetTickCount();
     if(asksWifi && ready) { tellWifi(); return; }
     if(!ready || !net.ips) return;
-    if(told_ && !startedAt && (offered || t-toldAt>12000)) { tellStart(); return; }
-    if(startedAt && !at && toldAll!=net.all) { ihu_log(L"[bluetooth] our addresses are others now"); tellStart(); return; }
-    if(startedAt && !lived && (int)(t-startedAt)>(at ? 60000 : 30000) && tries_<8) { ++tries_; if(channelOf(tries_)!=toldChannel) tellWifi(); tellStart(); }
+    if(told_ && !startedAt && (offered || t-toldAt>12000)) {
+        // An iPhone may use only the address it is told first. While the car is on the phone's own
+        // hotspot and a way out may yet appear, hold the inner address back for a moment.
+        if(offered && !net.way && (int)(t-offeredAt)<25000) return;
+        tellStart(); return;
+    }
+    if(startedAt && !at && toldAll!=net.all) {
+        if(net.way && !toldWay && !lived && restarts<3) { ++restarts; ihu_log(L"[bluetooth] our addresses are others now: the services are made anew"); down(); return; }
+        ihu_log(L"[bluetooth] our addresses are others now"); tellStart(); return;
+    }
+    if(startedAt && !lived && (int)(t-startedAt)>(at ? 60000 : 30000) && tries_<20) { ++tries_; if(channelOf(tries_)!=toldChannel) tellWifi(); tellStart(); }
 }
 static void messages(const u8 *p,U n) {
     if(n>sizeof text-textSize) { textSize=0; if(n>sizeof text) return; }
@@ -341,7 +358,8 @@ template<class Stop,class Tell,class Ready,class There> static void run(Stop sto
             was=open_;
             const int at=there();
             pump(); tick(); lead(ready(),at); told();
-            if(at==2) { began=GetTickCount()-Limit+90000; closedAt=0; }    // when it has left, it may come again for so long
+            if(best>=Started && !lived && !at && tries_>=20) { ihu_log(L"[bluetooth] the phone did not come to the receiver, giving up"); break; }
+            if(at==2) { began=GetTickCount()-Limit+240000; closedAt=0; }    // when it has left, it may come again for so long
             if(open_ && best>=Answers && best<Wanted && (int)(GetTickCount()-heardAt)>45000) { ihu_log(L"[bluetooth] the phone says nothing more"); break; }
             if(closedAt && at!=2 && (int)(GetTickCount()-closedAt)>10000) down();    // made anew: whether it goes on listening is not known
             Sleep(50);

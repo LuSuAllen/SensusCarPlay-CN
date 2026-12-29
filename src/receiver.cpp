@@ -110,7 +110,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 1.0.11-beta%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] SensusCarPlay 1.0.11-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     if(byRadio) ihu_log(L"[service] %u words, %s; its window was seen to open before: %u",(unsigned)service::argc,service::state==1 ? L"reported to the radio" : service::state ? L"NOT reported" : L"the radio's Qt does not come back",(unsigned)boot::proof);
     const bool old=boot::update();
     unsigned looked=begun,nowAt=0;
@@ -151,6 +151,7 @@ static int work(bool byRadio) {
         // On the cable the phone is looked for in Bonjour, without it among the guests of the hotspot.
         for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         HANDLE way=CreateThread(0,0,route::run,0,0,0),listen=CreateThread(0,0,wheel::run,0,0,0),told=CreateThread(0,0,present::run,0,0,0);
+        bool had=false; unsigned goneAt=0;            // a live session was seen, and when the phone went
         while(!shared::area->stop) {
             if(GetTickCount()-looked>1000) {
                 looked=GetTickCount();
@@ -164,8 +165,9 @@ static int work(bool byRadio) {
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now; quiet::shown=status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
-            // The phone has come, and not only after a short break: with "Start with the car" the app is opened, if it is not.
-            if(status.now) { if((!nowAt || t-nowAt>10000) && boot::wanted(base)) reopen::arrived=1; nowAt=t|1; }
+            // The phone has come, and not only after a short break. Never pull the app forward by itself:
+            // the driver may have gone Home or opened another app.
+            if(status.now) nowAt=t|1;
             if(session::letGo) { session::letGo=0; release::asked=1; }
             shared::area->source=quiet::source;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
@@ -173,6 +175,12 @@ static int work(bool byRadio) {
             status.ms=t-begun;
             status.decoded=hw::motion.decoded.get(); status.decoder=hw::ended.get(); status.drawn=dim::drawn; status.display=dim::code;
             shared::area->status=status;
+            // Once the phone has gone, stop advertising the car: the phone would keep trying to connect.
+            if(status.now) { had=true; goneAt=0; }
+            else if(had) {
+                if(!goneAt) goneAt=t|1;
+                else if(t-goneAt>3000) { ihu_log(L"[receiver] the phone has gone: stopping"); shared::area->stop=1; }
+            }
         }
         if(!leave) ihu_log(L"[receiver] stopped by the app");
         finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;

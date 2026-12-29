@@ -6,7 +6,7 @@ static Rect where;                                       // of the picture, from
 static Counter broken;
 static U paint() {
     static U program, tex[2], width, height;
-    bool playing=motion.active.get() && !source.paused() && !broken.get();
+    bool playing=motion.active.get() && !source.paused() && !broken.get() && where.w>0 && where.h>0;
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
     if(!lib) return 120;
