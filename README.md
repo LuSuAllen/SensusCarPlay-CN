@@ -88,6 +88,17 @@
 
 ## 安装与更新
 
+### 先装 Homebrew（车上还没有的话）
+
+SensusCarPlay 推荐的安装和更新方式都依赖 Homebrew 应用商店。如果车机应用列表里还没有 **Homebrew**，先装它：
+
+1. 准备一个 **FAT32** 格式的 U 盘，把 Release 里的 `Homebrew_v1.6.0.vbf` 复制到 U 盘**根目录**（不要放进文件夹），并移除 U 盘上其它 `.vbf` 文件。
+2. 把 U 盘插到车上，车机会提示 **Gracenote** 软件更新——那就是 Homebrew，确认安装。
+3. 安装完成后**保持 U 盘插着**，下车锁车，等 4–5 分钟让车机彻底断电。
+4. 重新上车解锁，确认应用列表里出现 **Homebrew** 后，就可以拔出 U 盘。
+
+> `Homebrew_v1.6.0.vbf`（给没有 Homebrew 的车机安装）和 `Homebrew_v1.6.0_update.vbf`（给已有 Homebrew 的车机从 U 盘更新）已放在本仓库的 Release 资产里，原版来自 [aaayd/SPAppstore 1.6.0](https://github.com/aaayd/SPAppstore/releases/tag/1.6.0)，版权归 aaayd，按 PolyForm Noncommercial 1.0.0 许可发布。已有 Homebrew 的车机也可以直接在 Homebrew 内更新。
+
 ### 方式一：Homebrew 应用商店（推荐）
 
 在车机打开 **Homebrew（SPAppstore） → Repositories（仓库） → Add repository（添加仓库）**，输入：
@@ -242,7 +253,7 @@ bash tests/run.sh
 
 **基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI）。** 没有它就没有接收器。
 
-感谢 **aaayd** 的仪表与声音、**X119** 的 OpenIHU、**AYastrebov** 的应用宿主、**sls13n** 对 Qt 接口的研究，以及 **nis057489**（[Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)）提供的 `DiPO.exe` 校验值。本项目独立开发，不隶属于上述任何项目，也未获其背书。
+感谢 **aaayd** 的仪表与声音以及 Homebrew（[SPAppstore](https://github.com/aaayd/SPAppstore)，PolyForm Noncommercial 1.0.0）、**X119** 的 OpenIHU、**AYastrebov** 的应用宿主、**sls13n** 对 Qt 接口的研究，以及 **nis057489**（[Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)）提供的 `DiPO.exe` 校验值。本项目独立开发，不隶属于上述任何项目，也未获其背书。
 
 ## 请作者喝杯咖啡
 
