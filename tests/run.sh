@@ -33,6 +33,6 @@ finish
 mkdir -p "$T/four"; cp -R "$T/data" "$T/four/"; rm -f "$T/four/data/stop"
 run receiver-air "$T/receiver" air
 finish
-run phone-four env FOUR=1 "$P" tests/phone.py "$T/host" "$T/four"
+run phone-four env FOUR=1 LIVE_TILE=1 "$P" tests/phone.py "$T/host" "$T/four"
 finish
 exit $bad

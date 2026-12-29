@@ -98,7 +98,7 @@ static void describe(bool collapsed)
 }
 
 // ---- the middle screen's way into the decoder
-static hw::Counter watching;                             // the app has the whole screen, and a session is on
+static hw::Counter watching;                             // the phone is visible, in either layout
 alignas(8) static unsigned char work[projection::LiveInput::Room+projection::Queue::Capacity];
 static projection::LiveInput input(work);
 static bool resumed=true;
@@ -211,12 +211,34 @@ public:
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
     if(blue!=1 && wiredAfterBlue && running!=1) { wiredAfterBlue=false; ihu_log(L"[host] the wireless test is over: connecting by cable"); onProbe(1); }
   }
-  // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
+  unsigned currentArea() const { return shared::area ? __atomic_load_n(&shared::area->confirmed,__ATOMIC_ACQUIRE) : 0; }
+  bool dynamic() const {
+    const unsigned area=currentArea();
+    return shared::area && shared::area->status.now && (area==shared::Whole || area==shared::Tile);
+  }
+  // The free part below the radio's banner is usually 748 x 397. Fit the complete
+  // 748 x 480 view, and give QML the very same rectangle for the two fingers.
+  void position(bool tile) {
+    int w=place.w,h=place.h;
+    if(tile) {
+      if(w*shared::TileHeight>h*shared::MainWidth) w=h*shared::MainWidth/shared::TileHeight;
+      else h=w*shared::TileHeight/shared::MainWidth;
+      set("videoWidth",w); set("videoHeight",h);
+    }
+    const int x=(place.w-w)/2,y=(place.h-h)/2;
+    hw::where=hw::Rect{place.x+x,SCREEN_H-place.y-y-h,w,h};
+    hw::tile.put(tile);
+    set("tileVideo",tile);
+  }
   void watch() {
-    const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const unsigned confirmed=currentArea();
+    const bool tile=last.state==TILE && confirmed==shared::Tile;
+    const bool fits=tile || (last.state==FULL && confirmed<=shared::Whole);
+    const bool on=shared::area && running==1 && shown && fits && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    if(shown && (on && tile)!=(hw::tile.get()!=0)) position(on && tile);
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
     if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
-    const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
+    const int bad=confirmed==shared::Unknown ? 136 : (int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
@@ -236,7 +258,11 @@ public:
     }
     if(!shared::area) return;
     const bool with=running==1 && shared::area->status.now;
-    if(with && !phone) whole.came(now);
+    if(with && !phone) {
+      if(dynamic()) { whole.there(); whole.cameAt=0; }
+      else whole.came(now);
+    }
+    if(__atomic_exchange_n(&shared::area->expand,0u,__ATOMIC_ACQ_REL) && dynamic() && shown && last.state==TILE) onFull();
     phone=with;
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
@@ -273,6 +299,14 @@ public:
     if(what==12) {
       if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base); showAoa(); }
       else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
+      return;
+    }
+    if(what==13 || what==14) {
+      // "Live CarPlay tile" (upstream): the phone is offered two view areas. Local branch uses 13/14 (11/12 are taken).
+      if(running==1 || blue==1) return;
+      const wchar_t *file=boot::in(g_base,L"tile-video");
+      if(what==13) boot::put(file,1); else DeleteFileW(file);
+      set("resizeEnabled",boot::there(file));
       return;
     }
     if(what==9 || what==10) {
@@ -344,6 +378,7 @@ public:
   }
   void begin() {
     set("nativeHost",1);
+    set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
@@ -383,7 +418,7 @@ protected:
     }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();
-    // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
+    // Without a live tile the app automatically asks for the whole screen (full.h).
     // Not after Home, or nobody could leave it.
     if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
     if (!leftAlone && last.state == TILE && whole.ask(GetTickCount())) askFull();
@@ -442,16 +477,14 @@ private:
         set("placeHeight", place.h);
         set("banner", banner);
         set("full", l.state == FULL);
-        // Only the whole-screen view shows the phone's picture; in the tile QML draws a card.
-        if (l.state == FULL)
-          hw::where = hw::Rect{ place.x, SCREEN_H-place.y-place.h, place.w, place.h };
-        else
-          hw::where = hw::Rect{ 0, 0, 0, 0 };
+        position(l.state==TILE && currentArea()==shared::Tile);
       }
     }
+    if(shared::area && !whole.moving)
+      __atomic_store_n(&shared::area->place,!visible ? shared::Hidden : l.state==TILE ? shared::Tile : shared::Whole,__ATOMIC_RELEASE);
     if (visible == shown) return;
     shown = visible;
-    if (shown && l.state == TILE) whole.opened(GetTickCount()); else whole.there();
+    if (shown && l.state == TILE && !dynamic()) whole.opened(GetTickCount()); else whole.there();
     set("activePane", shown);
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
     if (!shown) { view->as<QWindow>()->hide(); return; }

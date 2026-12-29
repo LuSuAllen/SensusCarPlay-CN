@@ -3,7 +3,7 @@ namespace hw {
 // Called only by the direct afterRendering connection. Repaint the last
 // texture even between decoder callbacks since Qt clears its framebuffer.
 static Rect where;                                       // of the picture, from the lower left corner
-static Counter broken;
+static Counter broken,tile;
 static U paint() {
     static U program, tex[2], width, height;
     bool playing=motion.active.get() && !source.paused() && !broken.get() && where.w>0 && where.h>0;
@@ -25,6 +25,7 @@ static U paint() {
     SP_GL(UseProgram,void,U);
     SP_GL(GetUniformLocation,int,U,const char*);
     SP_GL(Uniform1i,void,int,int);
+    SP_GL(Uniform1f,void,int,float);
     SP_GL(GenTextures,void,int,U*);
     SP_GL(DeleteTextures,void,int,U*);
     SP_GL(ActiveTexture,void,U);
@@ -59,7 +60,7 @@ static U paint() {
         program=CreateProgram();
         if(!program) return 135;
         const char *src[]={
-            "attribute vec2 p; varying mediump vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=p*vec2(.5,-.5)+.5;}",
+            "attribute vec2 p; varying mediump vec2 uv; uniform float crop; void main(){gl_Position=vec4(p,0.,1.);uv=p*vec2(.5,-.5)+.5;uv.y*=crop;}",
             // The phone sends full range, BT.601.
             "precision mediump float; varying mediump vec2 uv; uniform sampler2D luma,chroma;"
             "void main(){float y=texture2D(luma,uv).r;"
@@ -88,6 +89,9 @@ static U paint() {
     for(U i=0;i<6;i++) GetVertexAttribiv(0,keys[i],attr+i);
     GetVertexAttribPointerv(0,0x8645,&ptr);
     UseProgram(program);
+    // The compact area starts at (0,0). Some phones keep encoding the whole canvas.
+    const float crop=tile.get() && vh==shared::MainHeight ? (float)shared::TileHeight/shared::MainHeight : 1.f;
+    Uniform1f(GetUniformLocation(program,"crop"),crop);
     bool upload=motion.ready.get();
     for(U i=0;i<2;i++) {
         ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); BindTexture(texture,tex[i]);

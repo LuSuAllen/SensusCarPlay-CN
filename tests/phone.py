@@ -136,6 +136,17 @@ try:
     # A second visit: paired already, everything on one line.
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
+    tile = bool(os.environ.get('LIVE_TILE'))
+    for which, live in ((110, tile), (111, False)):
+        screen = d[which]
+        assert screen['initialViewArea'] == 0 and screen['adjacentViewAreas'] == ([1] if live else [])
+        assert len(screen['viewAreas']) == (2 if live else 1)
+        assert all(v['viewAreaTransitionControl'] == live for v in screen['viewAreas'])
+    if tile:
+        for i, height in enumerate((856, 480)):
+            area = d[110]['viewAreas'][i]
+            for rect in (area, area['safeArea']):
+                assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, 0, 748, height)
     a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
@@ -174,6 +185,30 @@ try:
     m = l.ask('SETUP', '/1', {'streams': [{'type': 111, 'streamConnectionID': 7}, {'type': 100, 'audioType': 'media', 'audioFormat': 0x800, 'streamConnectionID': 9}, {'type': 130}]})['streams']
     assert [x['type'] for x in m] == [111, 100] and m[1]['streamConnectionID'] == 9
     s2, n2 = stream(m[0]['dataPort'], z, 7, '640x480', spoil=True)
+    if tile:
+        uuid = d[110]['uuid']
+        def update(index, status=200):
+            head, headers, body = e.message()
+            assert head == 'POST /command RTSP/1.0'
+            assert plistlib.loads(body) == {'type': 'updateViewArea', 'params': {
+                'uuid': uuid, 'viewAreaIndex': index, 'adjacentViewAreas': [1-index], 'animationDurationMillis': 10}}
+            e.send(f"RTSP/1.0 {status} Reply\r\nCSeq: {headers['CSeq']}\r\n\r\n".encode())
+            e.ask('POST', '/command', {'type': 'x'})  # the reply was read before the next press
+        def request(params):
+            l.ask('POST', '/command', {'type': 'requestViewArea', 'params': params})
+        # The radio moved to its tile with both streams running and both fingers down.
+        for remaining in (1, 0):
+            report = plistlib.loads(e.message()[2])
+            assert report['type'] == 'hidSendReport' and report['uuid'] == '2a2a2a2a'
+            assert report['hidReport'][1] + report['hidReport'][7] == remaining
+        update(1)                                     # radio initiated; no dock press
+        request({'uuid': d[111]['uuid'], 'viewAreaIndex': 0})
+        request({'uuid': uuid})
+        request({'uuid': uuid, 'viewAreaIndex': 9})
+        request({'uuid': uuid, 'viewAreaIndex': 0})
+        update(0)
+        request({'uuid': uuid, 'viewAreaIndex': 1})
+        update(1, 400)                                # stay on the original layout, no retries
     assert l.ask('POST', '/feedback') == {'streams': [{'type': 100, 'sampleRate': 44100}]}
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
@@ -207,6 +242,9 @@ finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
 for x in ('by -14 dB (1: not said) within 250 ms', 'by -144 dB (1: not said) within 0 ms', 'by 1 dB (1: not said) within 0 ms'): assert x in out, x
+if tile:
+    assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
+    assert '[view] area 1 accepted: 1' in out and '[view] area 0 accepted: 1' in out and '[view] area 1 accepted: 0' in out
 st = out.split('status ')[1]
 assert f'main {n1} 748x856 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))

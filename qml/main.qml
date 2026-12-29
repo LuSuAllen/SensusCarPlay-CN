@@ -9,6 +9,10 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
+    property int resizeEnabled: 0              // 工程模式：实时 CarPlay 磁贴（实验性，上游 1.0.18）
+    property int tileVideo: 0                  // 磁贴里正在显示手机画面（不是状态卡片）
+    property int videoWidth: 0
+    property int videoHeight: 0
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -482,10 +486,26 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     MouseArea { id: logTap; anchors.fill: parent; onClicked: root.engLogOpen = true }
                 }
             }
+            Row {
+                id: extras3
+                x: 28; anchors.top: extras2.bottom; anchors.topMargin: 8; spacing: 12
+                Rectangle {
+                    objectName: "tileSwitch"
+                    width: 286; height: 54; radius: 12; color: "#0f2431"; border.color: resizeEnabled ? "#44dec4" : "#1e3e52"; border.width: 1
+                    opacity: tileTap.enabled ? 1 : 0.5
+                    Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 19; color: "white"; text: "实时磁贴（实验性）" }
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                        width: 64; height: 34; radius: 17; color: resizeEnabled ? "#44dec4" : "#2b4352"
+                        Rectangle { x: resizeEnabled ? 33 : 3; y: 3; width: 28; height: 28; radius: 14; color: "white" }
+                    }
+                    MouseArea { id: tileTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(resizeEnabled ? 14 : 13) }
+                }
+            }
             Text {
                 id: carNormalNote
                 objectName: "carNormalNote"
-                x: 28; anchors.top: extras2.bottom; anchors.topMargin: 6; width: parent.width-56
+                x: 28; anchors.top: extras3.bottom; anchors.topMargin: 6; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 15; color: "#7f98a6"
                 text: root.carKnown ? "车况正常状态：已记录；之后门窗或胎压偏离时会标出。" : "车况正常状态：未记录。车辆通电、门窗全关且胎压正常时，点上方按钮记录一次。"
             }
@@ -595,13 +615,15 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         // The host draws the phone's picture over this, whole screen only.
         Rectangle {
             objectName: "carplay"
-            anchors.fill: parent; visible: !!playing && !!full; color: "black"
+            x: Math.floor((parent.width-width)/2); y: Math.floor((parent.height-height)/2)
+            width: tileVideo ? videoWidth : parent.width; height: tileVideo ? videoHeight : parent.height
+            visible: !!playing && (!!full || !!tileVideo); z: 1; color: "black"
             Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "等待画面" }
             // As Qt 5.1 has it. It says nothing of a finger that leaves while there are more than maximumTouchPoints,
             // so all of them are let in and the third is left out here.
             MultiPointTouchArea {
                 id: finger; objectName: "fingers"
-                anchors.fill: parent; enabled: !!full
+                anchors.fill: parent; enabled: !!full || !!tileVideo
                 minimumTouchPoints: 1; maximumTouchPoints: 10
                 property var slots: ({})                 // which of the two a touch is
                 // One number for one finger: x, y, 1 down and 3 moves, and which of the two it is.
@@ -614,7 +636,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                             if(!bits || used===3) continue;
                             slots[id]=used&1;
                         }
-                        var x=Math.max(0,Math.min(747,Math.floor(p.x*748/width))), y=Math.max(0,Math.min(855,Math.floor(p.y*856/height)));
+                        var rows=tileVideo ? 480 : 856;
+                        var x=Math.max(0,Math.min(747,Math.floor(p.x*748/width))), y=Math.max(0,Math.min(rows-1,Math.floor(p.y*rows/height)));
                         root.probe(0x1000000+x+y*1024+bits*0x100000+slots[id]*0x800000);
                         if(!bits) delete slots[id];
                     }
@@ -626,13 +649,13 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             }
         }
         // In the tile the picture is only to be seen: a touch opens the whole screen, nothing else.
-        MouseArea { anchors.fill: parent; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+        MouseArea { anchors.fill: parent; z: tileVideo ? 0 : 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
     }
     // 磁贴：不画手机画面，改为一张说明卡片，点整张卡片打开全屏。
     Rectangle {
         id: tileCard
         objectName: "tileCard"
-        visible: !full && placeWidth > 0
+        visible: !full && placeWidth > 0 && !tileVideo
         x: placeX; y: placeY; width: placeWidth || root.width; height: placeHeight || root.height
         color: "transparent"
         Rectangle {

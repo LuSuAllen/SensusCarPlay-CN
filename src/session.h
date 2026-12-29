@@ -27,7 +27,7 @@ static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1
 static const char MapUrl[]="maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned",
                   MapUrlWhole[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned";
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=748, Height=856, MapWidth=640, MapHeight=480 };
+enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight, MapWidth=640, MapHeight=480 };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -216,6 +216,7 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
     w.set(a,"widthPixels",wide); w.set(a,"heightPixels",high); w.set(a,"originXPixels",x); w.set(a,"originYPixels",y);
     return a;
 }
+static bool offerTile;
 static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
     const unsigned wide=map?MapWidth:Width,high=map?MapHeight:Height;
@@ -223,15 +224,20 @@ static void display(Node *to,bool map) {
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
     w.set(d,"widthPhysical",map?110u:129u); w.set(d,"heightPhysical",map?83u:148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
-    w.set(d,"cornerMasks",w.truth(false)); w.set(d,"adjacentViewAreas",w.array());
+    w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
+    const bool multiple=offerTile && !map;
+    if(multiple) w.add(adjacent,w.number(1));
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
     // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
     // begin 8 lines lower, or they would touch the upper edge of the map.
-    Node *v=area(0,0,wide,high);
-    Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,high));
-    w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
-    w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
-    w.add(w.set(d,"viewAreas",w.array()),v);
+    Node *areas=w.set(d,"viewAreas",w.array());
+    for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
+        const unsigned h=i ? (unsigned)shared::TileHeight : high;
+        Node *v=w.add(areas,area(0,0,wide,h));
+        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,h));
+        w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
+        w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
+    }
     w.set(d,"initialViewArea",0u);
     if(map) w.set(d,"initialURL",MapUrl);
 }
@@ -471,6 +477,55 @@ static void askMap() {
     ihu_log(L"[events] asked for the driver display: %u %u, %s",shown,key,plain ? L"map only" : L"whole view");
     mapAsked=GetTickCount(); ++mapTries;
 }
+// A dock press asks the radio to move. Only an actual change of layout, by the radio or
+// after that press, tells the phone to resize. Never treat the collapsed title as a tile.
+static struct {
+    unsigned pending,seq,sent;
+    void reset(unsigned place=shared::Hidden) {
+        pending=0;
+        __atomic_store_n(&shared::area->expand,0u,__ATOMIC_RELEASE);
+        __atomic_store_n(&shared::area->confirmed,place,__ATOMIC_RELEASE);
+    }
+    void request(const plist::Reader &p,Ref params) {
+        Big index;
+        auto &a=*shared::area;
+        if(!status->now || pending || !a.confirmed || __atomic_load_n(&a.place,__ATOMIC_ACQUIRE)!=a.confirmed ||
+           !p.is(p.get(params,"uuid"),MainId) || !p.number(p.get(params,"viewAreaIndex"),index)) return;
+        if(index==0 && a.confirmed==shared::Tile) __atomic_store_n(&a.expand,1u,__ATOMIC_RELEASE);
+        if(index==1 && a.confirmed==shared::Whole) carWanted=1; // same Home path as the car icon
+    }
+    void step(unsigned now) {
+        auto &a=*shared::area;
+        if(!a.confirmed || a.confirmed==shared::Unknown) return;
+        if(pending) {
+            if(now-sent>2500) { ihu_log(L"[view] no reply, giving up resizing"); reset(shared::Unknown); }
+            return;
+        }
+        const unsigned place=__atomic_load_n(&a.place,__ATOMIC_ACQUIRE);
+        if(!place || place>shared::Tile || place==a.confirmed || !screen[0].wanted) return;
+        // A gesture begun on the old surface cannot continue on the new one.
+        for(unsigned i=0;i<2;i++) if(contact[i].down) finger((i<<23)|contact[i].x|(contact[i].y<<10));
+        w.clear();
+        Node *p=w.dict();
+        w.set(p,"uuid",MainId); w.set(p,"viewAreaIndex",place-1);
+        w.set(p,"animationDurationMillis",10u);           // the radio has already moved
+        w.add(w.set(p,"adjacentViewAreas",w.array()),w.number(2-place));
+        if(!command("updateViewArea",p)) { reset(shared::Unknown); return; }
+        pending=place; seq=events.cseq; sent=now;
+        ihu_log(L"[view] asked for area %u",place-1);
+    }
+    void reply(const Request &r) {
+        if(!pending || !r.cseqSize) return;
+        Text id={}; id.add(seq);
+        if(id.n!=r.cseqSize || memcmp(id.b,r.cseqText,id.n)) return;
+        const bool ok=begins(r.path,r.pathSize,"200");
+        ihu_log(L"[view] area %u accepted: %u",pending-1,ok);
+        // A refused shrink leaves the original full-screen stream usable. A refused
+        // expansion must never send full-screen touches into the small area.
+        if(ok) reset(pending);
+        else reset(pending==shared::Tile ? shared::Hidden : shared::Unknown);
+    }
+} resize;
 static void onEvents() {
     const int got=sock::receive(events.line,events.box+events.n,sizeof events.box-events.n);
     if(got<=0) { ihu_log(L"[events] closed by the phone"); endEvents(); return; }
@@ -478,7 +533,7 @@ static void onEvents() {
     if(!events.c.open(events.box,events.n,events.plain,events.pn,sizeof events.plain)) { ihu_log(L"[events] cannot be opened"); endEvents(); return; }
     Request r; unsigned taken; int e;
     while((e=parse(events.plain,events.pn,r,taken))==1) {
-        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
+        if(begins(r.method,r.methodSize,"RTSP/") || begins(r.method,r.methodSize,"HTTP/")) { resize.reply(r); if(!begins(r.path,r.pathSize,"200")) ihu_log(L"[events] the phone refuses a command: %u%u%u",r.pathSize>2?r.path[0]-'0':0,r.pathSize>2?r.path[1]-'0':0,r.pathSize>2?r.path[2]-'0':0); }
         else answer(events.line,events.c,r,200,0,0,0);
         memmove(events.plain,events.plain+taken,events.pn-taken); events.pn-=taken;
     }
@@ -543,6 +598,7 @@ static Line *owner;
 static void endSession() {
     if(owner) ihu_log(L"[session] ends: main %u pictures, map %u",status->main,status->map);
     owner=0;
+    resize.reset();
     status->now=0;
     screen[0].end(); screen[1].end(); endEvents();
     for(Sounds &s:sounds) s.end();
@@ -626,6 +682,7 @@ bool Line::session(const Request &r) {
         wide(wt,t,plist::length(t));
         ihu_log(L"[session] the phone offers %s",wt);
         second|=p.is(p.item(offered,i),"altScreen");
+        if(offerTile && p.is(p.item(offered,i),"viewAreas")) resize.reset(shared::Whole);
     }
     status->offers=second?1:2;
     const unsigned time=p.small(p.get(root,"timingPort"));
@@ -723,6 +780,7 @@ bool Line::handle(const Request &r) {
             ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
         }
         if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
+        if(owner==this && p.is(p.get(p.root(),"type"),"requestViewArea")) resize.request(p,p.get(p.root(),"params"));
         if(plist::length(t)==9 && !memcmp(t,"requestUI",9)) {                      // home.h
             char url[16]={}; p.text(p.get(p.get(p.root(),"params"),"url"),url,sizeof url);
             const bool video=begins(url,plist::length(url),"videoplayback");
@@ -754,7 +812,9 @@ void Line::read() {
     }
     if(!ok || e<0) { ihu_log(L"[control] line given up: %s",ok?L"not understood":L"cannot be opened or sent"); end(); }
 }
-static void begin(check::Status &s) {
+static void begin(check::Status &s,bool tile=false) {
+    offerTile=tile;
+    resize.reset();
     status=&s;
     for(Line &l:lines) l.line=None;
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
@@ -777,12 +837,12 @@ static void step(unsigned ms) {
     if(clock_.phone.b[0] && t-clock_.last>=1000) askTime();
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
-        fingers(); buttons(); assistant();
+        fingers(); buttons(); assistant(); resize.step(t);
         owner_();
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
-    } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
+    } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second.
     if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }
