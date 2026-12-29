@@ -250,4 +250,8 @@ bash tests/run.sh
 
 如果你用我的分支省事了，或者想支持我继续投入时间和 AI 算力去调 iPhone 无线 CarPlay、优化安卓无线体验，可以扫码请我喝杯咖啡。金额随意，不附带任何优先级承诺，每一份支持都是继续折腾的动力。
 
-<img src="sponsor.jpg" alt="请作者喝杯咖啡" width="260" />
+| 微信赞赏码 | 支付宝（个人） | 支付宝（经营，支持信用卡 / 花呗） |
+|---|---|---|
+| <img src="sponsor.jpg" alt="微信赞赏码" width="230" /> | <img src="sponsor-alipay.jpg" alt="支付宝个人收款码" width="230" /> | <img src="sponsor-alipay-business.jpg" alt="支付宝经营收款码" width="230" /> |
+
+微信、支付宝任选其一即可；没有微信支付习惯的话用支付宝扫码也行。
