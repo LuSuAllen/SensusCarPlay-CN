@@ -6,6 +6,7 @@ static unsigned begun;
 #include "shared.h"
 #include "bluetooth.h"
 #include "hotspot.h"
+#include "source.h"
 #include "places.h"
 #include "names.h"
 #include "export.h"
@@ -26,6 +27,7 @@ extern "C" int ihu_main(void) {
     ihu_log_to_file(file);
     begun=GetTickCount();
     ihu_log(L"[bluetooth] SensusCarPlay 1.0.17-beta-cn");
+    source::repair(base);                                 // a test cut short last time may have left the car's internet switched
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
@@ -35,9 +37,12 @@ extern "C" int ihu_main(void) {
     net.port=air.port; memcpy(net.id,air.id,sizeof net.id); memcpy(net.mac,air.mac,sizeof net.mac); memcpy(net.number,air.number,6); net.ip=places::ours;
     if(!air.known) { ihu_log(L"[bluetooth] the receiver is not there"); shared::area->stop=1; __atomic_store_n(&b.done,1u,__ATOMIC_RELEASE); return 3; }
     HANDLE side=CreateThread(0,0,hotspot::run,0,0,0);
-    unsigned lookAt=0,begunSeen=0,upSeen=0;
+    unsigned lookAt=0,begunSeen=0,upSeen=0; bool switched=false;
     blue::run([&]{ return b.stop!=0 || status.step==check::StepDone; },[&]{
         b.step=blue::best; b.error=blue::code; b.tries=blue::tries_; b.hotspot=hotspot::state(); b.devices=hotspot::devices; b.beat=GetTickCount()-begun+1;
+        // Once a phone is really there (the chip is trusted) and the hotspot is on: ask the car to take its internet
+        // from the radio, so the phone may reach us through the hotspot. Put back to the SIM when the test ends.
+        if(!switched && blue::best>=blue::Trusted && hotspot::ready()) { switched=true; int e; source::take(base,e); ihu_log(L"[source] asked the car to take its internet from the radio: %d (0 is good)",e); }
         if(lookAt && (int)(GetTickCount()-lookAt)<1000) return;
         lookAt=GetTickCount()|1;
         // The inner address when there is no other: a guest did not get there in our tests, but the car needs no phone for its internet.
@@ -52,6 +57,7 @@ extern "C" int ihu_main(void) {
         if(!net.name[0]) { memcpy(net.name,hotspot::name,sizeof net.name); memcpy(net.key,hotspot::key,sizeof net.key); }
         return true;
     },[&]{ return status.now ? 2 : status.joined ? 1 : 0; });
+    if(switched) { const int e=source::giveBack(base); ihu_log(L"[source] put the car's internet back to the SIM: %d (0 is good)",e); }
     if(side) {
         hotspot::restore=1;                               // put the car's Wi-Fi back if the test switched it on
         for(int i=0;i<40 && hotspot::restore;i++) Sleep(100);

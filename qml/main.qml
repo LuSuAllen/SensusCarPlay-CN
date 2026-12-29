@@ -521,20 +521,24 @@ property string versionText: "1.0.17-beta-cn"
             objectName: "carplay"
             anchors.fill: parent; visible: !!playing && !!full; color: "black"
             Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "等待画面" }
-            MouseArea {
+            MultiPointTouchArea {
                 id: finger
-                anchors.fill: parent; enabled: !!full; preventStealing: true
-                // One number: x, y, 1 the finger is down, 2 it moves
-                function tell(m,bits) {
-                    var x=Math.max(0,Math.min(747,Math.floor(m.x*748/width))), y=Math.max(0,Math.min(855,Math.floor(m.y*856/height)));
-                    root.probe(0x1000000+x+y*1024+bits*0x100000);
+                anchors.fill: parent; enabled: !!full; mouseEnabled: true
+                minimumTouchPoints: 1; maximumTouchPoints: 2
+                // One number for one finger: x, y, 1 down and 3 moves, and which of the two it is.
+                property var slots: ({})
+                function pick(id) {
+                    if(slots[id]===undefined) { var a=false,b=false; for(var k in slots) { if(slots[k]===0) a=true; else if(slots[k]===1) b=true; } slots[id]=a?(b?0:1):0; }
+                    return slots[id];
                 }
-                property int lastX: 0
-                property int lastY: 0
-                onPressed: { lastX=mouse.x; lastY=mouse.y; tell(mouse,1) }
-                onPositionChanged: { lastX=mouse.x; lastY=mouse.y; tell(mouse,3) }
-                onReleased: tell(mouse,0)
-                onCanceled: tell({x:lastX,y:lastY},0)
+                function tell(id,px,py,bits) {
+                    var x=Math.max(0,Math.min(747,Math.floor(px*748/width))), y=Math.max(0,Math.min(855,Math.floor(py*856/height)));
+                    root.probe(0x1000000+x+y*1024+bits*0x100000+pick(id)*0x800000);
+                }
+                onPressed: { for(var i=0;i<touchPoints.length;i++) tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,1) }
+                onUpdated: { for(var i=0;i<touchPoints.length;i++) tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,3) }
+                onReleased: { for(var i=0;i<touchPoints.length;i++) { tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,0); delete slots[touchPoints[i].pointId]; } }
+                onCanceled: { for(var i=0;i<touchPoints.length;i++) { tell(touchPoints[i].pointId,touchPoints[i].x,touchPoints[i].y,0); delete slots[touchPoints[i].pointId]; } }
             }
         }
         // In the tile the picture is only to be seen: a touch opens the whole screen, nothing else.
