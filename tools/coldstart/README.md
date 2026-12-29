@@ -20,7 +20,7 @@ python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.14-beta-cn_coldsta
 * `--template`：任意可用的 `31494215` 外壳 VBF（如 App Store v18），需含 4 个模块与 4 个文件条目。
 * `--zip`：`packages/` 下本仓库的应用包（或 `out/repo` 的对应 zip）。
 * `--version`：两个大写字母，必须高于车机已记录的 `31494215` 版本（原始 App Store 模板 `GI`；本仓库 0.14.5 为 `HZ`、0.14.6 为 `IA`、1.0.0 为 `IB`、1.0.1 为 `IC`；车机装过 App Store v18 后记录已到 `ZV`，1.0.11 用 `ZW`，1.0.12 用 `ZX`，1.0.13 用 `ZY`，本版 1.0.14 用 `ZZ`——两位大写字母已到上限）。
-* `--app-version`：校验时要求 zip 内 `ManifestFile.ini` 的 `ApplicationVersion`（`verify_coldstart.py` 默认 `54`，可用 `--app-version` 覆盖）。
+* `--app-version`：校验时要求 zip 内 `ManifestFile.ini` 的 `ApplicationVersion`（`verify_coldstart.py` 默认 `55`，可用 `--app-version` 覆盖）。
 
 ## 安装步骤（写入 README 的方式三）
 

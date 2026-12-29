@@ -210,7 +210,7 @@ Item {
             Text {
                 id: brand
                 x: 36; y: 26; font.pixelSize: 25; font.bold: true; color: "#DCEBF4"
-                text: "SensusCarPlay"
+                text: "CarPlay+"
             }
             Rectangle {
                 id: homeChipBox
@@ -357,7 +357,7 @@ Item {
             Rectangle { anchors.fill: parent; color: "#07131d" }
             Text {
                 id: title
-                x: 28; y: 18; font.pixelSize: 30; color: "white"; text: "SensusCarPlay"
+                x: 28; y: 18; font.pixelSize: 30; color: "white"; text: "CarPlay+"
             }
             Text {
                 id: engHead
@@ -554,7 +554,7 @@ Item {
             Rectangle { visible: root.banner < 1; x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
             Text {
                 visible: root.banner < 1
-                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "SensusCarPlay"
+                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "CarPlay+"
             }
             Text {
                 x: 154; y: root.banner > 0 ? 28 : 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus

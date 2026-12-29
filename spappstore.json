@@ -1,18 +1,18 @@
 {
   "format": 1,
-  "name": "SensusCarPlay",
+  "name": "CarPlay+",
   "discoverable": true,
   "apps": [
     {
       "id": "0x000000E9",
-      "name": "SensusCarPlay",
+      "name": "CarPlay+",
       "version": "1.0.14-beta-cn",
-      "versionCode": 54,
+      "versionCode": 55,
       "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面。",
       "author": "SensusPlay",
       "url": "packages/0x000000E9-1.0.14-beta-cn.zip",
-      "size": 347699,
-      "sha256": "933f2a2fb69eca075fea577541f3c664df994e5dde4511e02a896dee80f7860d",
+      "size": 347642,
+      "sha256": "bc7010cc28be1c2bce9a35bdb71e5bb67117eec120e8aaf28bc8566bcd78d80b",
       "ihu": [
         "3.2"
       ],

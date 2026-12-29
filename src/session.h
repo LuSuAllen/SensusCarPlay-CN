@@ -248,7 +248,7 @@ static void device(Node *to,const char *id,const char *name,const u8 *d,unsigned
 }
 static char macText[18];
 static void makeMac() { const char *h="0123456789ABCDEF"; for(int i=0;i<6;i++) { macText[3*i]=h[pairing::me.mac[i]>>4]; macText[3*i+1]=h[pairing::me.mac[i]&15]; macText[3*i+2]=i<5?':':0; } }
-static const char Name[]="SensusCarPlay",Version[]="950.7.1";
+static const char Name[]="CarPlay+",Version[]="950.7.1";
 static const Big Features=0x6144540380ull;
 static unsigned info() {
     w.clear();

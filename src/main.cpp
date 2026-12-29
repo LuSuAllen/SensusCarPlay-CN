@@ -69,7 +69,7 @@ static void describe(bool collapsed)
   wchar_t icon[300];
   void *s[3];
   wsprintfW(icon, L"%stile.png", g_dir);
-  new (&s[0]) QString(text(collapsed ? L"SensusCarPlay" : L""));
+  new (&s[0]) QString(text(collapsed ? L"CarPlay+" : L""));
   new (&s[1]) QString(text(L""));
   new (&s[2]) QString(text(collapsed ? icon : L""));
   ivi.describe(sysui, &s[0], &s[1], &s[2], 0, 0, 0, 0, 0);
@@ -524,7 +524,7 @@ static int homebrew_register()
   char *e = entry;
   e = reg_add(e, "{\"id\":\"0x000000E9\",\"versionCode\":");
   { char rev[16], num[16]; unsigned r = 0, k = 0; for (int x = code; x; x /= 10) rev[r++] = (char)('0' + x % 10); while (r) num[k++] = rev[--r]; num[k] = 0; e = reg_add(e, num); }
-  e = reg_add(e, ",\"name\":\"SensusCarPlay\",\"version\":\"");
+  e = reg_add(e, ",\"name\":\"CarPlay+\",\"version\":\"");
   for (const char *q = version; *q; q++) if ((unsigned char)*q >= 32 && (unsigned char)*q < 127 && *q != '"' && *q != '\\') *e++ = *q;
   e = reg_add(e, "\",\"repo\":\"");
   e = reg_add(e, REPO);
