@@ -1,0 +1,58 @@
+name: Gitee Release Sync
+
+# GitHub Release 发布后，把同一个 Release（tag / 标题 / 正文 / prerelease / 全部附件）
+# 同步到 Gitee 镜像仓库。Gitee 上的 tag 由代码镜像自动同步；这里只同步 Release。
+# 手动回填历史 Release：Actions -> Gitee Release Sync -> Run workflow，填写 tag（必填）；
+# 如果 Gitee 上还没有该 tag，再填 tag_ref（GitHub 上的 tag/branch/commit，例如 v1.0.16 或 main）。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要同步的 Release tag（GitHub 上必须已存在对应 Release）'
+        required: true
+        type: string
+      tag_ref:
+        description: '可选：Gitee 缺少该 tag 时，用此 GitHub ref 在 Gitee 创建 tag（留空则只等待镜像）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+# 同一个 tag 串行执行，避免 release 事件与手动回填并发导致重复附件。
+concurrency:
+  group: gitee-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check 'requests>=2.31,<3'
+
+      - name: Sync Release to Gitee
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_ref || '' }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ vars.GITEE_REPO || 'lusuallen/SensusCarPlay-CN' }}
+          GITEE_TAG_WAIT_SECONDS: ${{ vars.GITEE_TAG_WAIT_SECONDS || '900' }}
+          GITEE_TAG_POLL_SECONDS: ${{ vars.GITEE_TAG_POLL_SECONDS || '15' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/sync_gitee_release.py --tag "$TAG" --tag-ref "$TAG_REF"
