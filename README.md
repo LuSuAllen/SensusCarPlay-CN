@@ -243,3 +243,11 @@ bash tests/run.sh
 **基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI）。** 没有它就没有接收器。
 
 感谢 **aaayd** 的仪表与声音、**X119** 的 OpenIHU、**AYastrebov** 的应用宿主、**sls13n** 对 Qt 接口的研究，以及 **nis057489**（[Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)）提供的 `DiPO.exe` 校验值。本项目独立开发，不隶属于上述任何项目，也未获其背书。
+
+## 请作者喝杯咖啡
+
+这个项目按 GPL-3.0 完全开源，源码和安装包都可以免费使用，Issues 反馈和交流也永远免费，赞助完全自愿。
+
+如果你用我的分支省事了，或者想支持我继续投入时间和 AI 算力去调 iPhone 无线 CarPlay、优化安卓无线体验，可以扫码请我喝杯咖啡。金额随意，不附带任何优先级承诺，每一份支持都是继续折腾的动力。
+
+<img src="sponsor.jpg" alt="请作者喝杯咖啡" width="260" />
