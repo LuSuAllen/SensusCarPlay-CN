@@ -269,7 +269,7 @@ static int awaitAccessory(DWORD ms, const found *p) {
 
 static DWORD __stdcall work(void *) {
   stage = 0;
-  AOA(L"[aoa] ==== probe start (SensusCarPlay 1.0.13-beta-cn) ====");
+  AOA(L"[aoa] ==== probe start (SensusCarPlay 1.0.14-beta-cn) ====");
   open_aoa();
   listDevices();
   if(aoa == INVALID_HANDLE_VALUE) {

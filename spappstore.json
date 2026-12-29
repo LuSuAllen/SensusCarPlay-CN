@@ -6,17 +6,27 @@
     {
       "id": "0x000000E9",
       "name": "SensusCarPlay",
-      "version": "1.0.13-beta-cn",
-      "versionCode": 53,
-      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换。",
+      "version": "1.0.14-beta-cn",
+      "versionCode": 54,
+      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.13-beta-cn.zip",
-      "size": 340911,
-      "sha256": "e710df9f95ea55361082b1f89bde8de148f919406c1ed6a10daea4f3c0eb6226",
+      "url": "packages/0x000000E9-1.0.14-beta-cn.zip",
+      "size": 347699,
+      "sha256": "933f2a2fb69eca075fea577541f3c664df994e5dde4511e02a896dee80f7860d",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.13-beta-cn",
+          "versionCode": 53,
+          "url": "packages/0x000000E9-1.0.13-beta-cn.zip",
+          "size": 340911,
+          "sha256": "e710df9f95ea55361082b1f89bde8de148f919406c1ed6a10daea4f3c0eb6226",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.12-beta-cn",
           "versionCode": 52,
