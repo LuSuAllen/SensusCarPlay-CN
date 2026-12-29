@@ -44,6 +44,20 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
+    // 车况（原车 QtVictoriaIF）：是否有数据、是否记录过正常状态、门窗与胎压相对正常状态的掩码
+    property int carHas: 0
+    property int carKnown: 0
+    property int carAny: 0
+    property int carRecorded: 0
+    property int carUnitFuel: 0
+    property int carUnitSpeed: 0
+    property int carUnitDist: 0
+    property int carAvgFuel: 0
+    property int carAvgSpeed: 0
+    property int carFuelNow: 0
+    property int carReach: 0
+    property int carOpen: 0
+    property int carTyres: 0
     // 随车启动（上游 1.0.0）：开关状态与保存失败提示
     property int autoStart: 0
     property int oldMusic: 0                             // 音乐走 1.0.7 之前的老输出方式
@@ -63,7 +77,7 @@ Item {
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.11-beta-cn"
+    property string versionText: "1.0.12-beta-cn"
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -134,6 +148,26 @@ Item {
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
     property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===2 ? "未找到 U 盘" : exported===3 ? "日志保存失败" : "保存日志到 U 盘"
+    // 车况文字：单位由车辆给出，数值除以 10（速度取整）；门窗/胎压与记录的“正常状态”比较
+    property var carFuelUnits: ["L/100km", "km/L", "mpg", "mpg (US)"]
+    property var carSpeedUnits: ["km/h", "mph"]
+    property var carDistUnits: ["km", "mi"]
+    property var carDoorNames: ["左前门", "右前门", "左后门", "右后门", "尾门", "左前窗", "右前窗", "左后窗", "右后窗", "天窗"]
+    property var carTyreNames: ["左前", "右前", "左后", "右后"]
+    function carAmount(value, units, unit, decimals) {
+        if(value <= 0 || value >= 10000 || unit < 0 || unit >= units.length) return "—"
+        return (value / 10).toFixed(decimals) + " " + units[unit]
+    }
+    function carList(mask, names) {
+        var out = []
+        for(var i = 0; i < names.length; i++) if(mask & (1 << i)) out.push(names[i])
+        return out.join("、")
+    }
+    property string carReachText: (carReach > 0 && carReach < 10000 && carUnitDist >= 0 && carUnitDist < 2) ? (carReach + " " + carDistUnits[carUnitDist]) : "—"
+    property string carFuelText: carAmount(carAvgFuel, carFuelUnits, carUnitFuel, 1)
+    property string carSpeedText: carAmount(carAvgSpeed, carSpeedUnits, carUnitSpeed, 0)
+    property string carOpenText: carOpen ? (carList(carOpen, carDoorNames) + "未关") : "全部关闭"
+    property string carTyreText: carTyres ? (carList(carTyres, carTyreNames) + "轮胎压力需检查") : "正常"
     // 磁贴卡片上的状态文字
     property bool tileBad: blue===3 || running===3 || running===4 || (blue!==1 && running===2 && problem!==0)
     property string tileStatus: blue===1 ? "无线测试中" :
@@ -185,9 +219,9 @@ Item {
             Image {
                 id: hero
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(parent.height * 0.13)
-                width: 168; height: 168
-                source: "../tile.png"; sourceSize: Qt.size(168, 168); smooth: true
+                y: Math.round(parent.height * 0.09)
+                width: 136; height: 136
+                source: "../tile.png"; sourceSize: Qt.size(136, 136); smooth: true
             }
             Text {
                 id: homeTitleText
@@ -208,6 +242,52 @@ Item {
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 font.pixelSize: 26; lineHeight: 1.25; color: "#A7BCCA"
                 text: root.homeDesc
+            }
+            // 车况卡片：续航、平均油耗、平均车速，以及门窗/尾门/天窗与胎压
+            Rectangle {
+                id: carCard
+                objectName: "carCard"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: homeButton.top; anchors.bottomMargin: 20
+                width: parent.width - 96; height: 176; radius: 22
+                color: "#0C1F2D"; border.color: "#1E3E52"; border.width: 1
+                Row {
+                    id: carMetrics
+                    x: 22; y: 14; width: parent.width - 44
+                    Repeater {
+                        model: 3
+                        Item {
+                            width: carMetrics.width / 3; height: 62
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 16; color: "#7C96A7"; text: ["续航里程","平均油耗","平均车速"][index] }
+                            Text {
+                                objectName: "carMetric" + index
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 24
+                                font.pixelSize: 25; font.bold: true; color: "#E6F2F8"
+                                text: [root.carReachText, root.carFuelText, root.carSpeedText][index]
+                            }
+                        }
+                    }
+                }
+                Rectangle { x: 22; y: 82; width: parent.width - 44; height: 1; color: "#1B3648" }
+                Text {
+                    objectName: "carOpen"
+                    x: 22; y: 90; width: parent.width - 44
+                    font.pixelSize: 18; color: "#B9CAD6"; elide: Text.ElideRight
+                    text: "门 / 窗：" + (root.carHas ? (root.carKnown ? root.carOpenText : "未记录正常状态") : "—")
+                }
+                Text {
+                    objectName: "carTyre"
+                    x: 22; y: 116; width: parent.width - 44
+                    font.pixelSize: 18; color: root.carTyres ? "#FFA08C" : "#B9CAD6"; elide: Text.ElideRight
+                    text: "胎压：" + (root.carHas ? (root.carKnown ? root.carTyreText : "未记录正常状态") : "—")
+                }
+                Text {
+                    objectName: "carNote"
+                    x: 22; y: 146; width: parent.width - 44
+                    font.pixelSize: 15; color: "#6F8898"; elide: Text.ElideRight
+                    text: !root.carHas ? "未收到车辆数据" : !root.carKnown ? "在工程模式里记录一次车辆正常状态" :
+                          (root.carOpen || root.carTyres) ? "与记录的车辆正常状态不一致，请检查" : "车辆状态正常"
+                }
             }
             Rectangle {
                 id: homeButton
@@ -343,9 +423,32 @@ Item {
                     MouseArea { id: musicTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(oldMusic ? 9 : 10) }
                 }
             }
+            Row {
+                id: extras2
+                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; spacing: 14
+                Rectangle {
+                    objectName: "carNormal"
+                    width: 300; height: 54; radius: 12
+                    color: carTap.pressed ? "#2b4352" : (root.carKnown ? "#123340" : "#0f2431")
+                    border.color: root.carKnown ? "#44dec4" : "#1e3e52"; border.width: 1
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 19
+                        color: root.carKnown ? "#77e4d3" : "#dcebf4"
+                        text: root.carKnown ? "已记录车况正常状态" : (root.carRecorded===2 ? "记录失败，请重试" : "记录车况正常状态")
+                    }
+                    MouseArea { id: carTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(11) }
+                }
+            }
+            Text {
+                id: carNormalNote
+                objectName: "carNormalNote"
+                x: 28; anchors.top: extras2.bottom; anchors.topMargin: 6; width: parent.width-56
+                wrapMode: Text.WordWrap; font.pixelSize: 15; color: "#7f98a6"
+                text: root.carKnown ? "车况正常状态：已记录；之后门窗或胎压偏离时会标出。" : "车况正常状态：未记录。车辆通电、门窗全关且胎压正常时，点上方按钮记录一次。"
+            }
             Text {
                 id: license
-                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; width: parent.width-56
+                x: 28; anchors.top: carNormalNote.bottom; anchors.topMargin: 6; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 16; color: "#7f98a6"
                 text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
             }

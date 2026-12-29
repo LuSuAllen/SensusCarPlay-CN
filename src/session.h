@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // A CarPlay session as the car's side: the control line (RTSP), the line of events, the
 // clock and the two screens. After LIVI (stack.rs and its parts, info.rs, hid.rs, timing.rs,
 // livi-screen-stream). The pictures of the main screen go to the app through shared.h, those
@@ -23,8 +23,8 @@ static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1
 // picture there, Apple Maps the map with the route (both seen in the car).
 // Apple Maps' whole driver-display view carries its own turn card, which hides half of this small map. The plain
 // view has the map only; if the phone draws nothing for it, askMap() falls back to the whole view on the later tries.
-static const char MapUrl[]="maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user",
-                  MapUrlWhole[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
+static const char MapUrl[]="maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned",
+                  MapUrlWhole[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned";
 static const char ListType[]="application/x-apple-binary-plist";
 enum : unsigned { Width=748, Height=856, MapWidth=640, MapHeight=480 };
 static bool openDoors() {

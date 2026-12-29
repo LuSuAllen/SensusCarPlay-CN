@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT
+﻿/* SPDX-License-Identifier: MIT
  * The view program of a tile app on the unit: QtArbiter starts it, it opens a see-through Qt window over the whole
  * screen, answers the HMI, and tells qml/main.qml where to draw. The app itself is that QML file.
  *
@@ -23,6 +23,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "voice.h"
 #include "libraries.h"
 #include "full.h"
+#include "car.h"
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
@@ -221,6 +222,7 @@ public:
       if(last.state==TILE && !leftAlone) whole.touched(now);
     }
   }
+  void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.info.unit[0]); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.info.value[0]); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.info.value[2]); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
@@ -231,6 +233,13 @@ public:
       ihu_log(L"[host] start with the car: %s%s",now ? L"on" : L"off",done ? L"" : L", it could not be changed");
       set("autoStart",now); set("autoFailed",!done); autoAt=0;
       if(what==7 && done && running!=1 && blue!=1) onProbe(1);      // from now on, not only from the next start
+      return;
+    }
+    if(what==11) {
+      car::beat();
+      const bool done=car::s.has ? car::record() : false;
+      ihu_log(L"[car] the normal state of the car is %s",done ? L"kept" : L"not kept");
+      showCar(); set("carRecorded",done ? 1 : 2);
       return;
     }
     if(what==9 || what==10) {
@@ -309,6 +318,7 @@ protected:
   void timerEvent(QTimerEvent *) override {
     if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
     readStatus(); readBlue(); automatic();
+    if(car::beat()) showCar();
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).

@@ -5,12 +5,13 @@
 它不是放大或复制原车 CarPlay，而是一个与车机自带 CarPlay 并行运行的第二个接收器：自己与 iPhone 配对，并向手机请求两块屏幕。
 
 * **中控画面：** 748 × 856 像素（原来 748 × 480），支持触摸。回到桌面时磁贴显示一张状态卡片（不再是压扁的画面），点整张卡片打开全屏。
-* **仪表地图：** 独立的 640 × 480 地图，无闪烁；中控显示别的应用时仪表仍保留。由手机决定画什么，Apple 地图与 Google 地图都会带导航指示。
+* **仪表地图：** 独立的 640 × 480 地图，无闪烁；中控显示别的应用时仪表仍保留。由手机决定画什么，Apple 地图与 Google 地图都会带导航指示。本版给 Apple 地图请求加上 `maneuverLayout=topAligned`，让导航指示尽量靠上，减少遮挡（效果待实车确认）。
+* **车况卡片：** 主界面读取原车数据（`QtVictoriaIF.dll`）：续航里程、平均油耗、平均车速，以及车门/尾门/车窗/天窗和胎压是否与记录的“正常状态”不一致。工程模式可记录一次车辆正常状态。
 * **声音：** 音乐、电话与 Siri 走车机扬声器和麦克风。
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.11-beta-cn`，基于上游 `1.0.11-beta`（提交 `e9e8c5f`），并保留本分支的中文简洁主界面、磁贴状态卡片、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.12-beta-cn`，基于上游 `1.0.11-beta`（提交 `e9e8c5f`），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -37,10 +38,19 @@
 | 复制屏幕程序到 U 盘（适配 DiPO，让原车 CarPlay 不出声/不报错） | 上游 0.15.2 起；格式已可用，具体 DiPO 适配待反馈 |
 | 无线 CarPlay（iPhone） | **实验性，目前不成功**：iPhone 会打开我们的蓝牙服务、完成 iAP2 与芯片认证并拿到热点与连接地址，但至今没有向接收器 52100 端口发起 TCP 连接（0.11.1 / 0.14.4 / 0.14.6 日志均已确认） |
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用：需在安卓 HyperCar 中允许蓝牙访问热点共享，几轮后车机会拿到手机共享的 172.20.10.x 地址并连上（测试机 小米 17 Pro / HyperOS 4，CarWith 模式） |
-| 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **格式已校验，待实车验证**：本版外壳版本字母为 `ZW`（车机当前已记录 `ZV`，来自 App Store v18）；若车机记录的 31494215 版本高于本版会被“已有更新版本”拒绝 |
+| 车况卡片（原车续航/油耗/车速/门窗/胎压） | **待实车验证**：通过车机自带 `QtVictoriaIF.dll` 读取；无总里程表、无油量百分比、无机油；门窗/胎压需先在工程模式记录一次“正常状态”才能比较 |
+| 仪表地图导航指示遮挡 | **待实车验证**：本版对 Apple 地图 URL 加 `maneuverLayout=topAligned`；高德/Google 等自绘地图不受影响 |
+| 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **格式已校验，待实车验证**：本版外壳版本字母为 `ZX`（车机已装过 1.0.11-beta-cn 的 `ZW`）；若车机记录的 31494215 版本高于本版会被“已有更新版本”拒绝 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.11-beta-cn 的改动：
+1.0.12-beta-cn 的改动：
+
+* **车况卡片**：主界面新增原车数据卡片，显示续航里程、平均油耗、平均车速（单位与数值来自车辆；数值无效时显示 `—`），并显示门窗/尾门/天窗、胎压是否与已记录的“正常状态”不一致。数据来自 `QtVictoriaIF.dll`（`QVICIFCarSignal`），每秒刷新一次，仅在主界面显示；未收到车辆数据时提示“未收到车辆数据”。工程模式新增 **记录车况正常状态** 按钮（车辆通电、门窗全关且胎压正常时点一次），基准保存在应用数据目录的 `car-normal` 文件。原车接口没有总里程表、油量百分比和机油数据。
+* **仪表地图**：Apple 地图的仪表 URL（`MapUrl` / `MapUrlWhole`）都加了 `maneuverLayout=topAligned`，使导航指示卡尽量靠上；是否生效取决于 iPhone 的 Apple 地图，待实车验证。
+* **磁贴标题修复**（沿用 1.0.11 的实现）：桌面磁贴重新向车机提供应用图标与名称。
+* 无 Homebrew 冷启动封装外壳版本字母升为 `ZX`；应用版本 `52` / `1.0.12-beta-cn`；`31667039` 软件版本字母 `CO`。
+
+1.0.11-beta-cn 的改动（历史）：
 
 * **合入上游 1.0.2 ～ 1.0.11 的全部改动**：音源列表在手机接入/断开时重建（1.0.2）、仪表盘地图视图列表与选择修复（1.0.3 / 1.0.10 / 1.0.11，含“选择后磁贴不再显示 Loading”）、随车启动重做（1.0.4 ～ 1.0.6，已实车可用）、音乐输出改为媒体输出并可切回旧方式（1.0.7，工程模式新增「音乐：媒体 / 旧方式」按钮）、新的磁贴与设置界面（1.0.8）、DiPO 适配文件收集与四号磁贴/全屏按钮（1.0.5+）。
 * **磁贴标题修复**：桌面磁贴（TILE）重新向车机提供应用图标与名称，修复 1.0.1 中车机横幅/磁贴标题时而只剩状态文字、图标和名称不显示的问题；原生标题不可用时由 QML 自绘图标与名称。
@@ -96,7 +106,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 方式二：U 盘手动安装（VBF）
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.11-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.12-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
 2. 把 U 盘插到车上，等几秒。
 3. 打开 **Homebrew → Repositories（仓库） → Install from USB（从 U 盘安装）**，进入对应文件夹，点该 VBF → **Install**。
 4. 安装由车机应用管理器接手，通常当场生效；若提示重启，则重启车机后生效。桌面会多出 SensusCarPlay 图标。
@@ -109,15 +119,15 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 没有安装 Homebrew 的车机也可以安装：把封装成“软件件更新”格式的 VBF 放到 U 盘根目录，车机会弹出更新提示，确认安装后**下车断电锁车**几分钟，冷启动后应用即被安装。
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.11-beta-cn_coldstart.vbf`，放到 FAT32 U 盘的**根目录**（不要放进子文件夹，也不要和别的 VBF 同时放根目录）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.12-beta-cn_coldstart.vbf`，放到 FAT32 U 盘的**根目录**（不要放进子文件夹，也不要和别的 VBF 同时放根目录）。
 2. 把 U 盘插到车机 USB 口，等车机弹出软件更新提示（与官方软件更新相同）→ 确认安装 → 等待完成。
 3. 拔掉 U 盘，**下车、熄火锁车**，等 5 分钟以上让车机彻底断电。
 4. 重新上车启动，在应用列表/桌面查找 SensusCarPlay 并打开。
 
 说明与限制：
 
-* 这个 VBF 沿用社区 App Store 使用的 `31494215` 软件件外壳（VBF 2.5、EXE），载荷为本仓库 1.0.11-beta-cn 的应用包（`0x000000E9.zip`）；软件件版本字母为 `ZW`（高于 0.14.5 封装的 `HZ`、0.14.6 的 `IA`、1.0.0 的 `IB`、1.0.1 的 `IC`、App Store v18 的 `GI`，也高于车机当前已记录的 `ZV`），以避开“已有更新版本”的拒绝。
-* 如果车机上 `31494215` 记录的版本已经高于 `ZW`（或之后装过更高版本），原生更新会拒绝以“已有更新版本”为由的安装，此时只能改用方式一或方式二。
+* 这个 VBF 沿用社区 App Store 使用的 `31494215` 软件件外壳（VBF 2.5、EXE），载荷为本仓库 1.0.12-beta-cn 的应用包（`0x000000E9.zip`）；软件件版本字母为 `ZX`（高于 0.14.5 封装的 `HZ`、0.14.6 的 `IA`、1.0.0 的 `IB`、1.0.1 的 `IC`、1.0.11 的 `ZW` 与 App Store v18 的 `GI`），以避开“已有更新版本”的拒绝。
+* 如果车机上 `31494215` 记录的版本已经高于 `ZX`（或之后装过更高版本），原生更新会拒绝以“已有更新版本”为由的安装，此时只能改用方式一或方式二。
 * **此路径尚未在实车上验证**，封装格式参考社区 App Store（OpenSensus）的 VBF；上车测试后请反馈结果。
 * 封装与校验脚本在 [tools/coldstart/](tools/coldstart/)：`build_coldstart.py`（由任意可用的 31494215 外壳 + 本仓库应用 zip 重建）与 `verify_coldstart.py`（独立校验 CRC/描述符/应用包）。
 
@@ -130,9 +140,9 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `51` / `1.0.11-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CN`（1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。
-* 冷启动封装外壳版本字母：本版 `ZW`（1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `52` / `1.0.12-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CO`（1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。
+* 冷启动封装外壳版本字母：本版 `ZX`（1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
 ## 使用
@@ -143,9 +153,9 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 4. 点击底部 **保存日志到 U 盘** 会把运行报告（`odbiornik.txt`、`view.log` 等）写到 U 盘；**清除数据** 会删除应用保存的全部数据，包括已配对手机的密钥。
 5. 停止：点 **断开连接 / 停止**，iPhone 重新插拔一次，车机自带 CarPlay 即恢复；如果不行，重启车机。
 
-主界面：**连接 CarPlay / 断开连接 / 重新连接**，底部 **保存日志到 U 盘** 与版本号。测试无线期间主按钮会变为 **改用有线**（先停测试，结束后自动转有线连接）。
+主界面：**连接 CarPlay / 断开连接 / 重新连接**，上方有车况卡片（续航 / 平均油耗 / 平均车速 + 门·窗与胎压状态），底部 **保存日志到 U 盘** 与版本号。测试无线期间主按钮会变为 **改用有线**（先停测试，结束后自动转有线连接）。
 
-工程模式（主界面右下角版本号连点 5 次进入，右上角“退出工程模式”返回）：九行连接状态；**随车启动** 开关（开/关后接收器下次随车机启动/不再随车启动）；**复制屏幕程序到 U 盘**；**音乐：媒体 / 旧方式**（1.0.7 起的媒体输出，或改回旧方式）；**连接 / 重新连接 / 停止**、**保存到 U 盘**、**清除数据**、**无线测试 / 停止测试**。
+工程模式（主界面右下角版本号连点 5 次进入，右上角“退出工程模式”返回）：九行连接状态；**随车启动** 开关（开/关后接收器下次随车机启动/不再随车启动）；**复制屏幕程序到 U 盘**；**音乐：媒体 / 旧方式**（1.0.7 起的媒体输出，或改回旧方式）；**记录车况正常状态**（车辆通电、门窗全关且胎压正常时点一次）；**连接 / 重新连接 / 停止**、**保存到 U 盘**、**清除数据**、**无线测试 / 停止测试**。
 
 ## 构建
 
@@ -165,7 +175,7 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CN --app-version 1.0.11-beta-cn
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CO --app-version 1.0.12-beta-cn
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的 0.14.5/0.14.6 封装）：
@@ -173,10 +183,10 @@ python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CN --
 ```sh
 python tools/coldstart/build_coldstart.py \
   --template AppStore_v18.vbf \
-  --zip packages/0x000000E9-1.0.11-beta-cn.zip \
-  --version ZW \
-  --out SensusCarPlay_v1.0.11-beta-cn_coldstart.vbf
-python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.11-beta-cn_coldstart.vbf --app-version 51
+  --zip packages/0x000000E9-1.0.12-beta-cn.zip \
+  --version ZX \
+  --out SensusCarPlay_v1.0.12-beta-cn_coldstart.vbf
+python tools/coldstart/verify_coldstart.py SensusCarPlay_v1.0.12-beta-cn_coldstart.vbf --app-version 52
 ```
 
 ## 测试
@@ -195,6 +205,7 @@ bash tests/run.sh
 | `src/main.cpp`, `qml/` | 应用界面：窗口、中控画面、触摸、声音与麦克风 |
 | `src/bluetooth.cpp`, `bluetooth.h` | 无线 CarPlay 路径，独立进程 |
 | `src/boot.h` | 随车启动：切换 `ManifestFile.ini` 里的 `ServiceProcessName1` 行 |
+| `src/car.h` | 车况：读取 `QtVictoriaIF.dll` 的车辆数据，维护“正常状态”基准 |
 | `src/full.h` | 全屏请求与磁贴回到全屏的状态机 |
 | `src/wheel.h`, `tiles.h`, `route.h`, `present.h`, `reopen.h`, `libraries.h` | 上游 0.16 ～ 1.0.11 加入的按键、磁贴、音源、窗口、仪表选择与 DiPO 文件等功能 |
 | `src/hotspot.h`, `places.h` | 车机热点与我们的地址 |
@@ -210,6 +221,7 @@ bash tests/run.sh
 * **无线 CarPlay 透明图标**：车机应用列表里原车 CarPlay 旁边仍可能出现一个透明无文字图标；0.14.5 的 `enhancedRequestCarUI` 改动无效，已撤销，问题待查。
 * **随车启动**：使用上游 1.0.11 的实现（上游 1.0.6 已实车验证）；如遇异常可在工程模式关闭，或在 U 盘根目录放名为 `SensusCarPlay-off*` 的文件后重启车机。
 * **电话与语音**：上游 0.21.0 起支持电话；车机同时用蓝牙占用同一通话时麦克风是否无声待验证；ChatGPT 等语音应用未完全验证。
+* **车况卡片**：依赖车机 `QtVictoriaIF.dll`；不同车型/配置下部分字段可能为 0 或无效（会显示 `—`）。门窗/胎压需先在工程模式记录“正常状态”，否则只显示“未记录正常状态”。
 * **其它车型：** 请告知 IHU 版本与日志中“the radio's CarPlay is another one”的校验值；请勿上传车机文件。
 
 ## 许可
