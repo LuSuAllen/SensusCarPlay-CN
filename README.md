@@ -345,7 +345,7 @@ bash tests/run.sh
 
 ## 参与改进（欢迎车友/朋友一起动手）
 
-这个项目不少改动都借助了 AI。如果你或身边懂一点编程的朋友愿意帮忙修 Bug、补功能、验证新车型、整理文档，不需要车在身边，也不一定要自己写代码：把提示词整篇复制给 Codex / ChatGPT / Claude Code 等 AI 编程 Agent，它会按仓库规范在你的 Fork 里优先开一个新分支，复现问题、改代码、跑本地验证，然后帮你提交 Pull Request（PR）。
+这个项目不少改动都借助了 AI。如果你或身边懂一点编程的朋友愿意帮忙修 Bug、补功能、验证新车型、整理文档，不需要车在身边，也不一定要自己写代码：把提示词整篇复制给 Codex / ChatGPT / Claude Code 等 AI 编程 Agent，它会按仓库规范在**同一个仓库里优先开一个新分支**（用你的名字或要修的 bug/功能命名），复现问题、改代码、跑本地验证，然后帮你提交 Pull Request（PR）。
 
 **完整提示词：** [docs/ai-contributor-prompt.md](docs/ai-contributor-prompt.md)（打开后整篇复制，最后一节填上要修的问题或要做的功能）
 
@@ -358,9 +358,9 @@ bash tests/run.sh
 **流程：**
 
 1. AI 按提示词在仓库里复现、修改并本地验证，给出验证证据；
-2. AI 会先 Fork 主仓库，在**你自己的 Fork 里开新分支**并推送改动（主仓库只有 `main`，由 LuSuAllen 一人维护；不需要在主仓库开分支，也不要直接推 `main`）；
-3. 在 GitHub 上从你的 Fork 分支向 `LuSuAllen/SensusCarPlay-CN` 的 `main` 提交 PR，写清问题、改法、测试输出和是否上过真车；
-4. **审核通过后才会合并到 `main`**：由 LuSuAllen 审核 PR 并决定是否合并。合并只看代码、验证证据和风险，不看关系；有价值的修改都会保留贡献者署名和感谢。
+2. **不需要 Fork，直接在同一个仓库工作**：AI 会从最新的 `main` 开一个新分支，分支名用**你的名字**或**要修的 bug/功能**命名（例如 `alice/fix-xxx`、`bob/feature-xxx`），把改动推送到这个分支；不要直接推 `main`（如果还没有推送权限，可以先在 Issue 里说一声，由 LuSuAllen 把你加为仓库协作者）；
+3. 在 GitHub 上从你的分支向 `LuSuAllen/SensusCarPlay-CN` 的 `main` 提交 PR，写清问题、改法、测试输出和是否上过真车；
+4. **我同意后才会合入 `main`**：由 LuSuAllen 审核 PR；审核通过后，维护者会在发布新版本号时把这些修改并入 `main`。合并只看代码、验证证据和风险，不看关系；有价值的修改都会保留贡献者署名和感谢，合并后你的分支可以删除。
 
 **审核时重点看：**
 

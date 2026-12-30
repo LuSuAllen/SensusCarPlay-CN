@@ -15,7 +15,7 @@
 - 目标硬件：沃尔沃 Sensus IHU 3.2（Windows CE 7，ARM Thumb-2）。这是一个与车机自带 CarPlay 并行运行的**第二套 CarPlay 接收器**，不是放大或镜像原车 CarPlay。中控画面 748×856，仪表地图 640×480。
 - 语言：C++（`src/`，WinCE 目标）+ QML（`qml/`，车机 Qt 5.1.1）+ Python 工具脚本（`build.py`、`preview.py`、`tools/`、`tests/`）。
 - 关键模块：`src/receiver.cpp`（会话、地图、仪表、防火墙，无 Qt）；`src/main.cpp` + `qml/`（界面、触摸、音频、麦克风）；`src/bluetooth.cpp`（无线 CarPlay 独立进程）；`src/shared.h`（进程共享内存）；以及 `src/full.h`、`wheel.h`、`tiles.h`、`route.h`、`present.h`、`reopen.h`、`libraries.h`、`hotspot.h`、`places.h`、`call.h`、`dns.h`、`home.h`、`icon.h`、`car.h`、`aoaprobe.h`、`boot.h` 等。详细说明见 `README.md`「目录」和 `docs/how-it-works.md`。
-- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前发布版本 `1.0.23-beta-cn`（`app.conf` 中 `Version = 65`），对齐上游 `1.0.17-beta`（提交 `f595df5`）。
+- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前 `main` 为测试包 `1.0.24-beta-cn-logtest`（`app.conf` 中 `Version = 66`，普通用户不建议更新）；线上稳定版为 `1.0.23-beta-cn`（`Version = 65`），对齐上游 `1.0.17-beta`（提交 `f595df5`）。
 - 许可：GPL-3.0-or-later；保留 `LICENSE*`、`NOTICE.txt`；不要粘贴与 GPL 不兼容的来源代码。
 - 版本权威文件（普通贡献不要动）：`app.conf`、`tools/vbf-version.conf`、`spappstore.json`、`packages/`。
 
@@ -24,16 +24,15 @@
 主仓库：`https://github.com/LuSuAllen/SensusCarPlay-CN.git`（默认分支 `main`，由维护者 LuSuAllen 管理）。
 原始上游项目：`https://github.com/klusekP/SensusCarPlay-Source.git`。
 
-- **主仓库只有 `main`，由维护者 LuSuAllen 一人维护**：车友/贡献者没有主仓库写权限，也不需要往主仓库推分支或直接推 `main`。正确流程是 Fork 主仓库，再 clone 自己的 fork：
+- **直接在同一个仓库工作，不需要 Fork**：主仓库 `LuSuAllen/SensusCarPlay-CN` 的默认分支 `main` 由维护者 LuSuAllen 一人维护；车友/贡献者在主仓库里开新分支、提 PR，不要直接推 `main`。没有写权限时先在 issue 里告诉维护者把你加为仓库协作者，然后 clone 主仓库：
   ```bash
-  gh repo fork LuSuAllen/SensusCarPlay-CN --clone   # 或网页 Fork 后 git clone
+  git clone https://github.com/LuSuAllen/SensusCarPlay-CN.git
   cd SensusCarPlay-CN
-  git remote add upstream https://github.com/LuSuAllen/SensusCarPlay-CN.git
   git remote add source https://github.com/klusekP/SensusCarPlay-Source.git
-  git fetch upstream
+  git fetch origin
   ```
-  此约定下：`origin` = 你的 fork，`upstream` = CN 主仓库，`source` = klusekP 原始上游。
-- **优先开新分支**：每次任务都从你的 fork 的 `main` 开一个独立新分支（如 `fix/...`、`feat/...`、`docs/...`），改动只推送到你的 fork 的这个分支，然后向主仓库 `main` 提交 PR；**只有维护者审核通过后才会合并到 `main`**，不要直接推 `main`，也不要在主仓库里开分支。
+  此约定下：`origin` = CN 主仓库（同一个仓库），`source` = klusekP 原始上游。不要 Fork。
+- **优先开新分支**：每次任务都从最新的 `main` 在同一个主仓库里开一个新分支，分支名以**你的名字**或**要修的 bug/功能**命名，例如 `<你的用户名>/fix-<问题>`、`<你的用户名>/feature-<功能>`（也可用 `fix/...`、`feat/...`、`docs/...`，多人协作建议带名字避免撞名）。改动只推送到这个分支，然后从该分支向 `main` 提交 PR；**只有维护者同意后，才会在发布新版本号时把修改并入 `main`**。不要直接推 `main`。
 
 ## 3. 环境搭建（无需真车）
 
@@ -97,12 +96,12 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 ## 4. 修改规范与安全红线
 
 1. **最小改动**：一个 PR 解决一个明确问题；不顺手重构无关文件、不对整文件做格式化、不引入不必要依赖。
-2. **分支工作流**：从最新主分支开分支，命名 `fix/<issue号或短描述>`、`feat/<...>`、`docs/<...>`、`chore/<...>`、`integrate/<...>`。例如：
+2. **分支工作流**：在同一个主仓库里从最新 `main` 开新分支，分支名以你的名字或要修的 bug/功能命名，例如 `<你的用户名>/fix-<问题>`、`<你的用户名>/feature-<功能>`，或 `fix/<issue号或短描述>`、`feat/<...>`、`docs/<...>`、`chore/<...>`、`integrate/<...>`。例如：
    ```bash
-   git fetch upstream
-   git switch -c fix/123-wheel-siri-longpress upstream/main
+   git fetch origin
+   git switch -c alice/fix-123-wheel-siri-longpress origin/main
    ```
-   提交前可 `git rebase upstream/main`（只能对自己的分支使用 `--force-with-lease`）。
+   提交前可 `git rebase origin/main`（只能对自己的分支使用 `--force-with-lease`）。
 3. **提交信息**：说明“改了什么 + 为什么”，中文或英文均可；参考仓库风格：`车况：平均/瞬时油耗改读 AppSettingLib`、`1.0.15-beta: the app opens again on Qt 5.1...`、`1.0.24-beta-cn: <摘要>`（带版本号的提交由维护者决定）。不要把版本号混进普通功能 PR，除非任务或维护者明确要求。
 4. **代码约束**：
    - C++ 目标是 Windows CE 7 + 车机 Qt 5.1.1，必须兼容 ARM Cortex-A9（无整数除法指令等）；沿用现有写法与已有第三方库（如 `third_party/BearSSL`），不要引入新依赖；确保 `python build.py`（ziglang 交叉编译）和 `tests/build-host.sh`（clang++ `-std=c++17`）都能过。
@@ -119,7 +118,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 
 ## 5. GitHub 标准开发流程（必须遵守）
 
-1. 确认任务对应 issue 或委托说明；在你的 fork 里从 `main` 开新分支，并把改动推送到你 fork 的该分支。
+1. 确认任务对应 issue 或委托说明；在同一个主仓库里从最新 `main` 开新分支（不要 Fork），并把改动推送到该分支。
 2. 小步实现、小步提交；每个检查点在本地实际运行。
 3. **交付前实际执行的验证**（按改动类型选择，未执行的要明确写“未运行/原因”）：
    - 仅文档：`git diff --check`，检查术语与版本号一致。
@@ -130,9 +129,9 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
    git add <具体文件>
    git commit -m "<清晰说明>"
    git push -u origin <分支名>
-   gh pr create --repo LuSuAllen/SensusCarPlay-CN --base main --head <你的用户名>:<分支名> --title "<类型>: <一句话>" --body-file pr-body.md
+   gh pr create --repo LuSuAllen/SensusCarPlay-CN --base main --head <分支名> --title "<类型>: <一句话>" --body-file pr-body.md
    ```
-   没有 `gh` 时到 GitHub 网页从自己的分支向 `LuSuAllen/SensusCarPlay-CN:main` 提 PR。`pr-body.md` 至少包含：
+   没有 `gh` 时到 GitHub 网页从你在主仓库里创建的分支向 `LuSuAllen/SensusCarPlay-CN:main` 提 PR。`pr-body.md` 至少包含：
    - 背景与问题（关联 `Closes #<issue>`）
    - 改动摘要与影响面
    - 验证命令和实际结果证据（输出摘要/截图路径）；列出未运行的检查及原因
@@ -140,7 +139,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
    - 兼容性（Qt 5.1.1、IHU 3.2、CN 分支特性）
    - 风险、回滚方式、需要的评审关注点
    - 若使用 AI 协助：按维护者要求注明 `AI-assisted`，但代码正确性与验证责任由提交者承担
-5. **评审与合并**：等待维护者审核（主仓库由 LuSuAllen 维护；`.github/CODEOWNERS` 中原上游为 @klusekP），逐条回应意见并推修复。注意本仓库 `.github/workflows/build.yml` 在推送到 main/tag 或手动触发时才打包，**不一定对每个 PR 自动运行检查**，所以 PR 必须附本地实际运行的验证证据（或说明未运行原因）；不要依赖 CI 代替本地验证。**合并、打 tag、发布由维护者进行**，普通贡献者不要自己合并或发布。合并后删除自己的远程分支。
+5. **评审与合并**：等待维护者审核（主仓库由 LuSuAllen 维护；`.github/CODEOWNERS` 中原上游为 @klusekP），逐条回应意见并推修复。注意本仓库 `.github/workflows/build.yml` 在推送到 main/tag 或手动触发时才打包，**不一定对每个 PR 自动运行检查**，所以 PR 必须附本地实际运行的验证证据（或说明未运行原因）；不要依赖 CI 代替本地验证。**合并、打 tag、发布新版本号由维护者进行**：维护者同意 PR 后，会在发布新版本时把修改并入 `main`；普通贡献者不要自己合并或发布。合并后删除自己的分支。
 6. **发布流程（仅维护者，贡献者了解即可）**：升 `app.conf` 的 `Version`（整数 +1）和 `VersionName`；同步 `src/receiver.cpp`、`src/bluetooth.cpp`、`qml/main.qml` 中的版本串（QML 中 `-` 写成空格）；`README.homebrew.md` 新增 `## <版本> • <标题>` 英文段落，`README.md` 加中文变更说明；修改 `tools/vbf-version.conf` 的 `31667039` 软件版本字母；运行 `python tools/release.py check`；`python build.py`；用 SPAppstore 的 `deploy-vbf.py` 生成 VBF 并用 `python tools/verify_vbf.py <vbf> --app-version <Version>` 校验；合并后由 GitHub Actions 构建并同步 Gitee Release（依赖 `GITEE_TOKEN` secret）。普通贡献者不要改动版本号与发布资产。
 
 ## 6. 给 AI Agent 的工作方式（强制）
@@ -148,7 +147,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 - **先读后写**：先读文档和源码上下文，再动手；每条结论以工具输出/文件内容为依据，不凭记忆编造路径、API、版本或测试结果。
 - **工作循环**：读题与复现 → 定位根因/读源码 → 最小方案 → 实施 → 跑匹配验证 → 自审 `git diff`（边界、回归、Qt 5.1.1、安全、无关改动）→ 汇报。失败时换本质不同的排查思路并查阅文档/源码，不重复同一尝试。
 - **保护工作区**：改动前先看 `git status`；不使用 `git reset --hard`、`git clean -fd`、强推共享分支、删除未跟踪文件等破坏性操作。
-- **权限边界**：未经授权不得发布、打 tag、改 main、改 CI/校验规则、刷真车、上传车机数据、购买/付费/消费积分；可以克隆、建分支、改代码、跑本地测试、提交到自己的分支、开 PR、在 issue 评论。网络受限时先使用本机已有依赖/缓存或告知用户，不要卡住不动。
+- **权限边界**：未经授权不得发布、打 tag、改 main、改 CI/校验规则、刷真车、上传车机数据、购买/付费/消费积分；可以克隆、在同一个主仓库里建新分支、改代码、跑本地测试、提交到自己的分支、开 PR、在 issue 评论。网络受限时先使用本机已有依赖/缓存或告知用户，不要卡住不动。
 - **双 Agent 交叉审查（可选，用于分摊算力）**：如需第二个模型/Agent 自检，让它只读你的 diff 与改动文件、独立列出 P0/P1 风险与复现命令；它不能代替维护者批准合并，也不能修改你的测试来放行。
 - **汇报格式**：①结论摘要 ②改动文件与关键 diff ③实际运行的命令及结果（输出摘要/截图路径）④未验证项、风险与假设 ⑤下一步/PR 链接。禁止没有证据的“已完成/已修复/应该没问题”。
 - 不确定的需求或高风险方向：给出具体选项和推荐，等确认；普通细节按仓库惯例做合理假设并在 PR 写明。
