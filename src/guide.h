@@ -55,6 +55,7 @@ static int held_;                                      // the source is asked fo
 static bool built;                                     // our IPI_ExternalInterface was constructed already
 static volatile int dispatching;                       // the event handler loop is running
 static volatile int receiving;                         // the answer thread is running
+static bool receiverMade;                              // the HMI reply object was constructed already
 static unsigned refused_at;
 
 static void marker(wchar_t *w) { wsprintfW(w, L"%sdata\\guide.try", g_base); }
@@ -175,10 +176,13 @@ static int begin() {
         __atomic_store_n(&receiving,1,__ATOMIC_RELEASE);
         if(!(rx=thread(L"guide answers",receive,65536,251))) { __atomic_store_n(&receiving,0,__ATOMIC_RELEASE); return 0; }
     }
-    receiver_ctor(receiver);
-    memcpy(receiver_calls,(void*)(size_t)receiver[0],sizeof receiver_calls);
-    receiver_calls[2]=(unsigned int)(size_t)on_sound_out;      // its third call: the state of a sound source
-    receiver[0]=(unsigned int)(size_t)receiver_calls;
+    if(!receiverMade) {
+        receiver_ctor(receiver);
+        memcpy(receiver_calls,(void*)(size_t)receiver[0],sizeof receiver_calls);
+        receiver_calls[2]=(unsigned int)(size_t)on_sound_out;      // its third call: the state of a sound source
+        receiver[0]=(unsigned int)(size_t)receiver_calls;
+        receiverMade=true;
+    }
     if(*receiver_now!=(void*)receiver) { ihu_log(L"[guide] the HMI manager's answers do not come to us"); return 0; }
     return 1;
 }
