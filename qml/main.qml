@@ -63,8 +63,6 @@ Item {
     // 随车启动（上游 1.0.0）：开关状态与保存失败提示
 property int autoStart: 0
 property int oldMusic: 0                             // 音乐走 1.0.7 之前的老输出方式
-property int guideSource: 1                          // 原车导航声道开关（默认开，见 src/guide.h）
-property int guideState: 0                           // 0 未启动，1 启动中，2 已就绪，3 启动失败已回退，4 上次启动中断
 property int autoFailed: 0                           // 1 无法修改，2 自己关掉了
     // 复制车机屏幕程序到 U 盘（上游 1.0.0）：1 进行中，2 完成，3 无 U 盘，4 失败
     property int libraries: 0
@@ -91,13 +89,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.22-beta-cn"        // 1.0.22 beta cn
-property string guideNoteText: !nativeHost ? "" :
-    !guideSource ? "原车导航声道：关闭，导航语音按原方式播放。" :
-    guideState===2 ? "原车导航声道：已就绪，导航语音改走原车导航通道（用车机导航音量；播报时音乐音量降低，不暂停）。" :
-    guideState===1 ? "原车导航声道：启动中…" :
-    guideState===4 ? "原车导航声道：上次启动中断，已暂停尝试；把开关关掉再打开可重试。" :
-    "原车导航声道：启动失败，已回退原方式；日志里有 [guide] 行。"
+    property string versionText: "1.0.23-beta-cn"        // 1.0.23 beta cn
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -476,18 +468,6 @@ property string guideNoteText: !nativeHost ? "" :
                     }
                     MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: root.probe(12) }
                 }
-                Rectangle {
-                    objectName: "guideButton"
-                    width: 180; height: 54; radius: 12
-                    color: guideTap.pressed ? "#2b4352" : (guideSource && guideState===2 ? "#123340" : "#0f2431")
-                    border.color: !guideSource ? "#1e3e52" : (guideState===2 ? "#44dec4" : (guideState===3 || guideState===4) ? "#ffca81" : "#1e3e52"); border.width: 1
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 19
-                        color: !guideSource ? "#9db6c4" : (guideState===2 ? "#77e4d3" : (guideState===3 || guideState===4) ? "#ffca81" : "#dcebf4")
-                        text: guideSource ? "原车导航音：开" : "原车导航音：关"
-                    }
-                    MouseArea { id: guideTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(13) }
-                }
             }
             Text {
                 id: carNormalNote
@@ -504,17 +484,9 @@ property string guideNoteText: !nativeHost ? "" :
                 text: root.aoaNoteText
             }
             Text {
-                id: guideNote
-                objectName: "guideNote"
-                x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 15; color: (guideSource && (guideState===3 || guideState===4)) ? "#ffca81" : "#7f98a6"
-                visible: nativeHost===1
-                text: root.guideNoteText
-            }
-            Text {
                 id: stickNote
                 objectName: "stickNote"
-                x: 28; anchors.top: guideNote.bottom; anchors.topMargin: 4; width: parent.width-56
+                x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? "#77e4d3" : "#7f98a6"
                 text: "U 盘：" + (stickReady ? "已检测到（保存时写入 U 盘里的 SensusCarPlay 文件夹）" : "未检测到（AOA 探测不需要 U 盘；手机在配件模式下不能当 U 盘存日志，日志先存在车机内，插上 U 盘后底部“保存日志到 U 盘”按钮才可用）")
             }

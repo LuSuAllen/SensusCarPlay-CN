@@ -700,6 +700,14 @@ bool Line::handle(const Request &r) {
             const Ref all=p.get(p.get(p.root(),"params"),"resources");
             for(unsigned i=0;i<p.items(all) && i<4;i++) { const Ref o=p.item(all,i); ihu_log(L"[control]   of the %s: %u, for good %u",p.small(p.get(o,"resourceID"))==2 ? L"sound" : L"screen",p.small(p.get(o,"entity")),p.small(p.get(o,"permanentEntity"))); }
         }
+        // Said at the beginning and at the end of a voice, whose stream stays for two seconds more (voice.h)
+        if(plist::length(t)==9 && !memcmp(t,"duckAudio",9)) {
+            const Ref o=p.get(p.root(),"params"); const int ms=p.whole(p.get(o,"durationMs"),0),db=p.whole(p.get(o,"volume"),1);
+            shared::area->duckMs=ms>0 && ms<10000 ? (unsigned)ms : 0; shared::area->duckTo=db>0 ? 1 : db<-144 ? -144 : db;
+            __atomic_store_n(&shared::area->duck,(unsigned)GetTickCount()|1,__ATOMIC_RELEASE);
+            ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
+        }
+        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
         if(plist::length(t)==9 && !memcmp(t,"requestUI",9)) {                      // home.h
             char url[16]={}; p.text(p.get(p.get(p.root(),"params"),"url"),url,sizeof url);
             const bool video=begins(url,plist::length(url),"videoplayback");

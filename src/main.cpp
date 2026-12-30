@@ -250,14 +250,6 @@ public:
       else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
       return;
     }
-    if(what==13) {
-      // The car's own source for directions (guide.h), kept for the next start
-      const wchar_t *file=boot::in(g_base,L"guide-off");
-      if(guide::enabled) { boot::put(file,4); guide::enabled=false; guide::give_back(); ihu_log(L"[host] the car's source for directions: off"); }
-      else { DeleteFileW(file); guide::enabled=true; guide::dare(); guide::again(); guide::start(); ihu_log(L"[host] the car's source for directions: on%s",guide::held() ? L" (held from the last start)" : L""); }
-      set("guideSource",guide::enabled ? 1 : 0); set("guideState",guide::status());
-      return;
-    }
     if(what==9 || what==10) {
       // The way music is played (voice.h), kept for the next start
       const wchar_t *file=boot::in(g_base,L"music-old");
@@ -325,8 +317,6 @@ public:
   void begin() {
     set("nativeHost",1);
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
-    guide::enabled=!boot::there(boot::in(g_base,L"guide-off"));    // on in this test version; the switch writes guide-off
-    set("guideSource",guide::enabled ? 1 : 0); set("guideState",guide::status());
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
@@ -353,7 +343,7 @@ protected:
         else { ihu_log(L"[host] AOA probe finished: no stick, report kept on the unit"); set("stickReady",0); set("exported",0); }
       }
       static int stickBeat=0;
-      if(++stickBeat>=100) { stickBeat=0; set("stickReady",stick::found() ? 1 : 0); set("guideSource",guide::enabled ? 1 : 0); set("guideState",guide::status()); }   // about two seconds
+      if(++stickBeat>=100) { stickBeat=0; set("stickReady",stick::found() ? 1 : 0); }   // about two seconds
     }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();

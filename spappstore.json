@@ -6,17 +6,27 @@
     {
       "id": "0x000000E9",
       "name": "CarPlay+",
-      "version": "1.0.22-beta-cn",
-      "versionCode": 63,
-      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）；车况卡片油耗改从 AppSettingLib 读取，1.0.19/1.0.20 测试版新增原车导航声道（导航播报走原车导航通道，工程模式开关默认开启，失败自动回退，日志 [guide] 行）；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），导航流改为 44.1 kHz 以提高音质；1.0.22 修复油耗显示，车况卡片第三格改为瞬时油耗（平均车速读数不可靠，仅写日志）。",
+      "version": "1.0.23-beta-cn",
+      "versionCode": 64,
+      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），导航流改为 44.1 kHz 以提高音质；1.0.22 修复油耗显示，车况卡片第三格改为瞬时油耗（平均车速读数不可靠，仅写日志）；1.0.23 移除自研原车导航声道开关，按上游 PR #29 移植导航播报 duckAudio/unduckAudio 与车机 Notice 0x13（RG Output2），修复媒体音量与整体音量异常。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.22-beta-cn.zip",
-      "size": 363974,
-      "sha256": "86295b7d194fcab7a95730b3c52ec384a78c8d32683a8e894720714d62ecf8ba",
+      "url": "packages/0x000000E9-1.0.23-beta-cn.zip",
+      "size": 359529,
+      "sha256": "1f56e995c773fadfcd9525d426666fed4fb5cfd1827aa6275f1f506180b0184d",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.22-beta-cn",
+          "versionCode": 63,
+          "url": "packages/0x000000E9-1.0.22-beta-cn.zip",
+          "size": 363974,
+          "sha256": "86295b7d194fcab7a95730b3c52ec384a78c8d32683a8e894720714d62ecf8ba",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.21-beta-cn",
           "versionCode": 62,
