@@ -175,7 +175,7 @@ static void step() {
     if(opened && !__atomic_load_n(&asking,__ATOMIC_ACQUIRE)) {
         int q=-1;
         if(restore && switched && mode==2) { if(!offAsked) { q=3; offAsked=1; switchAt=t; } }
-        else if(!restore && !switched && mode==0 && switches<2 && (!switches || t-switchAt>15000)) { q=2; switched=1; ++switches; switchAt=t; modeAt=t-1000; }
+        else if(!restore && mode==0 && switches<2 && (!switches || t-switchAt>15000)) { q=2; switched=1; ++switches; switchAt=t; modeAt=t-1000; }
         else if(!restore && !switched && mode==1 && switches<2 && !kept) { kept=1; ihu_log(L"[hotspot] the car's Wi-Fi is in a network: the hotspot is left off"); }
         if(q<0 && (!modeAt || (int)(t-modeAt)>(mode==2 ? 10000 : 2000))) { q=1; modeAt=t|1; }
         if(q<0 && (!nameAt || (int)(t-nameAt)>5000)) { q=0; nameAt=t|1; }

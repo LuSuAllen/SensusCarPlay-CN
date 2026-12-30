@@ -26,7 +26,7 @@ static bool inner(U a) { return a>>16==0xc612; }                                
 static void look() {
     static u8 b[16384]; static U seen;
     if(!adapters) { HANDLE d=LoadLibraryW(L"iphlpapi.dll"); if(d) { *(void**)&adapters=(void*)GetProcAddressW(d,L"GetAdaptersInfo"); *(void**)&links=(void*)GetProcAddressW(d,L"GetTcpTable"); } }
-    U size=sizeof b,sum=1,any=0;
+    U size=sizeof b,sum=1;
     count=way=0;
     if(!adapters || adapters(b,&size)) { all=0; return; }
     // Private ones first, those with a way out before the others; the car's inner network last
@@ -42,19 +42,19 @@ static void look() {
             U n=0; while(n<15 && text[n]) { ours[count][n]=text[n]; n++; }
             ours[count++][n]=0;
             sum=sum*31+own;
-            if(k<2) { ++way; any+=own*2654435761u; }
+            if(k<2) ++way;
         }
     }
+    // Only the addresses that are told (the first way, or all without one), in their order
+    U sent=way ? way : count, any=0;
+    for(U i=0;i<sent;i++) { U a=0; parse(ours[i],a); any=any*31+a; }
     all=any;
     if(sum!=seen) {
         seen=sum;
         ihu_log(L"[places] addresses of ours: %u, %u with a way out",count,way);
         for(U i=0;i<count;i++) {
             U a=0; parse(ours[i],a);
-            wchar_t w[16]; U n=0;
-            while(n<15 && ours[i][n]) { w[n]=(wchar_t)(unsigned char)ours[i][n]; n++; }
-            w[n]=0;
-            ihu_log(L"[places]   %u: %s %s",i,inner(a) ? L"inside the car" : guests(a) ? L"a private network" : L"another",w);
+            ihu_log(L"[places]   %u: %s",i,inner(a) ? L"inside the car" : guests(a) ? L"a private network" : L"another");
         }
     }
 }
