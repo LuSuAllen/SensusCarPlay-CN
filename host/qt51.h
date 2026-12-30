@@ -22,7 +22,7 @@ public:
   void *d;
 };
 class QUrl { public: ~QUrl(); static QUrl fromLocalFile(const QString &path); void *d; };
-class QVariant { public: QVariant(int v); ~QVariant(); alignas(8) char d[16]; };
+class QVariant { public: QVariant(int v); QVariant(const QString &s); ~QVariant(); alignas(8) char d[16]; };
 class QColor { public: QColor(Qt::GlobalColor c); char d[16]; };
 struct QByteArrayData { int ref, size; unsigned alloc; int offset; };
 

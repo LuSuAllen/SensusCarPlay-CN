@@ -23,6 +23,7 @@
 ?startTimer@QObject@@QAAHHW4TimerType@Qt@@@Z
 ?setProperty@QObject@@QAA_NPBDABVQVariant@@@Z
 ??0QVariant@@QAA@H@Z
+??0QVariant@@QAA@ABVQString@@@Z
 ??1QVariant@@QAA@XZ
 ?staticMetaObject@QObject@@2UQMetaObject@@B
 @dll Qt5Gui.dll

@@ -73,8 +73,13 @@ property int autoFailed: 0                           // 1 无法修改，2 自�
     // AOA / CarLife 探针（1.0.13）：0 未运行，1 探测中，2 完成，3 失败
     property int aoaState: 0
     property int aoaStage: 0        // 0 等手机，1 找到手机，2 切换中，3 已切换，4 读数据，5 结束
-    property int stickReady: 0      // 车机检测到 U 盘挂载（与 AOA 探测无关；探测本身不需要 U 盘）
-    property string aoaSaveText: exported===1 ? " 日志已保存到 U 盘。" : exported===3 ? " 保存失败：请检查 U 盘后重试。" : (stickReady ? " 页面底部“保存日志到 U 盘”按钮可用。" : " 未检测到 U 盘：日志已保存在车机内，插上 U 盘后底部“保存日志到 U 盘”按钮才可用。")
+    property int stickReady: 0      // 车机检测到可写外接存储（U 盘或 MTP 手机挂载的 \UH 目录）
+    property int stickCount: 0      // 检测到的外接存储位置个数
+    property int exportState: 0     // 0 未导出 1 已写入 2 无存储 3 写入失败（不受 CarPlay 状态覆盖）
+    property int savedCount: 0      // 最近一次成功写入的存储位置个数
+    property bool engLogOpen: false // 工程模式里的全屏实时日志页
+    property string logTail: ""     // 车机内存里的最新日志尾部
+    property string aoaSaveText: exportState===1 ? (" 日志已写入 " + savedCount + " 个存储位置（U 盘 / MTP 手机的 SensusCarPlay 文件夹）。") : exportState===3 ? " 保存失败：存储位置不可写。" : (stickReady ? " 可点下方“保存日志到手机”按钮随时导出。" : " 手机需切到「文件传输(MTP)」或插 U 盘才能落盘；也可打开「实时日志」直接看。")
 property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断开 CarPlay / 停止无线测试后再点（探测会占用 USB 口，不需要 U 盘）。" :
         aoaState===1 ? ("AOA 探测中" + (aoaStage===4 ? "（读取手机发来的数据，30 秒）…" : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…") + " 探测不需要 U 盘，日志会保存在车机内。") :
         aoaState===2 ? "AOA 探测完成：手机已进入配件模式。" + aoaSaveText :
@@ -89,7 +94,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.23-beta-cn"        // 1.0.23 beta cn
+    property string versionText: "1.0.24-beta-cn-logtest"  // 1.0.24 beta cn logtest
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -159,7 +164,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         "用数据线连接 iPhone，然后点下方按钮开始。"
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
-    property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")
+    property string saveText: exported===1 ? "日志已保存" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志(U盘/手机)" : "未检测到存储")
     // 车况文字：单位由车辆给出。平均油耗与瞬时油耗从 AppSettingLib（APS_UserDataSetting）读取，已是 0.1
     // 单位（carFuelTenths / carNowTenths=1），按车辆单位换算；平均油耗读不到时退回 QtVictoriaIF 的数值，按
     // 数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时）。续航为整数（与 Lysview 的
@@ -376,7 +381,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
                 font.pixelSize: 21; color: "#9db6c4"
                 text: (running===1 ? Math.floor(ms/1000)+" 秒" : versionText) + "  ·  退出工程模式 ›"
-                MouseArea { anchors.fill: parent; onClicked: root.eng = false }
+                MouseArea { anchors.fill: parent; onClicked: { root.eng = false; root.engLogOpen = false } }
             }
             Text {
                 id: help
@@ -468,6 +473,14 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     }
                     MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: root.probe(12) }
                 }
+                Rectangle {
+                    objectName: "engLogButton"
+                    width: 166; height: 54; radius: 12
+                    color: logTap.pressed ? "#2b4352" : "#0f2431"
+                    border.color: "#44dec4"; border.width: 1
+                    Text { anchors.centerIn: parent; font.pixelSize: 19; color: "#77e4d3"; text: "实时日志 ›" }
+                    MouseArea { id: logTap; anchors.fill: parent; onClicked: root.engLogOpen = true }
+                }
             }
             Text {
                 id: carNormalNote
@@ -488,7 +501,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 objectName: "stickNote"
                 x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
                 wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? "#77e4d3" : "#7f98a6"
-                text: "U 盘：" + (stickReady ? "已检测到（保存时写入 U 盘里的 SensusCarPlay 文件夹）" : "未检测到（AOA 探测不需要 U 盘；手机在配件模式下不能当 U 盘存日志，日志先存在车机内，插上 U 盘后底部“保存日志到 U 盘”按钮才可用）")
+                text: "存储：" + (stickReady ? ("已连 " + root.stickCount + " 个位置，保存时全部写入") : "无 U盘/MTP手机（切文件传输模式可直存手机）")
             }
             Text {
                 id: license
@@ -506,10 +519,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                         color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                         Text {
                             anchors.centerIn: parent; font.pixelSize: index===1 ? 18 : 20; color: tap.enabled ? "#07131d" : "#9db6c4"
-                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exported===1 ? "已保存" : exported===3 ? "保存失败·重试" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
-                            enabled: index===0 ? true : index===1 ? root.stickReady===1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                            enabled: index===0 ? true : index===1 ? libraries!==1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                             onClicked: {
                                 if(index===3) root.probe(5);
                                 else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
@@ -518,6 +531,63 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                             }
                         }
                     }
+                }
+            }
+
+            Rectangle {
+                id: engLogPage
+                objectName: "engLogPage"
+                z: 50
+                visible: root.engLogOpen
+                x: 0; y: 0; width: parent.width; height: 748
+                color: "#07131d"
+                Text { x: 24; y: 14; font.pixelSize: 26; color: "white"; text: "实时日志（车机内存直出）" }
+                Rectangle {
+                    objectName: "engLogBack"
+                    anchors.right: parent.right; anchors.rightMargin: 20; y: 12; width: 150; height: 40; radius: 10
+                    color: "#123340"; border.color: "#1e3e52"; border.width: 1
+                    Text { anchors.centerIn: parent; font.pixelSize: 19; color: "#77e4d3"; text: "‹ 返回工程页" }
+                    MouseArea { anchors.fill: parent; onClicked: root.engLogOpen = false }
+                }
+                Text {
+                    x: 24; y: 60; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 16
+                    color: stickCount ? "#77e4d3" : "#ffca81"
+                    text: stickCount ? ("存储：检测到 " + root.stickCount + " 个位置（U 盘 / MTP 手机），保存时全部写入各自的 SensusCarPlay 文件夹。") : "存储：未检测到手机 MTP / U盘。手机请切到「文件传输(MTP)」模式。"
+                }
+                Rectangle {
+                    x: 24; y: 108; width: parent.width-48; height: 492; radius: 10; color: "#0b1c28"; border.color: "#1e3e52"; border.width: 1
+                    Flickable {
+                        id: logFlick
+                        anchors.fill: parent; anchors.margins: 8
+                        contentWidth: width; contentHeight: logText.height
+                        flickableDirection: Flickable.VerticalFlick
+                        clip: true
+                        onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
+                        Text {
+                            id: logText
+                            width: logFlick.width; wrapMode: Text.WrapAnywhere
+                            font.pixelSize: 15; color: "#c8e6df"
+                            text: root.logTail.length ? root.logTail : "（等待车机日志输出…）"
+                        }
+                    }
+                }
+                Text {
+                    x: 24; y: 608; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 16
+                    color: (root.exportState===3 || root.exportState===2) ? "#ffca81" : "#77e4d3"
+                    text: root.exportState===1 ? ("已写入 " + root.savedCount + " 个存储位置。手机「文件管理」进 SensusCarPlay 文件夹看最新 .txt。") :
+                          root.exportState===2 ? "未找到可写存储：手机 USB 用途切到「文件传输/MTP」或插 U 盘后，再点下方保存。" :
+                          root.exportState===3 ? "存储位置写入失败：请换 U 盘或重插手机后再试。" :
+                          "探测结束会自动写入已挂载的存储；若结束时手机还在配件模式，10 秒后会自动补写一次（手机退回 MTP 即可收到）。"
+                }
+                Rectangle {
+                    objectName: "engLogSave"
+                    x: 24; y: 668; width: parent.width-48; height: 68; radius: 12
+                    color: saveLogTap.pressed ? "#2b4352" : "#44dec4"
+                    Text {
+                        anchors.centerIn: parent; font.pixelSize: 21; color: "#07131d"
+                        text: stickCount ? ("立即保存日志（写入全部 " + root.stickCount + " 个位置）") : "立即保存日志（未检测到存储，点此检查）"
+                    }
+                    MouseArea { id: saveLogTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(2) }
                 }
             }
         }

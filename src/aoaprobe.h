@@ -273,7 +273,7 @@ static int awaitAccessory(DWORD ms, const found *p) {
 
 static DWORD __stdcall work(void *) {
   stage = 0;
-  AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.18-beta-cn) ====");
+  AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.24-beta-cn-logtest) ====");
   open_aoa();
   listDevices();
   if(aoa == INVALID_HANDLE_VALUE) {

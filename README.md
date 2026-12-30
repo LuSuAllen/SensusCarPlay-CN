@@ -48,7 +48,17 @@
 | 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **1.0.16 起不再提供新的冷启动封装**：外壳版本字母两位已用尽（`ZZ` 为上限，最后发布的是 1.0.15 的封装）；请用方式一/二安装，或使用 1.0.15 的冷启动封装 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.23-beta-cn 的改动（测试版）：
+1.0.24-beta-cn-logtest 的改动（测试专用包，普通用户不建议更新）：
+
+* **测试包标识**：版本号后缀带 `-logtest`，Tag 为 `v1.0.24-beta-cn-logtest`，GitHub Release 标记为 `Pre-release`。`main` 分支的在线 Homebrew 目录（`spappstore.json` 与 `packages/`）**刻意保持 1.0.23-beta-cn 不变**，所以车机在线刷新 Homebrew 不会收到这个测试版的更新提示。
+* **工程模式新增「实时日志 ›」页**：通过 SDK 的 `ihu_log_also` 回调维护 4KB 内存环形缓冲，`view.log` 里的每一行（`[aoa]`、`[host]`、`[car]` 等）实时上屏，自动滚到最新行并支持手指滑动翻看；页面内直接给出存储状态与保存结果，底部主按钮照常可用，不用 U 盘也能当场看日志。
+* **日志直写手机 MTP（也可同时写 U 盘）**：日志导出改为写入**所有**可写的 `\UH数字` 存储位置各自的 `SensusCarPlay\` 文件夹。手机 USB 用途设为「文件传输(MTP)」时，若被车机挂载为 `\UH数字` 目录，日志 `.txt` 会直接落进手机存储，无需 U 盘。
+* **AOA 结束后延迟补写**：探测结束时若手机仍在 AOA 配件模式（MTP 尚未挂载），10 秒后会自动再试写一次，等手机退回 MTP 即可收到日志。未检测到任何存储时点击保存也会给出明确提示，不再静默无反应。
+* **安全边界不变**：`stick::run()` 与 `stick::folder` 原契约不动，复制屏幕程序库不会误写进手机；AOA 探测本身仍是切换配件+被动监听，不会启动 CarLife 或让 CarWith 投屏。
+* 顺带修复工程模式底部版权文字与按钮行重叠的问题；`aoaprobe.txt` 开头的版本号打印修正为当前版本。
+* 应用版本 `66` / `1.0.24-beta-cn-logtest`；`31667039` 软件版本字母 `DC`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
+
+1.0.23-beta-cn 的改动（历史）：
 
 * **移除 1.0.19–1.0.22 的自研「原车导航声道」开关**：1.0.22 实车反馈导航播报后整体音量非常小、媒体音量旋钮调节无效；该实现通过 `IPILib` 强行接管原车导航音源（信息源 21）并在播报结束后归还，导致音量状态异常。本版删除 `src/guide.h`、工程模式开关以及 `data\guide-off` / `data\guide.try` 逻辑，不再占用原车导航音源。
 * **按上游 PR #29 完整移植导航播报与 ducking**：iPhone 的 `duckAudio` / `unduckAudio` 消息（含 `durationMs` 与 `volume`）被解析并写入共享状态；车机播放我们自己的音乐时，按手机要求压低/恢复我们的输出音量。车机在播自己的音源（收音机等）时，导航播报改为向车机申请一条 Notice（`GetSoundOutStatus` kind `0x13`，附带毫秒数与分贝数）并在 `RG Output2` 输出；由车机原有逻辑压低/恢复其他音源并保持媒体音量控制正常。若车机两次拒绝 Notice，则回退到第二路输出方式。
@@ -229,8 +239,8 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `65` / `1.0.23-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `DB`（1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前测试版 `66` / `1.0.24-beta-cn-logtest`；`main` 在线仓库 `spappstore.json` 顶层保持 `65` / `1.0.23-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `DC`（1.0.23 为 `DB`、1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
 * 冷启动封装外壳版本字母：本版**无新的冷启动封装**；最后一个为 1.0.15 的 `ZZ`（1.0.14 也是 `ZZ`、1.0.13 `ZY`、1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；`ZZ` 已是两位大写字母的上限，之后冷启动封装需要换新模板或新方案（自动发布任务遇到字母耗尽会停下报告）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
@@ -276,8 +286,8 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DB --app-version 1.0.23-beta-cn
-python tools/verify_vbf.py out/vbf/SensusCa_v1.0.23-beta-cn.vbf --app-version 65
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DC --app-version 1.0.24-beta-cn-logtest
+python tools/verify_vbf.py out/vbf/SensusCarPlay_v1.0.24-beta-cn-logtest.vbf --app-version 66
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的封装；1.0.16 起外壳字母 `ZZ` 已用尽，下面以 1.0.15 为例）：

@@ -16,6 +16,17 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.24-beta-cn-logtest — Test build: on-screen live logs and log export to MTP phones
+
+**Test build for log capture (`-logtest` suffix). Do not update if you are a general user.** It keeps the 1.0.23 navigation/ducking and Siri long-press behaviour and changes only diagnostics and log export.
+
+- Engineering page gains **实时日志 ›**: a dedicated log page fed by a 4 KB in-memory ring driven by the SDK's `ihu_log_also` callback (every line written to `view.log`, including `[aoa]`, `[host]` and `[car]`), auto-scrolled to the newest line, with a large save button and live storage status. The bottom action buttons stay reachable.
+- Log export now writes the report files (`view.log`, `aoaprobe.txt`, `odbiornik.txt` and others, timestamped) into `SensusCarPlay\` on **every** writable `\UH<digits>` target, not only the first one. A phone in MTP ("File transfer") mode mounted as `\UHxx` therefore gets the logs directly in its own storage, without a USB stick.
+- If an AOA probe ends while the phone is still in accessory mode (MTP not mounted yet), export is retried once after 10 seconds so logs land on the phone after it returns to MTP. The save button also shows a clear message when no writable storage exists instead of doing nothing silently.
+- Unchanged safety contract: `stick::run()` and `stick::folder` keep their original behaviour, so copying screen libraries/binaries (`复制屏幕程序`) never writes into a phone by mistake. AOA probing itself is unchanged and still passive: it switches accessory mode and listens, it does **not** start CarLife or make CarWith project.
+- Also fixes the copyright line overlapping the bottom button row on the engineering page.
+- App version `66` / `1.0.24-beta-cn-logtest`; `31667039` software version letter `DC`; no new cold-start package. The online Homebrew catalogue on `main` (`spappstore.json` and `packages/`) intentionally stays at `1.0.23-beta-cn` so Homebrew does not offer this test build to general users. Log upload over the network is not included yet.
+
 ## 1.0.23-beta-cn — Test build: navigation prompts via the car's own notice; custom directions-source switch removed
 
 **Test version.** Removes the experimental car directions-source implementation and ports the complete navigation/ducking approach from upstream PR #29.

@@ -29,6 +29,27 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
+// In-memory ring of recent ihu_log lines (SDK callback ihu_log_also receives every line written to view.log).
+static wchar_t logBuf[4096];
+static unsigned logLen=0;
+static volatile unsigned logSeq=0;
+static unsigned long logCs[16];                          // CRITICAL_SECTION storage, initialized once in ihu_main()
+static void logRingPut(const char *line,unsigned n) {
+    if(n>2000) n=2000;
+    EnterCriticalSection(logCs);
+    unsigned add=0;
+    while(add<n && line[add]) add++;
+    if(logLen+add>3800) {
+        const unsigned drop=logLen+add-3800;
+        memmove(logBuf,logBuf+drop,(logLen-drop)*sizeof(wchar_t));
+        logLen-=drop;
+    }
+    for(unsigned i=0;i<add;i++) { const unsigned char c=(unsigned char)line[i]; logBuf[logLen++]=(c<128)?(wchar_t)c:L'?'; }
+    logBuf[logLen]=0;
+    logSeq++;
+    LeaveCriticalSection(logCs);
+}
+
 static struct {
   void (*construct)(void *);
   void (*will_done)(const void *, int);
@@ -226,6 +247,10 @@ public:
   }
   void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
+  void setStr(const char *name,const wchar_t *v) {
+    QObject *root = reinterpret_cast<QObject *>(view->rootObject());
+    if (root) root->setProperty(name, QVariant(text(v)));
+  }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
@@ -260,9 +285,12 @@ public:
       return;
     }
     if(what==2) {
-      if(!stick::found()) { ihu_log(L"[host] report not saved: no stick"); set("stickReady",0); return; }
-      const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved);
-      set("exported",saved==2 ? 0 : saved); set("stickReady",stick::found() ? 1 : 0);
+      unsigned okN=0;
+      const int res=(int)stick::runAll(g_base,&okN);
+      ihu_log(L"[host] report export: res=%d targets=%u",res,okN);
+      set("exportState",res); set("savedCount",(int)okN);
+      set("exported",res==2 ? 0 : res);
+      const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0);
       return;
     }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
@@ -321,7 +349,7 @@ public:
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
     set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
-    set("stickReady",stick::found() ? 1 : 0);
+    { const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }
     if(!sysui) return;
     look();
     settle=SETTLE;
@@ -336,14 +364,22 @@ protected:
     { static unsigned aoaLast=0xFFFFFFFFu; const unsigned aoaNow=aoaprobe::stage | (aoaprobe::state<<8); if(aoaNow!=aoaLast) { aoaLast=aoaNow; if(aoaprobe::state) showAoa(); } }
     {
       static unsigned probeWas=0;
+      static DWORD probeRetryAt=0;
+      static unsigned logSeqSeen=0;
       if(aoaprobe::state==aoaprobe::Running) probeWas=1;
       else if(probeWas && (aoaprobe::state==aoaprobe::Done || aoaprobe::state==aoaprobe::Failed)) {
         probeWas=0;
-        if(stick::found()) { ihu_log(L"[host] AOA probe finished: exporting the report"); onProbe(2); }   // keep the report on the stick at once when one is fitted
-        else { ihu_log(L"[host] AOA probe finished: no stick, report kept on the unit"); set("stickReady",0); set("exported",0); }
+        if(stick::count()) { ihu_log(L"[host] AOA probe finished: exporting the report"); onProbe(2); probeRetryAt=0; }
+        else { ihu_log(L"[host] AOA probe finished: no MTP/U disk yet, retry in 10s"); set("stickReady",0); set("stickCount",0); probeRetryAt=GetTickCount()+10000; }
+      }
+      if(probeRetryAt && (long)(GetTickCount()-probeRetryAt)>=0) { probeRetryAt=0; if(stick::count()) { ihu_log(L"[host] delayed export after MTP remount"); onProbe(2); } }
+      if(logSeq!=logSeqSeen) {
+        wchar_t snap[4096];
+        EnterCriticalSection(logCs); memcpy(snap,logBuf,(logLen+1)*sizeof(wchar_t)); LeaveCriticalSection(logCs);
+        logSeqSeen=logSeq; setStr("logTail",snap);
       }
       static int stickBeat=0;
-      if(++stickBeat>=100) { stickBeat=0; set("stickReady",stick::found() ? 1 : 0); }   // about two seconds
+      if(++stickBeat>=100) { stickBeat=0; const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }   // about two seconds
     }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();
@@ -642,6 +678,8 @@ extern "C" int ihu_main(void)
       DeleteFileW(prev); MoveFileW(path, prev);
     }
   }
+  InitializeCriticalSection(logCs);
+  ihu_log_also=logRingPut;
   ihu_log_to_file(path);
   ihu_log(L"[host] SensusCarPlay in %s, arguments: %s", g_dir, ihu_cmdline ? ihu_cmdline : L"");
   read_arguments();
