@@ -43,7 +43,8 @@ static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,D
     if(e || !a || a[0]!=23) {
         ihu_log(L"[bonjour] the phone's address: error %d, family %u",e,a?(unsigned)a[0]:0u);
         // stage 4 with no usable address used to stick forever (run loop only handles 0/1/3/5).
-        if(stage==4) { drop(3); stage=3; }
+        // Do not close ref[3] here: this callback runs inside DNSServiceProcessResult; the run loop drops it.
+        if(stage==4) stage=3;
         return;
     }
     if(stage>=5 && phone.b[8]==0xfe) return;              // the one on the cable itself is the best
@@ -53,9 +54,7 @@ static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,D
     // Bonjour adds ten millions to the number of a card that has IPv6 only.
     const unsigned scope=card>=10000000u ? card-10000000u : card;
     if(phone.b[8]==0xfe) memcpy(phone.b+24,&scope,4);
-    ihu_log(L"[bonjour] the phone's address: %02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x, port %u",
-            phone.b[8],phone.b[9],phone.b[10],phone.b[11],phone.b[12],phone.b[13],phone.b[14],phone.b[15],
-            phone.b[16],phone.b[17],phone.b[18],phone.b[19],phone.b[20],phone.b[21],phone.b[22],phone.b[23],farPort);
+    ihu_log(L"[bonjour] the phone's address: port %u",farPort);
     stage=5;
 }
 // The receivers the phone can see: ours, and the car's own, which has another number.
