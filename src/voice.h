@@ -84,6 +84,8 @@ static void drop(int i) { Sound &s=area->sound[i]; __atomic_store_n(&s.out,__ato
 static unsigned part=Frames;                              // of the output's samples, written at a time
 static volatile int gBusy;                                // a guide prompt has an output of its own
 static bool guideBusy() { return __atomic_load_n(&gBusy,__ATOMIC_ACQUIRE)!=0; }
+static volatile int gDucking;                             // directions are heard on their own output: the music is softer
+static bool guideDucking() { return __atomic_load_n(&gDucking,__ATOMIC_ACQUIRE)!=0; }
 // Anything audible in the last 40 ms of a stream. A navigation stream may be open with silence
 // for as long as the map is: that must not take the car's source for directions or stop music.
 static bool hasSound(int i) {
@@ -128,7 +130,12 @@ static bool add(int i,int *mix,unsigned rate,int loud) {
 static void fill(short *out,unsigned rate) {
     static int mix[Frames*2];
     memset(mix,0,sizeof mix);
-    const bool voice=!guideBusy() && add(1,mix,rate,256);
+    // Directions played on their own output (guideBusy) are not mixed in here, or they would be
+    // heard twice; the music is still softened while they are audible. On the old path they are
+    // mixed as ever, and only real sound ducks: an open but silent navigation stream does not.
+    bool voice;
+    if(guideBusy()) voice=guideDucking();
+    else { const bool loud=hasSound(1); const bool added=add(1,mix,rate,256); voice=loud && added; }
     const int low=area->sound[0].kind==1 ? 90 : 256;      // music is softer while somebody speaks
     if(voice) level=level>low+16 ? level-16 : low; else level=level<252 ? level+4 : 256;
     add(0,mix,rate,level);
@@ -415,6 +422,7 @@ static unsigned guideTurn,guideDev;
 static void playGuideDirections(unsigned turn,unsigned dev) {
     static short samples[Buffers][Frames]; static int mixed[Frames*2]; static Header header[Buffers];
     Sound &a=area->sound[0],&d=area->sound[1];
+    __atomic_store_n(&gDucking,0,__ATOMIC_RELEASE);
     if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); guide::refused(); return; }
     const Format f={1,1,16000,32000,2,16,0};
     HANDLE out=0; int e=wOpen(&out,dev,&f,0,0,0);
@@ -432,7 +440,7 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
         if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); wClose(out); guide::give_back(); return; }
         header[i].flags|=Done;
     }
-    unsigned played=0,lastData=GetTickCount()|1,lastLoud=lastData; bool good=true;
+    unsigned played=0,lastData=GetTickCount()|1,lastLoud=lastData,lastHeard=0; bool good=true;
     for(unsigned i=0;;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
         const unsigned t=GetTickCount();
@@ -441,10 +449,14 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
         if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !guide::enabled || !guide::ready() || a.call) break;
         const unsigned now=GetTickCount();
         const bool direction=d.on && d.kind==3 && waiting(1)>1;
+        const bool heard=direction && hasSound(1);
         if(direction) lastData=now|1;
-        if(direction && hasSound(1)) lastLoud=now|1;
+        if(heard) { lastLoud=now|1; lastHeard=now|1; }
         if(!direction && (int)(now-lastData)>600) break;   // the stream has gone
         if((int)(now-lastLoud)>1500) break;                 // it is open, but only silence: give the source back
+        // The main output ducks the music while directions are really heard, holding briefly over
+        // the gaps between chunks so that the level does not flutter; silence never ducks.
+        __atomic_store_n(&gDucking,lastHeard && (int)(now-lastHeard)<150 ? 1 : 0,__ATOMIC_RELEASE);
         memset(mixed,0,sizeof mixed);
         if(direction) add(1,mixed,16000,256);
         for(unsigned n=0;n<Frames;n++) samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
@@ -455,11 +467,13 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
     wReset(out);
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
     wClose(out);
+    __atomic_store_n(&gDucking,0,__ATOMIC_RELEASE);
     guide::give_back();
     ihu_log(L"[guide] %u ms of prompts were played on the car's source for directions, music went on",played*30);
 }
 static DWORD guideWorker(void*) {
     playGuideDirections(guideTurn,guideDev);
+    __atomic_store_n(&gDucking,0,__ATOMIC_RELEASE);
     __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE);
     return 0;
 }
@@ -469,6 +483,7 @@ static bool startGuide() {
     if(!d.on || d.kind!=3 || waiting(1)<=1 || !hasSound(1)) return false;
     int none=0;
     if(!__atomic_compare_exchange_n(&gBusy,&none,1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return false;
+    __atomic_store_n(&gDucking,0,__ATOMIC_RELEASE);
     const unsigned dev=named(L"RG Output");
     if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); guide::refused(); __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE); return false; }
     guideTurn=turnSeen; guideDev=dev;

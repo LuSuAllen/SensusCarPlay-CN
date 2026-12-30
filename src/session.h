@@ -274,9 +274,11 @@ static unsigned info() {
     latency(a,101,0); latency(a,101,"default");
     // Plain samples only: nothing here unpacks AAC or Opus. A call at 8, 16 or 24 kHz, as the radio's own CarPlay offers it: the voices' output takes no other.
     a=w.set(r,"audioFormats",w.array());
+    // Directions (101) at 44.1 kHz only: of several the phone takes the lowest, and spoke at 8 kHz,
+    // like a telephone (upstream issue #16). The radio's own CarPlay offers 44.1 and 48 kHz for them.
     const unsigned pcm=0xffc,mono=0x554;
-    format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",pcm,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
-    format(a,100,"media",0x800,0); format(a,100,"telephony",0x54,0x54); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",pcm,0);
+    format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",0x800,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
+    format(a,100,"media",0x800,0); format(a,100,"telephony",0x54,0x54); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",0x800,0);
     a=w.set(r,"extendedFeatures",w.array());
     w.add(a,w.text("vocoderInfo")); w.add(a,w.text("enhancedRequestCarUI"));
     a=w.set(r,"displays",w.array());

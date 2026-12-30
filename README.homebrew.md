@@ -4,6 +4,15 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## 1.0.21-beta-cn — Test build: music ducks under navigation, clearer directions
+
+**Test version.** Music now drops in volume while navigation speaks and comes back afterwards, without stopping.
+
+- While navigation directions play on the car's own directions output (`RG Output`), the main music output is lowered (to level 90, about -9 dB) and keeps playing; after the prompt ends the level ramps back up. An open but silent navigation stream never lowers the music. Calls and the voice assistant keep their old paths.
+- The directions stream (`101`) now offers 44.1 kHz only (it offered 8 kHz through 44.1 kHz before and the iPhone chose the lowest, sounding like a telephone). This is the clarity change from upstream PR #29 / issue #16; the prompt is still resampled to 16 kHz mono for `RG Output`.
+- App version `62` / `1.0.21-beta-cn`; `31667039` software version letter `CY`; no new cold-start package.
+- Log upload over the network is not included yet.
+
 ## 1.0.20-beta-cn — Test build: music and directions together
 
 **Test version.** Fixes the sound going silent when navigation is opened while music plays.

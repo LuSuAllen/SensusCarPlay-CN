@@ -6,17 +6,27 @@
     {
       "id": "0x000000E9",
       "name": "CarPlay+",
-      "version": "1.0.20-beta-cn",
-      "versionCode": 61,
-      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）、车况卡片油耗与车速按车机单位显示；1.0.19/1.0.20 测试版新增原车导航声道（导航播报走原车导航通道，工程模式开关默认开启，失败自动回退，日志 [guide] 行）；1.0.20 修复音乐播放时打开导航声音中断，导航与音乐并行输出。",
+      "version": "1.0.21-beta-cn",
+      "versionCode": 62,
+      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）、车况卡片油耗与车速按车机单位显示；1.0.19/1.0.20 测试版新增原车导航声道（导航播报走原车导航通道，工程模式开关默认开启，失败自动回退，日志 [guide] 行）；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），导航流改为 44.1 kHz 以提高音质。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.20-beta-cn.zip",
-      "size": 362655,
-      "sha256": "8b527c15c7aa7c2b53b4224d56b906da3c1c2373607e61fdc349e910d41a34b9",
+      "url": "packages/0x000000E9-1.0.21-beta-cn.zip",
+      "size": 362884,
+      "sha256": "d723e70b13203c310f19d6b5c343f7d2192cb1426be733e374d3d37cb485473d",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.20-beta-cn",
+          "versionCode": 61,
+          "url": "packages/0x000000E9-1.0.20-beta-cn.zip",
+          "size": 362655,
+          "sha256": "8b527c15c7aa7c2b53b4224d56b906da3c1c2373607e61fdc349e910d41a34b9",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.19-beta-cn",
           "versionCode": 60,
