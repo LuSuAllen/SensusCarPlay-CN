@@ -27,7 +27,7 @@ if not testing:
     sys.exit(app.exec())
 good = dict(running=2, ms=70000, step=6, problem=0, wall=1, shownToPhone=1, phone=1, asked=200, joined=2, paired=1, verified=1, chip=1, session=1, offers=1, live=1,
             mainPictures=1234, mainWidth=748, mainHeight=856, mapPictures=456, mapWidth=640, mapHeight=480, exported=1, now=0, playing=0, mainError=0, mapDecoder=0, mapDrawn=450, mapDisplay=0, soundKind=1, sounded=99, saving=0,
-            carHas=1, carKnown=1, carAny=1, carRecorded=1, carUnitFuel=0, carUnitSpeed=0, carUnitDist=0, carAvgFuel=68, carAvgSpeed=42, carFuelNow=55, carReach=520, carOpen=0, carTyres=0)
+            carHas=1, carKnown=1, carAny=1, carRecorded=1, carUnitFuel=0, carFuelTenths=0, carNowTenths=0, carUnitSpeed=0, carUnitDist=0, carAvgFuel=68, carAvgSpeed=42, carFuelNow=55, carReach=520, carOpen=0, carTyres=0)
 states = {
     'start': dict(),
     'plug': dict(running=1, ms=9000, step=2, wall=1, shownToPhone=1),
@@ -78,21 +78,32 @@ setstate(states['good'])
 assert find(root, 'carCard').isVisible()
 assert find(root, 'carMetric0').property('text') == '520 km', find(root, 'carMetric0').property('text')
 assert find(root, 'carMetric1').property('text') == '6.8 L/100km', find(root, 'carMetric1').property('text')
-assert find(root, 'carMetric2').property('text') == '42 km/h', find(root, 'carMetric2').property('text')
+assert find(root, 'carMetric2').property('text') == '55 L/100km', find(root, 'carMetric2').property('text')
 assert find(root, 'carOpen').property('text') == '门 / 窗：全部关闭', find(root, 'carOpen').property('text')
 assert find(root, 'carTyre').property('text') == '胎压：正常', find(root, 'carTyre').property('text')
 assert find(root, 'carNote').property('text') == '车辆状态正常'
-# fuel may come in tenths or whole units, speed and range are whole numbers (as in Lysview's Car.qml)
-for avg_fuel, fuel_unit, fuel_text, avg_speed, speed_unit, speed_text in (
-        (7, 0, '7 L/100km', 42, 0, '42 km/h'),
-        (68, 0, '6.8 L/100km', 65, 1, '65 mph'),
-        (25, 2, '25 mpg', 42, 0, '42 km/h'),
-        (250, 2, '25.0 mpg', 42, 0, '42 km/h')):
+# fuel may come from CarSignal in tenths or whole units; the range is a whole number (as in Lysview's Car.qml).
+# The trip computer's average speed is not on the card: 1.0.21 jumps between 4 and 200+ km/h.
+for avg_fuel, fuel_unit, fuel_text, now_fuel, now_tenths, now_text in (
+        (7, 0, '7 L/100km', 55, 0, '55 L/100km'),
+        (68, 0, '6.8 L/100km', 44, 0, '44 L/100km'),
+        (25, 2, '25 mpg', 30, 0, '30 mpg'),
+        (250, 2, '25.0 mpg', 250, 0, '250 mpg')):
     root.setProperty('carAvgFuel', avg_fuel); root.setProperty('carUnitFuel', fuel_unit)
-    root.setProperty('carAvgSpeed', avg_speed); root.setProperty('carUnitSpeed', speed_unit)
+    root.setProperty('carFuelNow', now_fuel); root.setProperty('carNowTenths', now_tenths)
+    root.setProperty('carAvgSpeed', 231); root.setProperty('carUnitSpeed', 0)   # must not reach the card
     QTest.qWait(20)
     assert find(root, 'carMetric1').property('text') == fuel_text, find(root, 'carMetric1').property('text')
-    assert find(root, 'carMetric2').property('text') == speed_text, find(root, 'carMetric2').property('text')
+    assert find(root, 'carMetric2').property('text') == now_text, find(root, 'carMetric2').property('text')
+# AppSettingLib gives tenths in the shown unit; seven tenths must not become 7, and each fuel unit is converted in C++
+for avg_fuel, now_fuel, fuel_unit, fuel_text, now_text in ((7, 7, 0, '0.7 L/100km', '0.7 L/100km'),
+        (68, 90, 0, '6.8 L/100km', '9.0 L/100km'), (147, 111, 1, '14.7 km/L', '11.1 km/L'),
+        (415, 314, 2, '41.5 mpg', '31.4 mpg'), (346, 261, 3, '34.6 mpg (US)', '26.1 mpg (US)')):
+    root.setProperty('carAvgFuel', avg_fuel); root.setProperty('carUnitFuel', fuel_unit); root.setProperty('carFuelTenths', 1)
+    root.setProperty('carFuelNow', now_fuel); root.setProperty('carNowTenths', 1)
+    QTest.qWait(20)
+    assert find(root, 'carMetric1').property('text') == fuel_text, find(root, 'carMetric1').property('text')
+    assert find(root, 'carMetric2').property('text') == now_text, find(root, 'carMetric2').property('text')
 setstate(states['good'])
 for key, value in dict(carOpen=3, carTyres=2).items():
     root.setProperty(key, value)

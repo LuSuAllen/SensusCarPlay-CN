@@ -224,7 +224,7 @@ public:
       if(last.state==TILE && !leftAlone) whole.touched(now);
     }
   }
-  void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.info.unit[0]); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.info.value[0]); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.info.value[2]); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); }
+  void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
   void onProbe(int what) {

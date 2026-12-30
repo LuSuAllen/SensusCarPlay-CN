@@ -53,6 +53,8 @@ Item {
     property int carUnitSpeed: 0
     property int carUnitDist: 0
     property int carAvgFuel: 0
+    property int carFuelTenths: 0
+    property int carNowTenths: 0
     property int carAvgSpeed: 0
     property int carFuelNow: 0
     property int carReach: 0
@@ -166,14 +168,18 @@ property string guideNoteText: !nativeHost ? "" :
     property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1
     property string saveText: exported===1 ? "日志已保存到 U 盘" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")
-    // 车况文字：单位由车辆给出；平均油耗按数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时），
-    // 平均车速与续航为整数（与 Lysview 的 qml/Car.qml、view/gauge.c 一致）；门窗/胎压与记录的“正常状态”比较
+    // 车况文字：单位由车辆给出。平均油耗与瞬时油耗从 AppSettingLib（APS_UserDataSetting）读取，已是 0.1
+    // 单位（carFuelTenths / carNowTenths=1），按车辆单位换算；平均油耗读不到时退回 QtVictoriaIF 的数值，按
+    // 数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时）。续航为整数（与 Lysview 的
+    // qml/Car.qml、view/gauge.c 一致）。QtVictoriaIF 的平均车速在部分车机上于 4 与 200+ km/h 之间跳动
+    // （1.0.21 实车反馈），不可显示；只写入 view.log 的 raw 字段。车本身不提供当前车速。
+    // 门窗/胎压与记录的“正常状态”比较
     property var carFuelUnits: ["L/100km", "km/L", "mpg", "mpg (US)"]
-    property var carSpeedUnits: ["km/h", "mph"]
     property var carDistUnits: ["km", "mi"]
     property var carDoorNames: ["左前门", "右前门", "左后门", "右后门", "尾门", "左前窗", "右前窗", "左后窗", "右后窗", "天窗"]
     property var carTyreNames: ["左前", "右前", "左后", "右后"]
-    property int carFuelStep: carAvgFuel > (carUnitFuel > 1 ? 100 : 30) ? 10 : 1
+    property int carFuelStep: carFuelTenths ? 10 : (carAvgFuel > (carUnitFuel > 1 ? 100 : 30) ? 10 : 1)
+    property int carNowStep: carNowTenths ? 10 : 1
     function carAmount(value, units, unit, step) {
         if(value <= 0 || value >= 10000 || unit < 0 || unit >= units.length) return "—"
         return (value / step).toFixed(step > 1 ? 1 : 0) + " " + units[unit]
@@ -185,7 +191,7 @@ property string guideNoteText: !nativeHost ? "" :
     }
     property string carReachText: (carReach > 0 && carReach < 10000 && carUnitDist >= 0 && carUnitDist < 2) ? (carReach + " " + carDistUnits[carUnitDist]) : "—"
     property string carFuelText: carAmount(carAvgFuel, carFuelUnits, carUnitFuel, carFuelStep)
-    property string carSpeedText: carAmount(carAvgSpeed, carSpeedUnits, carUnitSpeed, 1)
+    property string carNowText: carAmount(carFuelNow, carFuelUnits, carUnitFuel, carNowStep)
     property string carOpenText: carOpen ? (carList(carOpen, carDoorNames) + "未关") : "全部关闭"
     property string carTyreText: carTyres ? (carList(carTyres, carTyreNames) + "轮胎压力需检查") : "正常"
     // 磁贴卡片上的状态文字
@@ -263,7 +269,7 @@ property string guideNoteText: !nativeHost ? "" :
                 font.pixelSize: 26; lineHeight: 1.25; color: "#A7BCCA"
                 text: root.homeDesc
             }
-            // 车况卡片：续航、平均油耗、平均车速，以及门窗/尾门/天窗与胎压
+            // 车况卡片：续航、平均油耗、瞬时油耗，以及门窗/尾门/天窗与胎压（平均车速读数不可靠，不显示）
             Rectangle {
                 id: carCard
                 objectName: "carCard"
@@ -278,12 +284,12 @@ property string guideNoteText: !nativeHost ? "" :
                         model: 3
                         Item {
                             width: carMetrics.width / 3; height: 62
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 16; color: "#7C96A7"; text: ["续航里程","平均油耗","平均车速"][index] }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 16; color: "#7C96A7"; text: ["续航里程","平均油耗","瞬时油耗"][index] }
                             Text {
                                 objectName: "carMetric" + index
                                 anchors.horizontalCenter: parent.horizontalCenter; y: 24
                                 font.pixelSize: 25; font.bold: true; color: "#E6F2F8"
-                                text: [root.carReachText, root.carFuelText, root.carSpeedText][index]
+                                text: [root.carReachText, root.carFuelText, root.carNowText][index]
                             }
                         }
                     }

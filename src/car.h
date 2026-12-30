@@ -8,16 +8,30 @@ namespace car {
 typedef struct { int light; char night; unsigned char tyre[4]; int unit[3], value[4]; } Info;
 // part[0..4]: four doors and the boot; part[5..9]: four windows and the roof
 typedef struct { unsigned char part[10], climate[2], air, spare; } More;
-enum { Parts = 14 };
+enum { Parts = 14, FuelRoom = 1024 };
 static_assert(sizeof(Info) == 0x28 && __builtin_offsetof(Info, unit) == 0xC && sizeof(More) == 0xE, "car signal layout");
+// The trip computer's average fuel in CarSignal is zero on some units. AppSettingLib.dll
+// (APS_UserDataSetting) answers the average and the present fuel use as tenths of a litre
+// per 100 km; the idea is from hex's sensus-glance (host/sources.c, MIT). The trip
+// computer's average speed is whole km/h or mph as its unit says; the car gives no present
+// road speed, and on some units its average speed moves between readings no trip computer
+// would show (1.0.21 reports 4 and 200+ km/h). It stays in the log only, never on the card.
 static struct {
     bool tried, has;
     void *(*instance)(void);
     void (*init)(void *);
     void *(*get)(void *, void *);
     void *(*getMore)(void *, void *);
+    void *(*fuelMake)(void *);
+    int (*fuelAvg)(void *);
+    int (*fuelNow)(void *);
+    void (*fuelDrop)(void *);
     Info info;
     More more;
+    int settingsFuel, settingsNow;      // 0.1 L/100km from AppSettingLib, 0 when it has none
+    int avgFuel, nowFuel, fuelUnit;     // what the card shows: tenths when fuelTenths / nowTenths
+    bool fuelTenths, fuelSettings;      // fuelSettings: AppSettingLib answered, else CarSignal
+    bool nowTenths;                     // present fuel use is from AppSettingLib as well
     unsigned char normal[Parts];
     bool known;                         // a sample when everything was shut and right is kept on disk
     bool any;                           // a door, window, roof or tyre says something other than zero
@@ -45,6 +59,13 @@ static void begin()
         if (s.instance && s.init && s.instance()) s.init(s.instance());
         s.has = s.instance && s.get && s.getMore;
     }
+    HANDLE as = LoadLibraryW(L"AppSettingLib.dll");
+    if (as) {
+        s.fuelMake = (void *(*)(void *))GetProcAddressW(as, L"??0APS_UserDataSetting@@QAA@XZ");
+        s.fuelAvg = (int (*)(void *))GetProcAddressW(as, L"?GetAvgFuelConsumption@APS_UserDataSetting@@QAAHXZ");
+        s.fuelNow = (int (*)(void *))GetProcAddressW(as, L"?GetCurrentFuelConsumption@APS_UserDataSetting@@QAAHXZ");
+        s.fuelDrop = (void (*)(void *))GetProcAddressW(as, L"??1APS_UserDataSetting@@UAA@XZ");
+    }
     HANDLE f = CreateFileW(file(), GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (f != INVALID_HANDLE_VALUE) {
         DWORD got = 0;
@@ -52,6 +73,52 @@ static void begin()
         CloseHandle(f);
     }
     ihu_log(L"[car] car signals: %s, %s", s.has ? L"read" : L"not available", s.known ? L"normal state kept" : L"no normal state yet");
+}
+
+// AppSettingLib says litres per 100 km in tenths, whatever fuel unit the car shows.
+static void readFuel()
+{
+    s.settingsFuel = s.settingsNow = 0;
+    if (!s.fuelMake || !s.fuelAvg || !s.fuelDrop) return;
+    alignas(8) static unsigned char room[FuelRoom];
+    memset(room, 0, sizeof room);
+    s.fuelMake(room);
+    const int now = s.fuelNow ? s.fuelNow(room) : 0;
+    const int avg = s.fuelAvg(room);
+    s.fuelDrop(room);
+    memset(room, 0, sizeof room);
+    // The same bounds as sensus-glance: 0 and 1000+ are no reading, not a value.
+    s.settingsNow = now > 0 && now < 1000 ? now : 0;
+    s.settingsFuel = avg > 0 && avg < 1000 ? avg : 0;
+}
+
+// Tenths of the unit the car shows, from tenths of L/100km.
+static int fuelTenths(int n, int unit)
+{
+    switch (unit) {
+        case 1: return (10000 + n / 2) / n;                 // km/L
+        case 2: return (282481 + 5 * n) / (10 * n);         // mpg
+        case 3: return (235215 + 5 * n) / (10 * n);         // mpg (US)
+        default: return n;                                  // L/100km
+    }
+}
+
+// One line when the raw readings change; this is what a view.log needs to tell a wrong unit from a wrong source.
+static void report()
+{
+    const int now[13] = { s.info.unit[0], s.info.unit[1], s.info.unit[2], s.info.value[0], s.info.value[1],
+                          s.info.value[2], s.info.value[3], s.settingsFuel, s.settingsNow, s.avgFuel, s.nowFuel,
+                          s.fuelUnit, (s.fuelTenths ? 1 : 0) | (s.fuelSettings ? 2 : 0) | (s.nowTenths ? 4 : 0) };
+    static int was[13]; static bool told;
+    if (told) {
+        bool same = true;
+        for (int k = 0; k < 13; k++) if (now[k] != was[k]) same = false;
+        if (same) return;
+    }
+    told = true;
+    memcpy(was, now, sizeof was);
+    ihu_log(L"[car] units %d/%d/%d raw af %d as %d fn %d range %d settings af/fn %d/%d shown af/fn %d/%d unit %d flags %d",
+            now[0], now[1], now[2], now[3], now[4], now[5], now[6], now[7], now[8], now[9], now[10], now[11], now[12]);
 }
 
 // Once a second. True when the car was read now.
@@ -65,6 +132,22 @@ static bool beat()
     memset(&s.info, 0, sizeof s.info); memset(&s.more, 0, sizeof s.more);
     s.get(s.instance(), &s.info);
     s.getMore(s.instance(), &s.more);
+    readFuel();
+    if (s.settingsFuel) {
+        const int unit = s.info.unit[0];
+        s.fuelUnit = unit >= 0 && unit < 4 ? unit : 0;
+        s.avgFuel = fuelTenths(s.settingsFuel, s.fuelUnit);
+        s.fuelTenths = s.fuelSettings = true;
+        s.nowFuel = s.settingsNow ? fuelTenths(s.settingsNow, s.fuelUnit) : 0;
+        s.nowTenths = s.settingsNow != 0;
+    } else {                                                // as before: the trip computer's own field and unit
+        s.fuelUnit = s.info.unit[0];
+        s.avgFuel = s.info.value[0];
+        s.fuelTenths = s.fuelSettings = false;
+        s.nowFuel = 0;
+        s.nowTenths = false;
+    }
+    report();
     unsigned char now[Parts];
     memcpy(now, s.more.part, 10); memcpy(now + 10, s.info.tyre, 4);
     s.any = false;
