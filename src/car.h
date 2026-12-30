@@ -138,12 +138,16 @@ static bool beat()
         s.fuelUnit = unit >= 0 && unit < 4 ? unit : 0;
         s.avgFuel = fuelTenths(s.settingsFuel, s.fuelUnit);
         s.fuelTenths = s.fuelSettings = true;
-        s.nowFuel = s.settingsNow ? fuelTenths(s.settingsNow, s.fuelUnit) : 0;
-        s.nowTenths = s.settingsNow != 0;
     } else {                                                // as before: the trip computer's own field and unit
         s.fuelUnit = s.info.unit[0];
         s.avgFuel = s.info.value[0];
         s.fuelTenths = s.fuelSettings = false;
+    }
+    // Present fuel use is independent of the average: keep a valid reading when the trip computer has no average.
+    if (s.settingsNow && s.fuelUnit >= 0 && s.fuelUnit < 4) {
+        s.nowFuel = fuelTenths(s.settingsNow, s.fuelUnit);
+        s.nowTenths = true;
+    } else {
         s.nowFuel = 0;
         s.nowTenths = false;
     }

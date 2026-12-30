@@ -57,7 +57,7 @@ static void clear() {
 static bool put(const void *data,unsigned n) {
     using Word=unsigned __attribute__((may_alias));
     const unsigned most=projection::Queue::Capacity,words=(n+3)/4;
-    if(n<5 || n>most/4) return false;
+    if(n<5 || n>most-20) return false;
     unsigned at=area->queue[1]%most;
     auto word=[&](unsigned v) { *(Word*)(area->ring+at)=v; at+=4; if(at==most) at=0; };
     word(8); word(0); word(0); word(n);

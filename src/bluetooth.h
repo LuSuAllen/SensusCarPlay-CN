@@ -360,6 +360,7 @@ template<class Stop,class Tell,class Ready,class There> static void run(Stop sto
             pump(); tick(); lead(ready(),at); told();
             if(best>=Started && !lived && !at && tries_>=20) { ihu_log(L"[bluetooth] the phone did not come to the receiver, giving up"); break; }
             if(at==2) { began=GetTickCount()-Limit+240000; closedAt=0; }    // when it has left, it may come again for so long
+            if(link.dead) { ihu_log(L"[bluetooth] the link is dead: giving up"); break; }
             if(open_ && best>=Answers && best<Wanted && (int)(GetTickCount()-heardAt)>45000) { ihu_log(L"[bluetooth] the phone says nothing more"); break; }
             if(closedAt && at!=2 && (int)(GetTickCount()-closedAt)>10000) down();    // made anew: whether it goes on listening is not known
             Sleep(50);
