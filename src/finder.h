@@ -39,7 +39,13 @@ static void onPort(Ref,DWORD,DWORD,int e,const char*,const char *h,unsigned shor
     if(stage==2) stage=3;
 }
 static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,DWORD,void*) {
-    if(e || !a || a[0]!=23) { if(e) ihu_log(L"[bonjour] the phone's address: %d",e); return; }
+    // Always log: issue reports often stop here ("phone found, no address").
+    if(e || !a || a[0]!=23) {
+        ihu_log(L"[bonjour] the phone's address: error %d, family %u",e,a?(unsigned)a[0]:0u);
+        // stage 4 with no usable address used to stick forever (run loop only handles 0/1/3/5).
+        if(stage==4) { drop(3); stage=3; }
+        return;
+    }
     if(stage>=5 && phone.b[8]==0xfe) return;              // the one on the cable itself is the best
     phone=sock::any();
     memcpy(phone.b+8,a+8,16);
@@ -47,6 +53,9 @@ static void onAddress(Ref,DWORD,DWORD,int e,const char*,const unsigned char *a,D
     // Bonjour adds ten millions to the number of a card that has IPv6 only.
     const unsigned scope=card>=10000000u ? card-10000000u : card;
     if(phone.b[8]==0xfe) memcpy(phone.b+24,&scope,4);
+    ihu_log(L"[bonjour] the phone's address: %02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x, port %u",
+            phone.b[8],phone.b[9],phone.b[10],phone.b[11],phone.b[12],phone.b[13],phone.b[14],phone.b[15],
+            phone.b[16],phone.b[17],phone.b[18],phone.b[19],phone.b[20],phone.b[21],phone.b[22],phone.b[23],farPort);
     stage=5;
 }
 // The receivers the phone can see: ours, and the car's own, which has another number.
@@ -164,19 +173,27 @@ static DWORD run(void*) {
         }
     };
     begin();
-    unsigned asked=0,tries=0,stopped=0,pause=0,since=0,looked=0;
+    unsigned asked=0,tries=0,stopped=0,pause=0,since=0,looked=0,addressAt=0;
     while(!stop) {
         begin();
         sock::S list[Refs]; unsigned char ready[Refs];
         for(int i=0;i<Refs;i++) list[i]=ref[i] ? (sock::S)api.socket(ref[i]) : sock::None;
         if(sock::wait(list,Refs,ready,100)>0) for(int i=0;i<Refs;i++) if(ready[i] && ref[i] && (e=api.process(ref[i]))) { ihu_log(L"[bonjour] line %d ends: %d",i,e); drop(i); }
-        if(stage==0) { drop(2); drop(3); tries=0; asked=0; memset(&phone,0,sizeof phone); }
+        // Phone left: clear invite timers. Leaving `since` set made part 2/3 fire at once on the next plug.
+        if(stage==0) { drop(2); drop(3); tries=0; asked=0; since=0; pause=0; addressAt=0; memset(&phone,0,sizeof phone); }
         if(stage==1) { drop(2); drop(3); stage=2; if((e=api.resolve(&ref[2],0,card,name,kind,domain,(void*)onPort,0))) { ref[2]=0; ihu_log(L"[bonjour] port: %d",e); stage=1; Sleep(500); } }
         if(stage==3) {
+            drop(3);
             stage=4;
+            addressAt=GetTickCount()|1;
             // The factory receiver may not call the phone to itself while we are at it.
             if(stopped!=farPort && wall::lets) { stopped=farPort; wall::rule(wall::Out6,6,false,farPort,1,false); }
             if((e=api.address(&ref[3],0,card,2,host,(void*)onAddress,0))) { ref[3]=0; ihu_log(L"[bonjour] address: %d",e); stage=3; Sleep(500); }
+        }
+        // No callback and no usable address: ask Bonjour again instead of sitting on stage 4.
+        if(stage==4 && addressAt && (int)(GetTickCount()-addressAt)>3000) {
+            ihu_log(L"[bonjour] the phone's address did not come, asking again");
+            drop(3); stage=3; addressAt=0;
         }
         // Each receiver for two seconds
         if((ref[5] || asked_<found) && GetTickCount()-looked>2000) {
@@ -198,10 +215,11 @@ static DWORD run(void*) {
         }
         // A phone that has been here and left is asked again after a while.
         if(joined) { tries=1; pause=3000; asked=GetTickCount(); }
+        // After HTTP 200 with no join, re-invite sooner (was 8 s; users saw long "connecting").
         if(stage==5 && !joined && tries<40 && (!tries || GetTickCount()-asked>pause)) {
             ++tries;
             const bool yes=ask(part ? factory : pairing::me.mac);
-            pause=yes ? 8000 : 1500;
+            pause=yes ? 2500 : 1500;
             asked=GetTickCount();
             if(yes && !since) since=asked|1;
         }
