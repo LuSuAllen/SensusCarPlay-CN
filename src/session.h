@@ -403,6 +403,7 @@ static bool change(unsigned type) {
 }
 static enum { Theirs, Borrowed, Taken } sound_;           // the phone's, or ours for a while, or ours
 static unsigned takenSeen,returnedSeen,fingersDone,keysDone,borrowedAt,patience=30000;
+static unsigned assistantDone;
 static void owner_() {
     const unsigned t=GetTickCount(),taken=__atomic_load_n(&shared::area->taken,__ATOMIC_ACQUIRE),returned=__atomic_load_n(&shared::area->returned,__ATOMIC_ACQUIRE);
     if(taken!=takenSeen) {
@@ -433,6 +434,20 @@ static void buttons() {
         }
         const bool down=hid("2a2a2a2c",&k,1),up=hid("2a2a2a2c",&none,1);
         ihu_log(L"[events] button %u for the phone: %u %u",k,down,up);
+    }
+}
+// The assistant button of the car (wheel.h): a long press wakes Siri on the phone as the CarPlay requestSiri command says.
+static void assistant() {
+    const unsigned to=__atomic_load_n(&shared::area->assistant,__ATOMIC_ACQUIRE);
+    if(to-assistantDone>16) assistantDone=to-16;
+    while(assistantDone!=to) {
+        const unsigned v=shared::area->assistantKey[assistantDone++%16];
+        if(v!=1 && v!=2) continue;
+        w.clear();
+        Node *p=w.dict();
+        w.set(p,"siriAction",v==1 ? 2u : 3u);
+        const bool sent=command("requestSiri",p);
+        ihu_log(L"[events] requestSiri %u: %u",v==1 ? 2 : 3,sent);
     }
 }
 static void fingers() {
@@ -745,6 +760,7 @@ static void begin(check::Status &s) {
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
     for(Stream &t:screen) t.line=None;
     events.line=None;
+    assistantDone=shared::area->assistant;
     screen[0].pictures=&s.main; screen[0].w=&s.mainWidth; screen[0].h=&s.mainHeight;
     screen[1].pictures=&s.map; screen[1].w=&s.mapWidth; screen[1].h=&s.mapHeight; screen[1].map=true;
     makeMac();
@@ -761,12 +777,12 @@ static void step(unsigned ms) {
     if(clock_.phone.b[0] && t-clock_.last>=1000) askTime();
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
-        fingers(); buttons();
+        fingers(); buttons(); assistant();
         owner_();
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
-    } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
+    } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second.
     if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }

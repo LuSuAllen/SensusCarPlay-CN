@@ -30,6 +30,7 @@ struct Area {
     struct { unsigned on,known,port; char id[40],mac[18]; unsigned char number[6]; } air;
     unsigned micMode;                                     // the microphone is set up for a call (voice.h); to be undone
     unsigned micRate,micIn,micOut; short mic[MicSize];   // micRate: 0, the phone does not listen
+    unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
 };
 static Area *area;
 #ifndef TEST
@@ -78,5 +79,11 @@ static void touch(unsigned v) {
     const unsigned n=area->fingers;
     area->finger[n%64]=v;
     __atomic_store_n(&area->fingers,n+1,__ATOMIC_RELEASE);
+}
+// the assistant button as it is to be told to the phone: 1 down, 2 up
+static void assist(unsigned v) {
+    const unsigned n=area->assistant;
+    area->assistantKey[n%16]=(unsigned char)v;
+    __atomic_store_n(&area->assistant,n+1,__ATOMIC_RELEASE);
 }
 }

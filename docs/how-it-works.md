@@ -80,6 +80,8 @@ the car refuses us its media sound, so since 0.15.1 music went the same way as s
 
 Since 1.0.23 the phone's own ducking messages are followed (upstream PR #29): `duckAudio` carries how many milliseconds and decibels the rest is to be lowered, `unduckAudio` says it is over; our music output is ramped to that level while navigation speaks. While the car plays a source of its own, a prompt is a notice to the car ([lent.h](../src/lent.h)): `GetSoundOutStatus` is called with kind `0x13`, the milliseconds and the decibels, and the prompt is written to "RG Output2" at 44.1 or 48 kHz, so the car's own ducking and volume control stay in charge. After two refusals the second-output fallback is used. The experimental source-21 switch of 1.0.19–1.0.22 was removed for this: on the test car it left the overall volume low and the volume knob ineffective after prompts.
 
+Since 1.0.23 the steering wheel assistant button also reaches the phone: the radio's own queue ([wheel.h](../src/wheel.h)) reports it as button 5; held for 800 ms it becomes `requestSiri` with `siriAction=2` through `session.h`, and on release `siriAction=3`. A short press is not sent and stays with the car's own Bluetooth assistant. The logs are `[wheel] assistant` and `[events] requestSiri`.
+
 Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
 CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
 the phone has gone. In the car this works, within 0.2 to 0.6 seconds. If the radio refuses twice, the way described above stays.

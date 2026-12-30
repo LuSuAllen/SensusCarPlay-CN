@@ -20,8 +20,10 @@ static int at=-1;
 static volatile unsigned over;
 static unsigned lookAt,held=Nothing,heldAt,told,asks,screens,askedLast=Nothing;
 static Call last={Nothing,0,0};
+static bool siriDown,siriSent; static unsigned siriAt;            // assistant button: long press wakes Siri on the phone
 enum : int { Before=150 };                                // ahead of the ordinary threads (251)
 enum : unsigned { Tap=600 };                               // ms: an end that comes later belongs to a press whose beginning was missed
+enum : unsigned { SiriHold=800, SiriLong=15000 };          // ms held before the phone is told, and a press that never ends
 // The upper half of a question names the program that is asked. An answer has none, and may look like a button else.
 static Call read() { const unsigned f=queue[4]; return {f>>16 ? f&0xffff : 0xffffu,queue[5],queue[6]}; }
 static bool same(const Call &a,const Call &b) { return a.function==b.function && a.kind==b.kind && a.press==b.press; }
@@ -52,14 +54,36 @@ static void find() {
     if(!q || q[0]<0x200) return;
     queue=q; at=found;
     last=read();                         // what was asked before we came is not for us
+    siriDown=siriSent=false;
     ihu_log(L"[wheel] what the radio tells its own CarPlay can be read along, number %d",found);
 }
+static void siriSend(unsigned v) {
+    shared::assist(v);
+    ihu_log(L"[wheel] assistant %s: requestSiri %u",v==1 ? L"down" : L"up",v==1 ? 2 : 3);
+}
+static void siriButton(unsigned press,unsigned t) {
+    if(press>2) return;
+    if(press==0) {
+        if(siriDown && !siriSent) return; // the beginning was said again
+        if(siriSent) siriSend(2);         // the end of the last press was missed
+        siriDown=true; siriSent=false; siriAt=t;
+    } else if(press==1) {
+        if(!siriDown) siriDown=true;      // the beginning was missed
+        if(!siriSent) { siriSent=true; siriSend(1); }
+        siriAt=t;
+    } else {
+        if(siriSent) siriSend(2);
+        siriDown=siriSent=false;
+    }
+}
 static void button(unsigned kind,unsigned press) {
+    if(told++<100) ihu_log(L"[wheel] button %u, %s",kind,press==0 ? L"down" : press==1 ? L"held" : L"up");
+    if(press>2) return;
+    const unsigned t=GetTickCount();
+    if(kind==5) { siriButton(press,t); return; }
     // 3 play or pause, 4 next, 5 previous, as shared::press has them
     const unsigned key=kind==0 ? 4 : kind==1 ? 5 : kind==2 ? 3 : 0;
-    if(told++<100) ihu_log(L"[wheel] button %u, %s",kind,press==0 ? L"down" : press==1 ? L"held" : L"up");
-    if(!key || press>2) return;
-    const unsigned t=GetTickCount();
+    if(!key) return;
     // The end of the press that was told already? While it is held that is said again and again.
     const bool same=held==kind && t-heldAt<Tap;
     if(press==1) { if(held==kind) heldAt=t; return; }
@@ -69,6 +93,9 @@ static void button(unsigned kind,unsigned press) {
 }
 static void step() {
     if(!queue) return;
+    const unsigned tick=GetTickCount();
+    if(siriDown && !siriSent && tick-siriAt>=SiriHold) { siriSent=true; siriSend(1); }
+    if(siriSent && tick-siriAt>SiriLong) { siriSend(2); siriDown=siriSent=false; }
     unsigned written=queue[1];
     // A button's question that is just being written: its values follow at once
     for(int i=0;i<500 && queue[3]!=4 && (written==4 || written==8) && (queue[4]&0xffff)==Key;i++) written=queue[1];
@@ -111,7 +138,7 @@ static DWORD run(void*) {
         if(also) also(quiet::wanted!=0);
         // Without a phone there is nobody to tell; what is asked then is passed over.
         if(quiet::wanted) { step(); Sleep(1); }
-        else { if(queue) last=read(); if(last.function!=Key) last.kind=last.press=0; held=Nothing; Sleep(100); }
+        else { if(queue) last=read(); if(last.function!=Key) last.kind=last.press=0; held=Nothing; siriDown=siriSent=false; Sleep(100); }
     }
     return 0;
 }

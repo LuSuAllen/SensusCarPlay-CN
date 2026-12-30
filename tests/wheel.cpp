@@ -1,7 +1,7 @@
 // src/wheel.h and src/present.h against a pretended radio, which calls its own CarPlay as the real one does.
 #include <ihu/ihu.h>
 namespace quiet { static volatile int wanted,named; static volatile unsigned turn; }
-namespace shared { static struct { unsigned window,opened,reloaded,seen,wantFull,letting; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
+namespace shared { static struct { unsigned window,opened,reloaded,seen,wantFull,letting; } room_, *area=&room_; static std::vector<unsigned> pressed,siri; static void press(unsigned v) { pressed.push_back(v); } static void assist(unsigned v) { siri.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"
 static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
@@ -53,8 +53,17 @@ int main() {
     p.clear(); ask(2,{1,0}); clock_+=300; ask(2,{1,2}); assert(p==V({5})); ask(2,{1,0}); for(int i=0;i<8;i++) { clock_+=400; ask(2,{1,1}); } clock_+=400; ask(2,{1,2}); assert(p.size()==2); ask(2,{1,0}); ask(6,{},2); clock_+=900; ask(2,{1,0}); assert(p.size()==4); ask(2,{1,2}); assert(p.size()==4);
     // Seen in one look only: while it is asked, or just afterwards, before the next question
     p.clear(); clock_+=5000; q[3]=1; q[2]=0; q[4]=2|7<<16; q[5]=0; q[6]=0; q[1]=12; look(1); assert(p==V({4})); q[4]=0x8004|7<<16; q[5]=9; q[1]=8; look(1); q[1]=0; look(1); clock_+=5000; q[4]=2|7<<16; q[5]=1; q[6]=0; look(1); assert(p==V({4,5})); q[6]=2; look(1); p.clear(); p.resize(3);
-    // The beginning was missed; the assistant and anything unknown are not for us
-    ask(2,{1,2}); assert(p.back()==5 && p.size()==4); ask(2,{5,0}); ask(2,{5,2}); ask(2,{9,0}); ask(2,{0,7}); assert(p.size()==4);
+    // The beginning was missed; anything unknown is not for us
+    ask(2,{1,2}); assert(p.back()==5 && p.size()==4); ask(2,{9,0}); ask(2,{0,7}); assert(p.size()==4);
+    // The assistant: a short press stays with the car; a held or long press is told to the phone as requestSiri down/up
+    shared::siri.clear();
+    ask(2,{5,0}); clock_+=300; ask(2,{5,2}); assert(shared::siri.empty());
+    ask(2,{5,0}); clock_+=700; look(); assert(shared::siri.empty()); clock_+=150; look(); assert(shared::siri==V({1}));
+    clock_+=200; ask(2,{5,1}); assert(shared::siri==V({1})); ask(2,{5,2}); assert(shared::siri==V({1,2}));
+    // Held without the beginning; a new press while the end was missed
+    shared::siri.clear(); ask(2,{5,1}); assert(shared::siri==V({1})); ask(2,{5,2}); assert(shared::siri==V({1,2}));
+    shared::siri.clear(); ask(2,{5,0}); clock_+=900; look(); assert(shared::siri==V({1})); ask(2,{5,0}); assert(shared::siri==V({1,2}));
+    clock_+=900; look(); assert(shared::siri==V({1,2,1})); ask(2,{5,2}); assert(shared::siri==V({1,2,1,2}));
     // Chosen in the driver's list: play. Two times, with something in between
     ask(17,{}); assert(p.back()==1 && p.size()==5 && reopen::chosen); reopen::chosen=0; look(9); assert(p.size()==5); ask(6,{},2); ask(17,{}); assert(p.size()==6); ask(13,{}); assert(p.size()==6); assert(reopen::chosen && reopen::door); reopen::chosen=0;
     ask(0,{6}); assert(!reopen::door); ask(0,{3}); assert(reopen::door && p.size()==6); ask(0,{5}); assert(!reopen::door); ask(0,{3}); ask(6,{},2); assert(reopen::door); reopen::door=0;
