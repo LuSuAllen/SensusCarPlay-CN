@@ -111,10 +111,16 @@ def picture(size):
     b = open(f, 'rb').read(); i = b.index(b'avcC'); box = b[i-4:i-4+struct.unpack('>I', b[i-4:i])[0]]
     p = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'packet=pos,size', '-of', 'csv=p=0', f]).decode().split()
     return box, [b[int(q):int(q)+int(s)] for s, q in (x.strip(',').split(',') for x in p)]
+def config(height, body=b'', x=0):
+    header = bytearray(128)
+    struct.pack_into('<IB', header, 0, len(body), 1)
+    struct.pack_into('<ff', header, 16, 748, 856)
+    struct.pack_into('<ffff', header, 32, x, 0, 748, height)
+    return header + body
 def stream(port, z, id, size, spoil=False):
     s = socket.create_connection((HOME, port)); key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key'))
     box, pics = picture(size); head = lambda n, op: struct.pack('<IB', n, op)+os.urandom(123)
-    b = head(len(box)-8, 1)+box[8:]
+    b = head(len(box)-8, 1)+box[8:] if spoil else config(856, box[8:])
     for i, p in enumerate(pics):
         h = head(len(p)+16, 0); c = key.encrypt(struct.pack('<IQ', 0, i), p, h)
         if spoil: b += h+bytes(16)+c[16:]
@@ -187,12 +193,17 @@ try:
     s2, n2 = stream(m[0]['dataPort'], z, 7, '640x480', spoil=True)
     if tile:
         uuid = d[110]['uuid']
-        def update(index, status=200):
+        scenario = os.getenv('LIVE_TILE')
+        def update(index):
             head, headers, body = e.message()
             assert head == 'POST /command RTSP/1.0'
             assert plistlib.loads(body) == {'type': 'updateViewArea', 'params': {
                 'uuid': uuid, 'viewAreaIndex': index, 'adjacentViewAreas': [1-index], 'animationDurationMillis': 10}}
-            e.send(f"RTSP/1.0 {status} Reply\r\nCSeq: {headers['CSeq']}\r\n\r\n".encode())
+            return int(headers['CSeq'])
+        def reply(seq=None, status=200):
+            cseq = '' if seq is None else f'CSeq: {seq}\r\n'
+            e.send(f"RTSP/1.0 {status} Reply\r\n{cseq}\r\n".encode())
+        def sync():
             e.ask('POST', '/command', {'type': 'x'})  # the reply was read before the next press
         def request(params):
             l.ask('POST', '/command', {'type': 'requestViewArea', 'params': params})
@@ -201,14 +212,38 @@ try:
             report = plistlib.loads(e.message()[2])
             assert report['type'] == 'hidSendReport' and report['uuid'] == '2a2a2a2a'
             assert report['hidReport'][1] + report['hidReport'][7] == remaining
-        update(1)                                     # radio initiated; no dock press
+        first = update(1)                             # radio initiated; no dock press
+        reply(900, 400)                               # unrelated and malformed numbers cannot consume a slot
+        reply('bad')
+        reply(5)                                      # out of order, followed by delayed HID and key frame replies
+        for i in range(3, first):
+            if i != 5: reply(None, 400 if i == 3 else 200)
+        if scenario == 'geometry':
+            s1.sendall(config(480))                   # changed rectangle, unchanged coded dimensions
+            time.sleep(2.8)
+        else:
+            reply()                                   # the phone omits CSeq
+        sync()
         request({'uuid': d[111]['uuid'], 'viewAreaIndex': 0})
         request({'uuid': uuid})
         request({'uuid': uuid, 'viewAreaIndex': 9})
         request({'uuid': uuid, 'viewAreaIndex': 0})
-        update(0)
+        reply(update(0))
+        sync()
         request({'uuid': uuid, 'viewAreaIndex': 1})
-        update(1, 400)                                # stay on the original layout, no retries
+        last = update(1)
+        if scenario in ('timeout', 'silent'):
+            s1.sendall(config(480, x=float('nan')) + config(480, x=1))
+            restore = update(0)                       # one recovery attempt, even if the radio stays small
+            reply()                                   # late success belongs to the shrink
+            if scenario == 'timeout':
+                reply(restore)
+            else:
+                time.sleep(2.8)                       # no recovery reply either
+                s1.sendall(config(856))               # late confirmation resumes full-screen touch
+            sync()
+        else:
+            reply(last, 400)                          # stay on the original layout, no retries
     assert l.ask('POST', '/feedback') == {'streams': [{'type': 100, 'sampleRate': 44100}]}
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
@@ -244,8 +279,24 @@ assert prog.returncode == 0
 for x in ('by -14 dB (1: not said) within 250 ms', 'by -144 dB (1: not said) within 0 ms', 'by 1 dB (1: not said) within 0 ms'): assert x in out, x
 if tile:
     assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
-    assert '[view] area 1 accepted: 1' in out and '[view] area 0 accepted: 1' in out and '[view] area 1 accepted: 0' in out
-st = out.split('status ')[1]
+    assert 'status 400 CSeq present value 900' in out and 'CSeq invalid' in out
+    assert 'status 400 CSeq absent' in out and 'matched 3 via FIFO' in out
+    assert '[view] area 0 accepted: 1' in out and 'VideoConfig canvas 748 x 856' in out
+    if scenario == 'geometry':
+        assert 'area 1 confirmed by VideoConfig' in out and 'area 748 x 480' in out
+    else:
+        assert f'matched {first} via FIFO' in out and out.count('[view] area 1 accepted: 1') == 1
+    if scenario in ('timeout', 'silent'):
+        assert 'invalid rectangle' in out and out.count('requesting area 0') == 1
+        assert f'expected {restore} head {last} matched {last} via FIFO' in out
+        assert out.count('[view] asked for area') == 4
+        if scenario == 'silent':
+            assert 'full video only, touch paused' in out and 'full area restored by VideoConfig' in out
+        else:
+            assert out.count('[view] area 0 accepted: 1') == 2
+    else:
+        assert '[view] area 1 accepted: 0' in out
+st = out.rsplit('status ', 1)[1]
 assert f'main {n1} 748x856 map {n2} 640x480 broken {n2} audio 6 ended 1' in st and 'paired 1 verified 1 chip 1 session 1 offers 1 live 1 events 1' in st, st
 p = struct.unpack('<3520h', open(work+'/data/sound', 'rb').read()[:7040]); music = lambda n: tuple(-300+1000*n+i for i in range(704))
 assert p[:1408] == music(0)+music(1) and p[1408:2112] == (0,)*704 and p[2112:3520] == music(3)+music(4) and all(x in out for x in ('borrowed from the phone: 1', 'gets its sound back: 1', 'taken from the phone: 1', 'way 2: 1', 'of the sound: 2, for good 1'))

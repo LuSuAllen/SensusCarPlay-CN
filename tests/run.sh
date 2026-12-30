@@ -30,9 +30,11 @@ names=(); ids=()
 }
 finish
 # Over IPv4, as through the hotspot. One after the other: on this computer they would share the ports.
-mkdir -p "$T/four"; cp -R "$T/data" "$T/four/"; rm -f "$T/four/data/stop"
 run receiver-air "$T/receiver" air
 finish
-run phone-four env FOUR=1 LIVE_TILE=1 "$P" tests/phone.py "$T/host" "$T/four"
-finish
+for scenario in four timeout geometry silent; do
+    mkdir -p "$T/$scenario"; cp -R "$T/data" "$T/$scenario/"; rm -f "$T/$scenario/data/stop"
+    run phone-$scenario env FOUR=1 LIVE_TILE=$scenario "$P" tests/phone.py "$T/host" "$T/$scenario"
+    finish
+done
 exit $bad

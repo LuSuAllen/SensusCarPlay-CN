@@ -7,8 +7,8 @@ namespace shared {
 // Sound on its way: one side puts, the other takes. turn goes up with every new stream.
 struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,channels,in,out; short data[Size]; };    // kind: 1 music, 2 speech, 3 other
 // App -> receiver: the place granted by the radio. Receiver -> app: the phone's confirmed area.
-// Hidden in 'confirmed' means the regular, full-only session. Unknown means we can
-// no longer tell which rectangle would get a touch. Stop drawing until reconnect.
+// Hidden in 'confirmed' means the regular, full-only session. Unknown keeps full
+// video available, but we cannot yet tell which rectangle would get a touch.
 enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, TileHeight=480, MainWidth=748, MainHeight=856 };
 struct Area {
     enum : unsigned { MicSize=1u<<14 };

@@ -25,7 +25,7 @@ static U paint() {
     SP_GL(UseProgram,void,U);
     SP_GL(GetUniformLocation,int,U,const char*);
     SP_GL(Uniform1i,void,int,int);
-    SP_GL(Uniform1f,void,int,float);
+    SP_GL(Uniform1fv,void,int,int,const float*);
     SP_GL(GenTextures,void,int,U*);
     SP_GL(DeleteTextures,void,int,U*);
     SP_GL(ActiveTexture,void,U);
@@ -91,7 +91,8 @@ static U paint() {
     UseProgram(program);
     // The compact area starts at (0,0). Some phones keep encoding the whole canvas.
     const float crop=tile.get() && vh==shared::MainHeight ? (float)shared::TileHeight/shared::MainHeight : 1.f;
-    Uniform1f(GetUniformLocation(program,"crop"),crop);
+    // The IHU uses softfp. Pass a pointer so the driver and the compiler agree.
+    Uniform1fv(GetUniformLocation(program,"crop"),1,&crop);
     bool upload=motion.ready.get();
     for(U i=0;i<2;i++) {
         ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); BindTexture(texture,tex[i]);

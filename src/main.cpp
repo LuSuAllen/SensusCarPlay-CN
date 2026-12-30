@@ -233,12 +233,12 @@ public:
   void watch() {
     const unsigned confirmed=currentArea();
     const bool tile=last.state==TILE && confirmed==shared::Tile;
-    const bool fits=tile || (last.state==FULL && confirmed<=shared::Whole);
+    const bool fits=tile || (last.state==FULL && confirmed!=shared::Tile);
     const bool on=shared::area && running==1 && shown && fits && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     if(shown && (on && tile)!=(hw::tile.get()!=0)) position(on && tile);
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
     if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
-    const int bad=confirmed==shared::Unknown ? 136 : (int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
+    const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
@@ -279,7 +279,7 @@ public:
   }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
   void onProbe(int what) {
-    if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
+    if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working) return;
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
