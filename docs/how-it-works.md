@@ -91,6 +91,8 @@ source. Until 1.0.6 our music went to "RG Output" even while CarPlay was the sou
 "Compress Audio Output" at the phone's rate, without asking for the sound of short ones. If CarPlay does not become the source, or that output does not open or takes nothing, music goes the
 old way. "Music output" in the tab Test chooses the old way by hand (the file `data\music-old`). In the car music sounds clearly better this way (1.0.7).
 
+**导航播报（1.0.17）**：车机自带 CarPlay 只向 iPhone 提供 44.1 kHz 和 48 kHz 两种格式；iPhone 会选所有可选格式中最低的那个，所以如果应用同时提供 8 kHz，就会得到电话通话音质。iPhone 在播报前发送 `duckAudio`（附带时间和分贝数），播报结束后发送 `unduckAudio`。车机自带的 CarPlay 会把这两条消息交给 `GetSoundOutStatus`（kind `0x13`），并在 “RG Output2” 上出声，车机随后压低其他声音而不直接静音。
+
 While CarPlay is the source, the radio hands the buttons for next, previous and play only to its own CarPlay; to the app comes no key at all (seen in the
 car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
 the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. In the car the buttons
@@ -190,8 +192,7 @@ a second address, from the phone that gives the internet, and our receiver answe
 **The radio goes to the phone** ([call.h](../src/call.h), [dns.h](../src/dns.h), since 0.14.0, not tried in a car). An iPhone has a service `_carplay-ctrl._tcp` and may wait until the receiver asks it there to connect (`GET /ctrl-int/1/connect`), as LIVI and
 mhi2-wireless-carplay do. Multicast may not pass the module, so each address of the hotspot's network (192.168.55.x, as seen in one car) gets an echo and a Bonjour question of its own. The report says who answered.
 
-**What the switch of the internet source does** ([source.h](../src/source.h), [traces.h](../src/traces.h), since 1.0.14). Around the switch the report has the source as the car tells it, the radio's routes (the same mark: nothing has changed), its counters and who is at our door.
-A guest's own address there means plain routing, the address of a box between means NAT. The rules of the connectivity module cannot be read from the radio; they only show in what arrives.
+**切换车上网源这条路走不通**（[source.h](../src/source.h)、[traces.h](../src/traces.h)）。1.0.14 和 1.0.15 在测试里切换过车机的上网源（命令 `0x30f`：2 为车机自带 SIM，1 为收音机侧）。车机确实执行了切换，但切换后收音机丢失默认路由，连热点本身都访问不到，手机明明在热点里也没有任何流量到达我们这边。所以从 1.0.16 起不再做任何切换，[source.h](../src/source.h) 只负责把一次被中途打断的测试留下的状态恢复回去。`traces.h` 则在报告里记录收音机的路由、网络计数器，以及是谁在敲我们的门：来者的地址是热点内某台设备自己的地址说明是普通路由，若是一个中间设备的地址则说明经过了 NAT。
 
 Not known yet: whether the module lets the radio through to its guests. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
 does not get back.

@@ -4,6 +4,18 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## iPhone 连不上时
+
+如果应用一直停在“等待 iPhone”，或者车机报 CarPlay 连接错误，可能是原车 CarPlay 先把 iPhone 抢走了。以下步骤帮助过一位 V60（2020 款，IHU 3.2）车主：
+
+1. 在车机设置里关闭“Apple CarPlay 自动启动”。
+2. 插上 iPhone，手动打开一次车机自带的 CarPlay。
+3. 拔掉 iPhone。
+4. 打开 CarPlay+，点击 **连接 CarPlay**。
+5. 此时再插上 iPhone。
+
+这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
+
 ## 1.0.23-beta-cn — Test build: navigation prompts via the car's own notice; custom directions-source switch removed
 
 **Test version.** Removes the experimental car directions-source implementation and ports the complete navigation/ducking approach from upstream PR #29.
@@ -53,6 +65,18 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 - App version `60` / `1.0.19-beta-cn`; `31667039` software version letter `CW`; no new cold-start package.
 - Log upload over the network is not included yet.
 
+## 1.0.17-beta • 更清晰的导航播报，更柔和的音乐
+
+- **导航语音更清晰。** 之前 iPhone 用“电话音质”（8 kHz）发送导航语音，因为它会选择所有可选格式里最低的那个；现在只提供 44.1 kHz，与车机自带 CarPlay 的做法一致。
+- **iPhone 的音乐在有人说话期间被压低**，说话结束后立即恢复；此前还会多维持约两秒的低音量。
+- **收音机或其他车机音源播放时**，导航播报改为按车机自带 CarPlay 的方式申请车机声音，并把 iPhone 请求的音量压低幅度（dB）一并传入，因此车机是压低而不是静音；如果车机不允许，应用会回退到原来的方式。
+
+## 1.0.16-beta • 整理触摸与无线测试
+
+- **地图双指在车上可用。** 手机断开时仍按在屏幕上的手指，不会再被带到下一次连接。
+- **无线测试不再切换车机上网源。** 实车测试表明这样做没有帮助：切换后收音机连热点都连不上。如果 1.0.14 或 1.0.15 的测试中途被打断，下次启动会自动把车机切回自带的 SIM。
+- 无线测试的报告不再把同一个错误重复记录几百次。
+- 无线 CarPlay 目前仍不可用：iPhone 会加入车机热点，但从那里连不到收音机（接收器）。
 
 ## 1.0.15-beta • The app opens again
 
