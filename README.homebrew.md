@@ -4,6 +4,17 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## 1.0.19-beta-cn • Test build: the car's own directions channel
+
+**Test version.** Spoken navigation prompts can now use the car's own source for directions (information source 21, wave output `RG Output`, 16 kHz mono) with the car's navigation volume, the way the radio's own CarPlay plays them, instead of the assistant channel. Speech recognition answers also go there while the source is available. Calls, the microphone and everything else keep the old path.
+
+- The switch **原车导航声道** (engineering page: tap the version number five times) is **on by default** in this test build. Turning it off returns to the old way immediately and is remembered in `data\guide-off`.
+- If the car's library is not the expected one (IHU 3.2 `IPILib.dll`) or the car refuses the source, prompts fall back to the old way. Attempts, the car's answers and fallbacks are written to `view.log` on lines starting with `[guide]`; use **保存日志到 U 盘** to save the report.
+- While a prompt plays on the directions channel, music on the main stream pauses and resumes afterwards. A start that ends with the app closing is marked and not tried again until the switch is turned off and on.
+- App version `60` / `1.0.19-beta-cn`; `31667039` software version letter `CW`; no new cold-start package.
+- Log upload over the network is not included yet.
+
+
 ## 1.0.15-beta • The app opens again
 
 **1.0.14 does not open in the car: please update.** Its screen used something that the car's Qt 5.1 does not have. The car then waited for the app and did not open others, such as Homebrew, either. If that happened: hold the button below the centre screen until the radio restarts, then open Homebrew first and update.
