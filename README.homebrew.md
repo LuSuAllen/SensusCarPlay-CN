@@ -4,6 +4,16 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## 1.0.20-beta-cn — Test build: music and directions together
+
+**Test version.** Fixes the sound going silent when navigation is opened while music plays.
+
+- Since 1.0.19 the navigation stream took the single sound thread, so opening navigation (which opens the directions stream, often with silence) stopped music for as long as the stream stayed open. Directions now play on their own thread and their own output (`RG Output`) while music keeps playing on its output, the way the radio's own CarPlay keeps the two apart.
+- The directions channel is taken only when the stream really carries sound, and is given back after 1.5 s of silence or 0.6 s without data, so an open but silent navigation stream no longer holds it or stops music.
+- The switch **原车导航音：开/关** and the `[guide]` log lines are unchanged; failures still fall back to the old path.
+- App version `61` / `1.0.20-beta-cn`; `31667039` software version letter `CX`; no new cold-start package.
+- Log upload over the network is not included yet.
+
 ## 1.0.19-beta-cn • Test build: the car's own directions channel
 
 **Test version.** Spoken navigation prompts can now use the car's own source for directions (information source 21, wave output `RG Output`, 16 kHz mono) with the car's navigation volume, the way the radio's own CarPlay plays them, instead of the assistant channel. Speech recognition answers also go there while the source is available. Calls, the microphone and everything else keep the old path.

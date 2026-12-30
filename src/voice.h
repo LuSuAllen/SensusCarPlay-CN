@@ -82,6 +82,19 @@ static int level=256;
 static unsigned waiting(int i) { Sound &s=area->sound[i]; return (__atomic_load_n(&s.in,__ATOMIC_ACQUIRE)-s.out)/(s.channels ? s.channels : 1); }
 static void drop(int i) { Sound &s=area->sound[i]; __atomic_store_n(&s.out,__atomic_load_n(&s.in,__ATOMIC_ACQUIRE),__ATOMIC_RELEASE); plays[i].on=false; }
 static unsigned part=Frames;                              // of the output's samples, written at a time
+static volatile int gBusy;                                // a guide prompt has an output of its own
+static bool guideBusy() { return __atomic_load_n(&gBusy,__ATOMIC_ACQUIRE)!=0; }
+// Anything audible in the last 40 ms of a stream. A navigation stream may be open with silence
+// for as long as the map is: that must not take the car's source for directions or stop music.
+static bool hasSound(int i) {
+    Sound &s=area->sound[i];
+    const unsigned c=s.channels;
+    if(!c || c>2 || !s.rate) return false;
+    const unsigned in=__atomic_load_n(&s.in,__ATOMIC_ACQUIRE),out=__atomic_load_n(&s.out,__ATOMIC_ACQUIRE);
+    const unsigned have=in>out ? (in-out)/c : 0,span=s.rate/25,n=have<span ? have : span;
+    for(unsigned k=0;k<n*c;k++) { const int v=s.data[(in-n*c+k)%Sound::Size]; if(v>128 || v<-128) return true; }
+    return false;
+}
 // Adds a stream to the mix, brought to the output's rate. It starts with 80 ms in hand, and again after a gap.
 static bool add(int i,int *mix,unsigned rate,int loud) {
     Sound &s=area->sound[i]; Play &p=plays[i];
@@ -115,7 +128,7 @@ static bool add(int i,int *mix,unsigned rate,int loud) {
 static void fill(short *out,unsigned rate) {
     static int mix[Frames*2];
     memset(mix,0,sizeof mix);
-    const bool voice=add(1,mix,rate,256);
+    const bool voice=!guideBusy() && add(1,mix,rate,256);
     const int low=area->sound[0].kind==1 ? 90 : 256;      // music is softer while somebody speaks
     if(voice) level=level>low+16 ? level-16 : low; else level=level<252 ? level+4 : 256;
     add(0,mix,rate,level);
@@ -169,16 +182,16 @@ static unsigned named(const wchar_t *what) {
     told=true;
     return found;
 }
-// A prompt of the phone's navigation (on the second stream, as directions) or speech, while the
-// car's own source for directions can be had: played on "RG Output" instead of the old way.
-// Speech is speechRecognition on the main stream; a call and the microphone keep the old path.
+// The assistant's speech (speechRecognition on the main stream) while the car's own source for
+// directions can be had: played on "RG Output" instead of the old way. A call and the microphone
+// keep the old path. The navigation prompts on the second stream are `startGuide` below, a thread
+// of their own, so that music on its output goes on while they play.
 static bool guideTake() {
-    if(!guide::enabled || !guide::ready() || guide::cooling() || area->sound[0].call) return false;
-    const Sound &a=area->sound[0],&d=area->sound[1];
-    const bool speech=a.on && a.kind==2 && !area->micRate && waiting(0)>1;
-    const bool direction=d.on && d.kind==3 && waiting(1)>1;
-    return speech || direction;
+    if(!guide::enabled || !guide::ready() || guide::cooling() || guideBusy() || area->sound[0].call) return false;
+    const Sound &a=area->sound[0];
+    return a.on && a.kind==2 && !area->micRate && waiting(0)>1;
 }
+static bool startGuide();
 // On the car's main output, or on the one for spoken directions over the radio. False: it does not work.
 static bool playOn(int type) {
     static short samples[Buffers][Frames*2]; static Header header[Buffers];
@@ -195,14 +208,15 @@ static bool playOn(int type) {
         const unsigned t=GetTickCount();
         while(!(*flags&Done) && (call ? apart() : main ? ours : infoOurs)) { if(GetTickCount()-t>3000) { ihu_log(L"[sound] the output has stopped taking anything"); good=false; goto done; } Sleep(3); }
         look(); check();
-        if(!call && guideTake()) break;                    // the car's own source for directions takes it
+        if(!call && guideTake()) break;                    // the assistant's speech goes the old way first
+        startGuide();                                      // directions go on their own output while this one goes on
         if(call) { if(!apart()) break; }
         else if(main) {
-            if(apart() || lendable() || guideTake()) break;
+            if(apart() || lendable()) break;
             if(!ours) break;                              // asking now would take it back from whoever has just got it
             if(GetTickCount()-asked>1000) { ask(resources); asked=GetTickCount(); if(!ours) break; }
         } else {
-            if(ours || !infoOurs || wanted) break;
+            if(ours || !infoOurs || wanted || guideBusy()) break;
             if(waiting(1)>1) idle=GetTickCount();
             if(GetTickCount()-idle>1500) break;
         }
@@ -299,7 +313,8 @@ next:
         if(!good) break;
         look();
         if(turnSeen!=turn) break;                         // the next one asks for itself
-        if(guideTake()) break;                            // the car's own source for directions takes it
+        if(guideTake()) break;                            // the assistant's speech goes the old way first
+        startGuide();                                     // directions go on their own output while this one goes on
         const unsigned now=GetTickCount();
         if(in!=s.in) { in=s.in; came=now; }
         if(!s.on) { if(!ended) ended=now|1; if(waiting(0)<2 || (int)(now-ended)>1000) break; }
@@ -337,18 +352,22 @@ next:
     ihu_log(L"[lent] over after %u parts, the car's sound is %s",written,ours ? L"ours" : L"another's");
     return good;
 }
-// The car's own source for directions (guide.h): asks for it when a prompt comes, writes the
-// prompt alone as the radio's own CarPlay does (16 kHz mono, RG Output), and gives it back when
-// the prompt ends. Music on the main stream stands still meanwhile (its samples are trimmed when
-// it goes on). False: the old way plays this prompt.
+// The assistant's speech on the main stream on the car's own source for directions (guide.h):
+// asks for it when a prompt comes, writes the prompt alone as the radio's own CarPlay does
+// (16 kHz mono, RG Output), and gives it back when the prompt ends. False: the old way plays it.
+struct UsingGuide {
+    UsingGuide() { __atomic_store_n(&gBusy,1,__ATOMIC_RELEASE); }
+    ~UsingGuide() { __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE); }
+};
 static bool playGuide() {
+    UsingGuide busy;
     static short samples[Buffers][Frames]; static int mixed[Frames*2]; static Header header[Buffers];
     Sound &a=area->sound[0],&d=area->sound[1];
     const unsigned turn=turnSeen,dev=named(L"RG Output");
-    if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); return false; }
+    if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); guide::refused(); return false; }
     const Format f={1,1,16000,32000,2,16,0};
     HANDLE out=0; int e=wOpen(&out,dev,&f,0,0,0);
-    if(e) { ihu_log(L"[guide] RG Output at 16000 Hz: %d; the prompt stays on the old way",e); return false; }
+    if(e) { ihu_log(L"[guide] RG Output at 16000 Hz: %d; the prompt stays on the old way",e); guide::refused(); return false; }
     if(!guide::ask()) { wClose(out); return false; }
     const unsigned asked=GetTickCount(); int r=0;
     while(!(r=guide::reply()) && GetTickCount()-asked<800 && turnSeen==turn) Sleep(10);
@@ -389,6 +408,75 @@ static bool playGuide() {
     ihu_log(L"[guide] %u ms of prompts were played on the car's source for directions",played*30);
     return good;
 }
+// The directions on the second stream while music goes on its own output: a thread of its own,
+// as the radio's own CarPlay keeps "Compress Audio Output" and "RG Output" apart. The main
+// output leaves sound[1] alone meanwhile (`fill`), and both outputs run at the same time.
+static unsigned guideTurn,guideDev;
+static void playGuideDirections(unsigned turn,unsigned dev) {
+    static short samples[Buffers][Frames]; static int mixed[Frames*2]; static Header header[Buffers];
+    Sound &a=area->sound[0],&d=area->sound[1];
+    if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); guide::refused(); return; }
+    const Format f={1,1,16000,32000,2,16,0};
+    HANDLE out=0; int e=wOpen(&out,dev,&f,0,0,0);
+    if(e) { ihu_log(L"[guide] RG Output at 16000 Hz: %d; the prompt stays on the old way",e); guide::refused(); return; }
+    if(!guide::ask()) { wClose(out); return; }
+    const unsigned asked=GetTickCount(); int r=0;
+    while(!(r=guide::reply()) && GetTickCount()-asked<800 && __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)==turn) Sleep(10);
+    if(r!=1 || __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn) {
+        ihu_log(L"[guide] the car's source for directions: %s; this prompt stays on the old way",r==1 ? L"over" : r==2 ? L"refused" : L"no answer in 800 ms");
+        guide::refused(); guide::give_back(); wClose(out); return;
+    }
+    ihu_log(L"[guide] the car's source for directions is ours after %u ms: the prompt is played there, music goes on",GetTickCount()-asked);
+    for(unsigned i=0;i<Buffers;i++) {
+        header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*2;
+        if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); wClose(out); guide::give_back(); return; }
+        header[i].flags|=Done;
+    }
+    unsigned played=0,lastData=GetTickCount()|1,lastLoud=lastData; bool good=true;
+    for(unsigned i=0;;i=(i+1)%Buffers) {
+        volatile DWORD *flags=&header[i].flags;
+        const unsigned t=GetTickCount();
+        while(!(*flags&Done)) { if(GetTickCount()-t>1000) { ihu_log(L"[guide] the output has stopped taking anything"); good=false; break; } Sleep(3); }
+        if(!good) break;
+        if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !guide::enabled || !guide::ready() || a.call) break;
+        const unsigned now=GetTickCount();
+        const bool direction=d.on && d.kind==3 && waiting(1)>1;
+        if(direction) lastData=now|1;
+        if(direction && hasSound(1)) lastLoud=now|1;
+        if(!direction && (int)(now-lastData)>600) break;   // the stream has gone
+        if((int)(now-lastLoud)>1500) break;                 // it is open, but only silence: give the source back
+        memset(mixed,0,sizeof mixed);
+        if(direction) add(1,mixed,16000,256);
+        for(unsigned n=0;n<Frames;n++) samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
+        *flags&=~(DWORD)Done;
+        if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] writing: %d",e); good=false; break; }
+        ++played;
+    }
+    wReset(out);
+    for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
+    wClose(out);
+    guide::give_back();
+    ihu_log(L"[guide] %u ms of prompts were played on the car's source for directions, music went on",played*30);
+}
+static DWORD guideWorker(void*) {
+    playGuideDirections(guideTurn,guideDev);
+    __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE);
+    return 0;
+}
+static bool startGuide() {
+    if(!guide::enabled || !guide::ready() || guide::cooling() || guideBusy() || area->sound[0].call) return false;
+    const Sound &d=area->sound[1];
+    if(!d.on || d.kind!=3 || waiting(1)<=1 || !hasSound(1)) return false;
+    int none=0;
+    if(!__atomic_compare_exchange_n(&gBusy,&none,1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return false;
+    const unsigned dev=named(L"RG Output");
+    if(dev==~0u) { ihu_log(L"[guide] no RG Output here: the prompt stays on the old way"); guide::refused(); __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE); return false; }
+    guideTurn=turnSeen; guideDev=dev;
+    HANDLE h=CreateThread(0,65536,guideWorker,0,0,0);
+    if(!h) { ihu_log(L"[guide] no thread for directions, error %u",GetLastError()); __atomic_store_n(&gBusy,0,__ATOMIC_RELEASE); return false; }
+    CloseHandle(h);
+    return true;
+}
 static volatile int again;                                // the driver has pressed a button for the phone: ask anew
 // Asks for the main sound. In the car it was given once and then refused for good, after another source had had it or
 // from the start (0.8.1, 0.10.0). So a refused one is asked for in other ways: after telling that we have stopped,
@@ -419,6 +507,7 @@ static DWORD run(void*) {
         look();
         if(before!=turnSeen) asks=0;
         if(guideTake() && playGuide()) continue;
+        startGuide();
         // Taken or given back on its own while something short was played is no news for the phone.
         if(lendable() && playLent()) continue;
         check();
@@ -434,7 +523,7 @@ static DWORD run(void*) {
         } else if(ours && (wanted || waiting(1)>1)) {
             failed=playOn(4) ? 0 : failed+1;
             if(!ours) { stopped(resources); if(wanted) { wanted=false; __atomic_store_n(&area->taken,area->taken+1,__ATOMIC_RELEASE); ihu_log(L"[sound] another source has the car's sound"); } }
-        } else if(!ours && waiting(1)>1 && askInfo) {
+        } else if(!ours && waiting(1)>1 && askInfo && !guideBusy()) {
             const int r=askInfo(resources)&255; const bool got=wait(infoOurs,300);
             ihu_log(L"[sound] asked for the second output: %d, it is %s",r,got ? L"ours" : L"not ours");
             if(got) { failed=playOn(3) ? 0 : failed+1; if(infoOurs && giveInfo) giveInfo(resources); infoOurs=0; } else { Sleep(200); drop(1); }
