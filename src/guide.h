@@ -199,17 +199,17 @@ static bool ask() {
     __atomic_store_n(&reply_,0,__ATOMIC_RELEASE);
     int r=with_mute((long)AppCarPlay,1,0,KindGuidance,0);
     ihu_log(L"[guide] asked the car for its source for directions: %d (0 is good)",r);
-    held_=r==0;
+    __atomic_store_n(&held_,r==0,__ATOMIC_RELEASE);
+    if(r) refused_at=GetTickCount()|1;
     return held_;
 }
 static int reply() { return __atomic_load_n(&reply_,__ATOMIC_ACQUIRE); }
 static void refused() { refused_at=GetTickCount()|1; }
 static void give_back() {
-    if(!held_) return;
-    held_=0;
+    if(!__atomic_exchange_n(&held_,0,__ATOMIC_ACQ_REL)) return;
     ihu_log(L"[guide] the source for directions is given back: %d",status_fn_p((long)AppCarPlay,0,0,KindGuidance));
 }
-static bool held() { return held_!=0; }
-static void again() { if(!enabled || hold) return; if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=2) __atomic_store_n(&state,0,__ATOMIC_RELEASE); }
+static bool held() { return __atomic_load_n(&held_,__ATOMIC_ACQUIRE)!=0; }
+static void again() { if(!enabled || hold) return; const int s=__atomic_load_n(&state,__ATOMIC_ACQUIRE); if(s==3 || s==4) __atomic_store_n(&state,0,__ATOMIC_RELEASE); }
 #endif
 }

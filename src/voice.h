@@ -98,7 +98,7 @@ static bool hasSound(int i) {
     return false;
 }
 // Adds a stream to the mix, brought to the output's rate. It starts with 80 ms in hand, and again after a gap.
-static bool add(int i,int *mix,unsigned rate,int loud) {
+static bool add(int i,int *mix,unsigned rate,int loud,unsigned frames) {
     Sound &s=area->sound[i]; Play &p=plays[i];
     if(p.turn!=s.turn) { p.turn=s.turn; p.on=p.trimmed=false; p.pos=0; }
     const unsigned c=s.channels,from=s.rate;
@@ -112,7 +112,7 @@ static bool add(int i,int *mix,unsigned rate,int loud) {
     // The phone's clock runs faster, or something held us up. Speech is never cut.
     if(s.kind==1 && have>from/2) { const unsigned cut=have-from*15/100; s.out+=cut*c; have-=cut; ++area->cuts; }
     const unsigned step=(from<<16)/rate;
-    for(unsigned k=0;k<part;k++) {
+    for(unsigned k=0;k<frames;k++) {
         if(have<2) { p.on=false; if(s.on) ++area->gaps; break; }
         const unsigned at=s.out; const int f=(int)(p.pos>>8);
         const int a=s.data[at%Sound::Size],b=s.data[(at+c)%Sound::Size],left=a+((b-a)*f>>8);
@@ -127,7 +127,7 @@ static bool add(int i,int *mix,unsigned rate,int loud) {
     }
     return true;
 }
-static void fill(short *out,unsigned rate) {
+static void fill(short *out,unsigned rate,unsigned frames) {
     static int mix[Frames*2];
     memset(mix,0,sizeof mix);
     // Directions played on their own output (guideBusy) are not mixed in here, or they would be
@@ -135,11 +135,11 @@ static void fill(short *out,unsigned rate) {
     // mixed as ever, and only real sound ducks: an open but silent navigation stream does not.
     bool voice;
     if(guideBusy()) voice=guideDucking();
-    else { const bool loud=hasSound(1); const bool added=add(1,mix,rate,256); voice=loud && added; }
+    else { const bool loud=hasSound(1); const bool added=add(1,mix,rate,256,frames); voice=loud && added; }
     const int low=area->sound[0].kind==1 ? 90 : 256;      // music is softer while somebody speaks
     if(voice) level=level>low+16 ? level-16 : low; else level=level<252 ? level+4 : 256;
-    add(0,mix,rate,level);
-    for(unsigned i=0;i<part*2;i++) out[i]=(short)(mix[i]>32767 ? 32767 : mix[i]<-32768 ? -32768 : mix[i]);
+    add(0,mix,rate,level,frames);
+    for(unsigned i=0;i<frames*2;i++) out[i]=(short)(mix[i]>32767 ? 32767 : mix[i]<-32768 ? -32768 : mix[i]);
 }
 // ---- playing
 static int (*wOpen)(HANDLE*,unsigned,const Format*,DWORD,DWORD,DWORD),(*wPrepare)(HANDLE,Header*,unsigned),(*wUnprepare)(HANDLE,Header*,unsigned),(*wWrite)(HANDLE,Header*,unsigned),(*wReset)(HANDLE),(*wClose)(HANDLE);
@@ -227,7 +227,7 @@ static bool playOn(int type) {
             if(waiting(1)>1) idle=GetTickCount();
             if(GetTickCount()-idle>1500) break;
         }
-        fill(samples[i],tries[k]);
+        fill(samples[i],tries[k],Frames);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[sound] writing: %d",e); good=false; break; }
         ++written;
@@ -339,7 +339,7 @@ next:
         // The phone sends all the time. Without this the radio would stay quiet when the receiver has gone.
         if(now-came>silent) { ihu_log(L"[lent] nothing comes from the phone"); wanted=false; break; }
         if(!(*flags&Done)) { Sleep(3); i=(i+Buffers-1)%Buffers; continue; }
-        fill(mixed,rate);
+        fill(mixed,rate,part);
         for(unsigned n=0;n<part;n++) if(c==2) { samples[i][2*n]=mixed[2*n]; samples[i][2*n+1]=mixed[2*n+1]; } else samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] writing: %d",e); good=false; break; }
@@ -380,19 +380,20 @@ static bool playGuide() {
     while(!(r=guide::reply()) && GetTickCount()-asked<800 && turnSeen==turn) Sleep(10);
     if(r!=1 || turnSeen!=turn) {
         ihu_log(L"[guide] the car's source for directions: %s; this prompt stays on the old way",r==1 ? L"over" : r==2 ? L"refused" : L"no answer in 800 ms");
-        guide::refused(); guide::give_back(); wClose(out); return false;
+        if(r!=1) guide::refused();
+        guide::give_back(); wClose(out); return false;
     }
     ihu_log(L"[guide] the car's source for directions is ours after %u ms: the prompt is played there",GetTickCount()-asked);
     for(unsigned i=0;i<Buffers;i++) {
         header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*2;
-        if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); wClose(out); guide::give_back(); return false; }
+        if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); guide::refused(); wClose(out); guide::give_back(); return false; }
         header[i].flags|=Done;
     }
     unsigned played=0,ended=0; bool good=true;
     for(unsigned i=0;;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
         const unsigned t=GetTickCount();
-        while(!(*flags&Done)) { if(GetTickCount()-t>1000) { ihu_log(L"[guide] the output has stopped taking anything"); good=false; break; } Sleep(3); }
+        while(!(*flags&Done)) { if(GetTickCount()-t>1000) { ihu_log(L"[guide] the output has stopped taking anything"); good=false; guide::refused(); break; } Sleep(3); }
         if(!good) break;
         look();
         if(turnSeen!=turn || !guide::enabled || !guide::ready()) break;
@@ -401,8 +402,8 @@ static bool playGuide() {
         const bool direction=d.on && d.kind==3 && waiting(1)>1;
         if(!speech && !direction) { if(!ended) ended=now|1; if((int)(now-ended)>400) break; }
         memset(mixed,0,sizeof mixed);
-        if(direction) add(1,mixed,16000,256);
-        if(speech) add(0,mixed,16000,256);
+        if(direction) add(1,mixed,16000,256,Frames);
+        if(speech) add(0,mixed,16000,256,Frames);
         for(unsigned n=0;n<Frames;n++) samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] writing: %d",e); good=false; break; }
@@ -432,19 +433,20 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
     while(!(r=guide::reply()) && GetTickCount()-asked<800 && __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)==turn) Sleep(10);
     if(r!=1 || __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn) {
         ihu_log(L"[guide] the car's source for directions: %s; this prompt stays on the old way",r==1 ? L"over" : r==2 ? L"refused" : L"no answer in 800 ms");
-        guide::refused(); guide::give_back(); wClose(out); return;
+        if(r!=1) guide::refused();
+        guide::give_back(); wClose(out); return;
     }
     ihu_log(L"[guide] the car's source for directions is ours after %u ms: the prompt is played there, music goes on",GetTickCount()-asked);
     for(unsigned i=0;i<Buffers;i++) {
         header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*2;
-        if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); wClose(out); guide::give_back(); return; }
+        if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] buffer: %d",e); guide::refused(); wClose(out); guide::give_back(); return; }
         header[i].flags|=Done;
     }
     unsigned played=0,lastData=GetTickCount()|1,lastLoud=lastData,lastHeard=0; bool good=true;
     for(unsigned i=0;;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
         const unsigned t=GetTickCount();
-        while(!(*flags&Done)) { if(GetTickCount()-t>1000) { ihu_log(L"[guide] the output has stopped taking anything"); good=false; break; } Sleep(3); }
+        while(!(*flags&Done)) { if(GetTickCount()-t>1000) { ihu_log(L"[guide] the output has stopped taking anything"); good=false; guide::refused(); break; } Sleep(3); }
         if(!good) break;
         if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !guide::enabled || !guide::ready() || a.call) break;
         const unsigned now=GetTickCount();
@@ -458,7 +460,7 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
         // the gaps between chunks so that the level does not flutter; silence never ducks.
         __atomic_store_n(&gDucking,lastHeard && (int)(now-lastHeard)<150 ? 1 : 0,__ATOMIC_RELEASE);
         memset(mixed,0,sizeof mixed);
-        if(direction) add(1,mixed,16000,256);
+        if(direction) add(1,mixed,16000,256,Frames);
         for(unsigned n=0;n<Frames;n++) samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] writing: %d",e); good=false; break; }
