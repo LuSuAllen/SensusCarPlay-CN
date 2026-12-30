@@ -343,6 +343,35 @@ bash tests/run.sh
 * **AOA 探测 / 有线 CarLife+**：目前只是技术验证，不发送 CarLife 协议、不会显示手机画面；请将 `aoaprobe.txt` 反馈以决定下一步。手机在 AOA 配件模式下不能当 U 盘使用，日志只能先在车机内，插 U 盘后点击「保存到 U 盘」导出。参考项目 `SensusAndroidAutoPlus`（aaayd，GPL-3.0）仅供思路与接口核对，未直接复制其代码。
 * **其它车型：** 请告知 IHU 版本与日志中“the radio's CarPlay is another one”的校验值；请勿上传车机文件。
 
+## 参与改进（欢迎车友/朋友一起动手）
+
+这个项目不少改动都借助了 AI。如果你或身边懂一点编程的朋友愿意帮忙修 Bug、补功能、验证新车型、整理文档，不需要车在身边，也不一定要自己写代码：把提示词整篇复制给 Codex / ChatGPT / Claude Code 等 AI 编程 Agent，它会按仓库规范在你的 Fork 里优先开一个新分支，复现问题、改代码、跑本地验证，然后帮你提交 Pull Request（PR）。
+
+**完整提示词：** [docs/ai-contributor-prompt.md](docs/ai-contributor-prompt.md)（打开后整篇复制，最后一节填上要修的问题或要做的功能）
+
+也可以直接对 AI 说：
+
+```text
+请读取本仓库的 docs/ai-contributor-prompt.md，按其中的要求完成下面的任务：<在这里写要修的问题或要加的功能>
+```
+
+**流程：**
+
+1. AI 按提示词在仓库里复现、修改并本地验证，给出验证证据；
+2. AI 会先 Fork 主仓库，在**你自己的 Fork 里开新分支**并推送改动（主仓库只有 `main`，由 LuSuAllen 一人维护；不需要在主仓库开分支，也不要直接推 `main`）；
+3. 在 GitHub 上从你的 Fork 分支向 `LuSuAllen/SensusCarPlay-CN` 的 `main` 提交 PR，写清问题、改法、测试输出和是否上过真车；
+4. **审核通过后才会合并到 `main`**：由 LuSuAllen 审核 PR 并决定是否合并。合并只看代码、验证证据和风险，不看关系；有价值的修改都会保留贡献者署名和感谢。
+
+**审核时重点看：**
+
+* 改 QML 必须通过 `python tests/qml51.py`（车机是 Qt 5.1.1），不能破坏现有构建和测试；
+* 保留本分支既有特性（中文界面、磁贴与车况卡片等），不要在对齐上游时覆盖掉；
+* 不修改 `app.conf` 版本号、`spappstore.json`、安装包等发布资产（除非任务本身就是发布）；
+* 不提交车机私有文件、固件、VBF、日志、DLL 或任何账号密钥；
+* 涉及真车刷写的改动要写清验证情况和风险，未经车主同意不得操作真实车辆。
+
+遇到问题请在 GitHub Issue 里贴日志和复现步骤（先自行检查并删除个人隐私/车辆信息）。不熟悉 Git 的朋友也可以直接把 diff 或改好的文件交给维护者整理 PR。
+
 ## 许可
 
 [GNU General Public License v3.0 or later](LICENSE)，按相同许可和附带源码的方式使用、修改和分发，不附带担保。
