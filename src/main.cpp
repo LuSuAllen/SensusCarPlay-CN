@@ -167,12 +167,14 @@ public:
   }
   void readStatus() {
     const DWORD now=GetTickCount();
-    if(running>1 || now-readAt<500) return;
+    if(running==2 || running==4 || now-readAt<500) return;
     readAt=now;
     const check::Status s=shared::area ? shared::area->status : check::Status{};
     if(s.magic==check::Magic && (s.run!=seen.run || s.ms!=seen.ms || s.step!=seen.step)) {
       const bool first=!seen.magic;
-      seen=s; changedAt=now; publish();
+      seen=s;
+      if(manualExport && !seen.exported) seen.exported=manualExport;
+      changedAt=now; publish();
       if(s.step==check::StepDone) state(2); else if(running!=1 && !first) state(1);
     }
     if(running==1 && now-changedAt>15000) state(3);
@@ -181,6 +183,12 @@ public:
   int blue=0; DWORD blueAt=0; unsigned blueBeat=0; bool wiredAfterBlue=false;
   void readBlue() {
     if(!shared::area) return;
+    auto cable=[&] {
+      wiredAfterBlue=false;
+      ihu_log(L"[host] the wireless test is over: connecting by cable");
+      onProbe(1);
+    };
+    if(wiredAfterBlue && blue!=1 && running!=1) { cable(); return; }
     auto &b=shared::area->blue;
     if(blue!=1) { if(blue || !b.beat || b.done) return; blue=1; blueAt=GetTickCount(); }      // one that an earlier window has started
     if(b.beat!=blueBeat) { blueBeat=b.beat; blueAt=GetTickCount(); }
@@ -188,7 +196,7 @@ public:
     if(blue==1 && running>1) b.stop=1;
     set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("far",(int)b.far);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
-    if(blue!=1 && wiredAfterBlue && running!=1) { wiredAfterBlue=false; ihu_log(L"[host] the wireless test is over: connecting by cable"); onProbe(1); }
+    if(blue!=1 && wiredAfterBlue && running!=1) cable();
   }
   // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   void watch() {
@@ -199,6 +207,7 @@ public:
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
+  int manualExport=0;
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; bool phone=false;
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
@@ -246,7 +255,7 @@ public:
       return;
     }
     if(what==12) {
-      if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base); showAoa(); }
+      if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { manualExport=0; set("exported",0); aoaprobe::start(g_base); showAoa(); }
       else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
       return;
     }
@@ -270,7 +279,8 @@ public:
     if(what==2) {
       if(!stick::found()) { ihu_log(L"[host] report not saved: no stick"); set("stickReady",0); return; }
       const int saved=(int)stick::run(g_base); ihu_log(L"[host] report saved: %d",saved);
-      set("exported",saved==2 ? 0 : saved); set("stickReady",stick::found() ? 1 : 0);
+      manualExport=saved==2 ? 0 : saved;
+      set("exported",manualExport); set("stickReady",stick::found() ? 1 : 0);
       return;
     }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
@@ -292,8 +302,10 @@ public:
       if(running==1 || (!running && shared::area && shared::area->status.step && shared::area->status.step!=check::StepDone)) return;
       ihu_log_end();
       const unsigned left=wipe::run(g_base);
-      if(shared::area) { shared::clear(); memset(shared::area->sound,0,sizeof shared::area->sound); memset(shared::area->mic,0,sizeof shared::area->mic); shared::area->status=check::Status{}; }
-      seen=check::Status{};
+      if(shared::area) { shared::clear(); memset(shared::area->sound,0,sizeof shared::area->sound); memset(shared::area->mic,0,sizeof shared::area->mic); memset(&shared::area->blue,0,sizeof shared::area->blue); shared::area->status=check::Status{}; }
+      seen=check::Status{}; manualExport=0;
+      blue=0; wiredAfterBlue=false;
+      set("blue",0); set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("far",0);
       publish(); state(0);
       set("wiped",left ? 2 : 1);
       return;
@@ -301,7 +313,7 @@ public:
     if((what!=1 && what!=5) || running==1) return;
     const bool air=what==5;
     leftAlone=false;
-    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
+    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false; manualExport=0;
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
