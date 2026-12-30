@@ -104,6 +104,16 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
          knocks===1 ? "iPhone 通过 Wi-Fi 呼叫了我们，但我们的应答没有回去。" : far>=4 ? "iPhone 同意连接，但没能连上我们。" : far>=2 ? "已在热点上找到 iPhone，但它没有同意连接。" : far===1 ? "热点上有设备应答，但没有带 CarPlay 的 iPhone。" : "热点上没有任何东西应答车机。")+(exported===1 ? " 日志已保存到 U 盘。" : " 可将日志保存到 U 盘。"))
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
     onRunningChanged: sure=0
+    // Cable invite answered (HTTP 2xx) but the phone never opened 52100: after ~20 s suggest replug (CN #2 / upstream #30).
+    property int connectWait: 0
+    property bool inviteStuck: running===1 && blue!==1 && !now && !joined && asked>=200 && asked<300
+    Timer {
+        running: root.inviteStuck
+        interval: 1000
+        repeat: true
+        onTriggered: root.connectWait = root.connectWait + 1
+        onRunningChanged: if (!running) root.connectWait = 0
+    }
     signal wantsFullScreen()
     signal probe(int what)
     property bool over: running>1
@@ -114,6 +124,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                        now ? (mainError ? "iPhone 已连接，但中控画面不工作，请停止并保存日志。" : "iPhone 已连接。") :
                        live ? "iPhone 已断开，请重新插线或停止接收器。" :
                        joined ? "iPhone 正在连接，请解锁并允许 CarPlay。" :
+                       inviteStuck && connectWait>=20 ? "iPhone 已应答但未连上。请拔掉数据线再插上，并先打开本应用再插线。" :
                        phone ? "正在呼叫 iPhone，请解锁并允许 CarPlay。" :
                                "现在请解锁 iPhone 并插上数据线。") :
         "请拔下 iPhone，然后点“连接”。"
@@ -152,7 +163,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
             far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
         running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "画面、声音与仪表地图已就绪。" :
-            step<2 ? "正在准备接收器，请稍候。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
+            step<2 ? "正在准备接收器，请稍候。" :
+            inviteStuck && connectWait>=20 ? "iPhone 已应答但未连上接收器。请拔掉数据线再插上；也可先点连接、再插已解锁的 iPhone。" :
+            "请解锁 iPhone，并允许 CarPlay 连接。") :
         running===2 ? (problem ? "接收器无法启动，请重新连接；若仍不行，请打开工程模式保存日志。" :
             live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
         homeError ? "连接意外停止，请点下方按钮重试；若仍不行，请在工程模式保存日志。" :
