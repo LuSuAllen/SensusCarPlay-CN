@@ -449,17 +449,22 @@ static void playGuideDirections(unsigned turn,unsigned dev) {
         if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !guide::enabled || !guide::ready() || a.call) break;
         const unsigned now=GetTickCount();
         const bool direction=d.on && d.kind==3 && waiting(1)>1;
-        const bool heard=direction && hasSound(1);
         if(direction) lastData=now|1;
-        if(heard) { lastLoud=now|1; lastHeard=now|1; }
         if(!direction && (int)(now-lastData)>600) break;   // the stream has gone
-        if((int)(now-lastLoud)>1500) break;                 // it is open, but only silence: give the source back
-        // The main output ducks the music while directions are really heard, holding briefly over
-        // the gaps between chunks so that the level does not flutter; silence never ducks.
-        __atomic_store_n(&gDucking,lastHeard && (int)(now-lastHeard)<150 ? 1 : 0,__ATOMIC_RELEASE);
         memset(mixed,0,sizeof mixed);
         if(direction) add(1,mixed,16000,256);
         for(unsigned n=0;n<Frames;n++) samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
+        bool loud=false;
+        for(unsigned n=0;n<Frames;n++) {
+            const int v=samples[i][n]<0 ? -samples[i][n] : samples[i][n];
+            if(v>128) loud=true;
+        }
+        const unsigned heard=GetTickCount()|1;
+        if(loud) { lastLoud=heard; lastHeard=heard; }
+        if((int)(heard-lastLoud)>1500) break;               // it is open, but only silence: give the source back
+        // The main output ducks the music while directions are really heard, holding briefly over
+        // the gaps between chunks so that the level does not flutter; silence never ducks.
+        __atomic_store_n(&gDucking,lastHeard && (int)(heard-lastHeard)<150 ? 1 : 0,__ATOMIC_RELEASE);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[guide] writing: %d",e); good=false; break; }
         ++played;

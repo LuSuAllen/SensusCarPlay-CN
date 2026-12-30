@@ -52,6 +52,9 @@ static status_fn status_fn_p;
 static HANDLE rx, dispatch, made;
 static int state, reply_, hold;                       // state 0: not begun, 1: starting, 2: ready, 3: it does not work, 4: closed. reply 1: permitted, 2: denied
 static int held_;                                      // the source is asked for or ours
+static bool built;                                     // our IPI_ExternalInterface was constructed already
+static volatile int dispatching;                       // the event handler loop is running
+static volatile int receiving;                         // the answer thread is running
 static unsigned refused_at;
 
 static void marker(wchar_t *w) { wsprintfW(w, L"%sdata\\guide.try", g_base); }
@@ -100,14 +103,17 @@ static DWORD events(void *unused) {                   // the event handler is ma
     (void)unused;
     event_ctor(dispatcher,0);
     if(dispatcher[116]) { __atomic_store_n(&state,3,__ATOMIC_RELEASE); SetEvent(made); return 0; }
+    __atomic_store_n(&dispatching,1,__ATOMIC_RELEASE);
     SetEvent(made);
     event_loop(dispatcher);
+    __atomic_store_n(&dispatching,0,__ATOMIC_RELEASE);
     if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=4) __atomic_store_n(&state,3,__ATOMIC_RELEASE);
     return 0;
 }
 static DWORD receive(void *unused) {
     (void)unused;
     loop(iface);
+    __atomic_store_n(&receiving,0,__ATOMIC_RELEASE);
     if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=4) __atomic_store_n(&state,3,__ATOMIC_RELEASE);
     return 0;
 }
@@ -144,19 +150,31 @@ static int begin() {
         ihu_log(L"[guide] the car's library is another than the one that was read (an IHU 3.2's): nothing of it is touched");
         return 0;
     }
-    if(owner()) { ihu_log(L"[guide] the program has an end in the car's library already: it is not replaced"); return 0; }
+    if(owner() && !(built && owner()==(void*)iface)) { ihu_log(L"[guide] the program has an end in the car's library already: it is not replaced"); return 0; }
     if(*receiver_now) { ihu_log(L"[guide] somebody in the program hears the HMI manager's answers already: left alone"); return 0; }
     mark(1);                                             // from here on memory of ours is the library's
-    made=CreateEventW(0,1,0,0);
-    dispatch=made ? thread(L"guide events",events,65536,251) : 0;
-    if(!dispatch || WaitForSingleObject(made,5000)!=0 || __atomic_load_n(&state,__ATOMIC_ACQUIRE)==3) { ihu_log(L"[guide] the event handler does not start"); return 0; }
-    ctor(iface,8192,8192); attach(iface,dispatcher); init(iface);
+    if(!built) {
+        made=CreateEventW(0,1,0,0);
+        dispatch=made ? thread(L"guide events",events,65536,251) : 0;
+        if(!dispatch || WaitForSingleObject(made,5000)!=0 || __atomic_load_n(&state,__ATOMIC_ACQUIRE)==3) {
+            ihu_log(L"[guide] the event handler does not start");
+            if(dispatch && __atomic_load_n(&state,__ATOMIC_ACQUIRE)==3) { CloseHandle(dispatch); dispatch=0; }
+            if(!dispatch && made) { CloseHandle(made); made=0; }
+            return 0;
+        }
+        ctor(iface,8192,8192); attach(iface,dispatcher); init(iface);
+        built=true;
+    }
+    if(!__atomic_load_n(&dispatching,__ATOMIC_ACQUIRE)) { ihu_log(L"[guide] the event handler has ended: it is not restarted"); return 0; }
     if(owner()!=(void*)iface || !iface[33] || iface[32]!=8192) { ihu_log(L"[guide] the end in the car's library is not as it was read: %x %x",iface[32],iface[33]); return 0; }
     if(!(nav=nav_instance())) { ihu_log(L"[guide] no way to the car's programs"); return 0; }
     int r=connect(nav),is=connected(nav);
     ihu_log(L"[guide] connected to the car's programs: %d, %d",r,is);
     if(is!=1) return 0;
-    if(!(rx=thread(L"guide answers",receive,65536,251))) return 0;
+    if(!__atomic_load_n(&receiving,__ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&receiving,1,__ATOMIC_RELEASE);
+        if(!(rx=thread(L"guide answers",receive,65536,251))) { __atomic_store_n(&receiving,0,__ATOMIC_RELEASE); return 0; }
+    }
     receiver_ctor(receiver);
     memcpy(receiver_calls,(void*)(size_t)receiver[0],sizeof receiver_calls);
     receiver_calls[2]=(unsigned int)(size_t)on_sound_out;      // its third call: the state of a sound source
