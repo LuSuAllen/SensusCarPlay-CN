@@ -216,16 +216,21 @@ public:
     const unsigned area=currentArea();
     return shared::area && shared::area->status.now && (area==shared::Whole || area==shared::Tile);
   }
-  // The free part below the radio's banner is usually 748 x 397. Fit the complete
-  // 748 x 480 view, and give QML the very same rectangle for the two fingers.
+  // As wide as the tile, below a title of the radio's own size (shared.h). In a tile of another shape the whole picture is fitted
+  // into the part where the radio leaves us the touches.
   void position(bool tile) {
-    int w=place.w,h=place.h;
+    int w=place.w,h=place.h,y=0;
     if(tile) {
-      if(w*shared::TileHeight>h*shared::MainWidth) w=h*shared::MainWidth/shared::TileHeight;
-      else h=w*shared::TileHeight/shared::MainWidth;
-      set("videoWidth",w); set("videoHeight",h);
+      const int high=w*shared::TileHeight/shared::MainWidth,top=banner+place.h-high;
+      if(top>=60 && top<=banner && top+high*shared::TileTop/shared::TileHeight+1>=banner) { h=high; y=top-banner; }
+      else {
+        if(w*shared::TileHeight>h*shared::MainWidth) w=h*shared::MainWidth/shared::TileHeight;
+        else h=w*shared::TileHeight/shared::MainWidth;
+        y=(place.h-h)/2;
+      }
+      set("videoWidth",w); set("videoHeight",h); set("videoY",y);
     }
-    const int x=(place.w-w)/2,y=(place.h-h)/2;
+    const int x=(place.w-w)/2;
     hw::where=hw::Rect{place.x+x,SCREEN_H-place.y-y-h,w,h};
     hw::tile.put(tile);
     set("tileVideo",tile);
@@ -467,7 +472,7 @@ private:
       if (visible) {
         place = l;
         if (shared::area && (l.state == TILE || l.state == FULL)) shared::area->moved = GetTickCount()|1;
-        int banner = 0;                                  /* there the unit takes the touches: room for a title */
+        banner = 0;                                      /* there the unit takes the touches: room for a title */
         if (l.state == TILE && l.free_y > l.y && l.free_y < l.y + l.h) { banner = l.free_y - l.y; place.y += banner; place.h -= banner; }
         if (place.w > SCREEN_W) place.w = SCREEN_W;
         if (place.h > SCREEN_H) place.h = SCREEN_H;
@@ -493,7 +498,7 @@ private:
   }
 
   QQuickView *view;
-  Layout last, place;
+  Layout last, place; int banner = 0;
   bool shown;
   int described;                                         /* the tile's text: 0 to be given, 1 given, 2 cleared */
   unsigned frames;

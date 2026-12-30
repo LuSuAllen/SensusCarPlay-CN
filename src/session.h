@@ -235,7 +235,7 @@ static void display(Node *to,bool map) {
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
         const unsigned h=i ? (unsigned)shared::TileHeight : high;
         Node *v=w.add(areas,area(0,0,wide,h));
-        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,h));
+        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : i ? area(0,shared::TileTop,wide,h-shared::TileTop) : area(0,0,wide,h));
         w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
@@ -602,7 +602,7 @@ static void viewConfig(const u8 *header) {
     }
     resize.geometry=0;
     if(r.x==0 && r.y==0 && r.w==shared::MainWidth && r.width==shared::MainWidth) {
-        if(r.h==shared::TileHeight) resize.geometry=shared::Tile;
+        if(r.h>shared::TileHeight-2.f && r.h<shared::TileHeight+2.f) resize.geometry=shared::Tile;      // the phone made 481 of 480 (logi64)
         if(r.h==shared::MainHeight) resize.geometry=shared::Whole;
     }
     if(!resize.pending && shared::area->confirmed==shared::Unknown && resize.geometry==shared::Whole) {

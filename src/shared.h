@@ -9,7 +9,9 @@ struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,
 // App -> receiver: the place granted by the radio. Receiver -> app: the phone's confirmed area.
 // Hidden in 'confirmed' means the regular, full-only session. Unknown keeps full
 // video available, but we cannot yet tell which rectangle would get a touch.
-enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, TileHeight=480, MainWidth=748, MainHeight=856 };
+// The open tile is 748 x 576. The radio takes the touches in its upper 179 lines, but a title like those of its own tiles needs only 72.
+// So the picture is as wide as the tile and 504 high, and the phone keeps all that can be touched out of its upper 107 lines (session.h).
+enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, TileHeight=504, TileTop=107, MainWidth=748, MainHeight=856 };
 struct Area {
     enum : unsigned { MicSize=1u<<14 };
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
