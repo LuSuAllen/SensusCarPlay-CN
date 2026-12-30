@@ -349,7 +349,7 @@ property string guideNoteText: !nativeHost ? "" :
                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
                     width: saveLabel.width; height: 44
                     Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: root.stickReady ? "#7C96A7" : "#4f6573"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
-                    MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1; onClicked: root.probe(2) }
+                    MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1 && libraries!==1; onClicked: root.probe(2) }
                 }
                 Item {
                     id: verItem
@@ -537,7 +537,7 @@ property string guideNoteText: !nativeHost ? "" :
                             text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exported===1 ? "已保存" : exported===3 ? "保存失败·重试" : (stickReady ? "保存日志到 U 盘" : "未检测到 U 盘")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
-                            enabled: index===0 ? true : index===1 ? root.stickReady===1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                            enabled: libraries!==1 && (index===0 ? true : index===1 ? root.stickReady===1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1)
                             onClicked: {
                                 if(index===3) root.probe(5);
                                 else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);

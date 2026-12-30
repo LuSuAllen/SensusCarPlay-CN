@@ -23,6 +23,13 @@ static unsigned run(const wchar_t *base) {
         stay=L"music-old"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i]) continue;
+        // The direction channel switch and the marker that the HMI's source list was learnt
+        stay=L"guide-off"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
+        stay=L"choice.bin"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
         wsprintfW(path,L"%sdata\\%s",base,entry.cFileName);
         if(!DeleteFileW(path)) ++left;
     } while(FindNextFileW(h,&entry));

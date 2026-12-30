@@ -213,12 +213,6 @@ static void tellStart() {
     m.four(2,net.port); m.word(3,net.mac); m.word(4,net.id); m.word(5,"950.7.1");
     m.send();
     ihu_log(L"[bluetooth] the phone is told to begin: port %u, %u addresses, try %u",net.port,net.ips,tries_+1);
-    for(U i=0;i<net.ips;i++) {
-        wchar_t w[16]; U k=0;
-        while(k<15 && net.ip[i][k]) { w[k]=(wchar_t)(unsigned char)net.ip[i][k]; k++; }
-        w[k]=0;
-        ihu_log(L"[bluetooth]   address %u: %s",i+1,w);
-    }
     startedAt=GetTickCount()|1; toldAll=net.all; toldWay=net.way ? 1 : 0; reach(Started);
 }
 static void down();
