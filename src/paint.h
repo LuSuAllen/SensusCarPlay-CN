@@ -4,9 +4,9 @@ namespace hw {
 // texture even between decoder callbacks since Qt clears its framebuffer.
 static Rect where;                                       // of the picture, from the lower left corner
 static Counter broken,tile,across;                       // across: how much of the width is shown (shared.h)
-static U paint() {
+static U paint(bool show) {
     static U program, tex[2], width, height;
-    bool playing=motion.active.get() && !source.paused() && !broken.get() && where.w>0 && where.h>0;
+    bool playing=motion.active.get() && motion.takes.get() && !broken.get();
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
     if(!lib) return 120;
@@ -121,7 +121,9 @@ static U paint() {
     static const float corners[]={-1,-1,1,-1,-1,1,1,1};
     BindBuffer(array,0); EnableVertexAttribArray(0);
     VertexAttribPointer(0,2,0x1406,0,0,corners);
-    Viewport(where.x,where.y,where.w,where.h); DrawArrays(5,0,4);
+    // Keep the latest texture while waiting for the phone to match the radio.
+    const bool draw=show && where.w>0 && where.h>0;
+    if(draw) { Viewport(where.x,where.y,where.w,where.h); DrawArrays(5,0,4); }
     U error=GetError();
     BindBuffer(array,attr[5]); VertexAttribPointer(0,attr[1],attr[3],attr[4],attr[2],ptr);
     if(!attr[0]) DisableVertexAttribArray(0);
@@ -132,7 +134,7 @@ static U paint() {
     Viewport(viewport[0],viewport[1],viewport[2],viewport[3]);
     if(error) return error;
     if(upload) {
-        motion.drawn.put(motion.drawn.get()+1);
+        if(draw) motion.drawn.put(motion.drawn.get()+1);
         motion.ready.put(0);
     }
     return 0;

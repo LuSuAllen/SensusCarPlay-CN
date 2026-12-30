@@ -103,7 +103,7 @@ alignas(8) static unsigned char work[projection::LiveInput::Room+projection::Que
 static projection::LiveInput input(work);
 static bool resumed=true;
 static bool never() { return false; }
-static bool mainPaused() { if(watching.get()) return false; resumed=true; return true; }
+static bool mainPaused() { if(hw::motion.takes.get()) return false; resumed=true; return true; }
 static void mainWant() { shared::area->wantMain=1; }
 static const hw::Byte *mainPeek(hw::U &n,hw::U &w,hw::U &h,bool) {
   if(resumed) { resumed=false; input.attach(shared::area); mainWant(); }
@@ -233,14 +233,19 @@ public:
   void watch() {
     const unsigned confirmed=currentArea();
     const bool tile=last.state==TILE && confirmed==shared::Tile;
-    const bool fits=tile || (last.state==FULL && confirmed!=shared::Tile);
-    const bool on=shared::area && running==1 && shown && fits && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const auto video=shared::mainVideo(!live ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
     // How much of the picture is shown, and what a touch at the right edge stands for. A phone without areas uses all of it
     const int across=tile || (shared::area && shared::area->status.mainWidth==shared::Canvas && shared::area->across==shared::Canvas) ? shared::Canvas : shared::MainWidth;
     if(across!=touchWide) { touchWide=across; hw::across.put(across); set("touchWide",across); }
-    if(shown && (on && tile)!=(hw::tile.get()!=0)) position(on && tile);
-    if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
-    if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
+    if(shown && (video.show && tile)!=(hw::tile.get()!=0)) position(video.show && tile);
+    hw::motion.takes.put(video.decode);
+    if(video.show!=(watching.get()!=0)) {
+      watching.put(video.show);
+      set("playing",video.show);
+      view->as<QQuickWindow>()->update();
+      ihu_log(video.show ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get());
+    } else if(video.decode && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
@@ -481,6 +486,7 @@ private:
         set("banner", banner);
         set("full", l.state == FULL);
         position(l.state==TILE && currentArea()==shared::Tile);
+        if(shown) watch();   // gate touch and drawing before the next timer tick
       }
     }
     if(shared::area && !whole.moving)
@@ -515,7 +521,7 @@ static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
     case 2: t->onFrame(); break;
     case 3: t->onFull(); break;
     case 4: t->onProbe(*(int*)a[1]); break;
-    case 5: if(const unsigned e=hw::paint()) if(!hw::broken.get()) { hw::broken.put(e); ihu_log(L"[host] the picture cannot be drawn: %u",e); } break;
+    case 5: if(const unsigned e=hw::paint(watching.get()!=0)) if(!hw::broken.get()) { hw::broken.put(e); ihu_log(L"[host] the picture cannot be drawn: %u",e); } break;
   }
 }
 

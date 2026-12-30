@@ -15,6 +15,13 @@ struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,
 // screen too: smaller icons and bar (its own log, logi68). So the picture for the tile is made larger, 912 x 484, and drawn smaller, in the same
 // shape. Canvas: the width of the picture that holds both; the whole screen takes the left 748 of it, and is drawn line for line.
 enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=912, TileHeight=484, MainWidth=748, MainHeight=856 };
+// Keep decoding during a visible resize, but present only the agreed rectangle.
+struct MainVideo { bool decode,show; };
+static inline MainVideo mainVideo(unsigned place,unsigned confirmed) {
+    if(place==Whole) return {true,confirmed!=Tile};
+    if(place==Tile) return {confirmed==Whole || confirmed==Tile,confirmed==Tile};
+    return {false,false};
+}
 struct Area {
     enum : unsigned { MicSize=1u<<14 };
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
