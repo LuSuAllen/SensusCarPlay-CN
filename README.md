@@ -13,7 +13,7 @@
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.17-beta-cn`，基于上游 `1.0.12-beta`（提交 `70811b8`），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示；1.0.17 修复 AOA 探测日志写入 0 字节的问题，并在未检测到 U 盘时禁用保存按钮、导出时跳过空文件。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.18-beta-cn`，基于上游 `1.0.16-beta`（提交 `00cf323`），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示；1.0.17 修复 AOA 探测日志写入 0 字节的问题，并在未检测到 U 盘时禁用保存按钮、导出时跳过空文件；1.0.18 合入上游 1.0.16-beta 的触点与无线测试整理。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -47,7 +47,13 @@
 | 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **1.0.16 起不再提供新的冷启动封装**：外壳版本字母两位已用尽（`ZZ` 为上限，最后发布的是 1.0.15 的封装）；请用方式一/二安装，或使用 1.0.15 的冷启动封装 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.17-beta-cn 的改动：
+1.0.18-beta-cn 的改动：
+
+* **合入上游 1.0.16-beta（`fb1a374`）**：无线测试不再把车机联网源切到收音机侧（1.0.14/1.0.15 的 0x30f 源切换已移除，`src/source.h` 只保留“上次测试被中断后把源恢复回 SIM”的修复）；修复双指卡住——手机断开时清空按住的手指触点，避免带到下一次连接；`src/call.h` 相同错误只记一次、轮次日志每分钟最多一条，减少日志刷屏；移除 Qt 触点计数（`src/fingers.h` 及其测试）与 `src/hotspot.h` 的 `again` 重问逻辑。保留本分支定制：无线测试结束时恢复本分支打开的车机热点、giver 主机 ping 记录、报告 `*_prev` 备份与导出、日志轮转等。
+* 上游 1.0.16 的其余改动为文档与版本字符串；上游 1.0.13 ～ 1.0.15 的内容已在此前合并。
+* 应用版本 `59` / `1.0.18-beta-cn`；`31667039` 软件版本字母 `CV`；本版无新的冷启动封装。
+
+1.0.17-beta-cn 的改动（历史）：
 
 * **修复 AOA 探测日志为 0 字节**：`aoaprobe::record()` 过去用 `0x00000004`（`FILE_APPEND_DATA`）打开日志，WinCE 的 `CreateFileW` 不接受该访问权限，导致 `aoaprobe.txt` 只有 `start()` 建出的空文件、一直写入失败。现改为 `GENERIC_WRITE` 打开、`SetFilePointer(..., FILE_END)` 追加写并 `FlushFileBuffers`；打开/写入失败会记到 `view.log`（`[aoa] cannot ...`）。
 * **未检测到 U 盘时禁止保存**：主界面底部「保存日志到 U 盘」与工程模式底部保存按钮在 `stickReady=0` 时禁用并显示“未检测到 U 盘”，插上 U 盘后自动恢复为可点（保存日志到 U 盘 / 已保存 / 保存失败·重试）；「复制屏幕程序到 U 盘」按钮同样在无 U 盘时禁用。工程模式按钮与 AOA 提示文字统一使用「保存日志到 U 盘」这个按钮名。
@@ -152,7 +158,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 方式二：U 盘手动安装（VBF）
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.17-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.18-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
 2. 把 U 盘插到车上，等几秒。
 3. 打开 **Homebrew → Repositories（仓库） → Install from USB（从 U 盘安装）**，进入对应文件夹，点该 VBF → **Install**。
 4. 安装由车机应用管理器接手，通常当场生效；若提示重启，则重启车机后生效。桌面会多出 CarPlay+ 图标。
@@ -188,8 +194,8 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `58` / `1.0.17-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CU`（1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `59` / `1.0.18-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `CV`（1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
 * 冷启动封装外壳版本字母：本版**无新的冷启动封装**；最后一个为 1.0.15 的 `ZZ`（1.0.14 也是 `ZZ`、1.0.13 `ZY`、1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；`ZZ` 已是两位大写字母的上限，之后冷启动封装需要换新模板或新方案（自动发布任务遇到字母耗尽会停下报告）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
@@ -223,8 +229,8 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CU --app-version 1.0.17-beta-cn
-python tools/verify_vbf.py out/vbf/SensusCa_v1.0.17-beta-cn.vbf --app-version 58
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version CV --app-version 1.0.18-beta-cn
+python tools/verify_vbf.py out/vbf/SensusCa_v1.0.18-beta-cn.vbf --app-version 59
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的封装；1.0.16 起外壳字母 `ZZ` 已用尽，下面以 1.0.15 为例）：
