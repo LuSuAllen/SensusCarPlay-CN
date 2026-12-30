@@ -24,12 +24,37 @@ static bool found() {
     WIN32_FIND_DATAW entry;
     HANDLE h=FindFirstFileW(L"\\UH*",&entry);
     if(h==INVALID_HANDLE_VALUE) return false;
+    static struct { wchar_t name[32]; unsigned at; bool takes; } checked[8];
+    static unsigned next;
+    const unsigned t=GetTickCount();
     bool any=false;
     do {
         const wchar_t *s=entry.cFileName+2;
         bool ok=(entry.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && *s;
         for(;*s;s++) ok&=*s>='0' && *s<='9';
-        if(ok) { any=true; break; }
+        if(!ok) continue;
+        unsigned slot=8;
+        for(unsigned i=0;i<8;i++) if(checked[i].name[0]) {
+            bool same=true;
+            for(unsigned k=0;k<32;k++) { if(checked[i].name[k]!=entry.cFileName[k]) { same=false; break; } if(!checked[i].name[k]) break; }
+            if(same) { slot=i; break; }
+        }
+        bool takes;
+        if(slot<8 && t-checked[slot].at<10000) takes=checked[slot].takes;
+        else {
+            wchar_t dir[300],tmp[340];
+            wsprintfW(dir,L"\\%s\\SensusCarPlay",entry.cFileName);
+            CreateDirectoryW(dir,0);
+            wsprintfW(tmp,L"%s\\proba.tmp",dir);
+            HANDLE out=CreateFileW(tmp,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
+            DWORD put=0;
+            takes=out!=INVALID_HANDLE_VALUE && WriteFile(out,L"SensusCarPlay",26,&put,0) && put==26 && FlushFileBuffers(out);
+            if(out!=INVALID_HANDLE_VALUE) { CloseHandle(out); DeleteFileW(tmp); }
+            if(slot==8) slot=next++%8;
+            for(unsigned i=0;i<32;i++) checked[slot].name[i]=entry.cFileName[i];
+            checked[slot].at=t|1; checked[slot].takes=takes;
+        }
+        if(takes) { any=true; break; }
     } while(FindNextFileW(h,&entry));
     FindClose(h);
     return any;

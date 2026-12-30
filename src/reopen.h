@@ -52,7 +52,8 @@ static void close() {
 // The radio's own CarPlay is on the screen, and this phone is with us
 static void enter(unsigned window,bool seen) {
     const unsigned t=GetTickCount();
-    if(!door || (int)(t-door)<(int)Door) return;
+    if(!door) { closing=0; return; }
+    if((int)(t-door)<(int)Door) return;
     const bool there=window && (int)(t-window)<(int)Silent;
     if(began || chosen || (there && seen)) { if(!closing) door=0; return; }      // on its way already, or what is seen is ours
     if(!looked) { looked=true; library(); }
