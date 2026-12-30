@@ -91,7 +91,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.21-beta-cn"        // 1.0.21 beta cn
+    property string versionText: "1.0.22-beta-cn"        // 1.0.22 beta cn
 property string guideNoteText: !nativeHost ? "" :
     !guideSource ? "原车导航声道：关闭，导航语音按原方式播放。" :
     guideState===2 ? "原车导航声道：已就绪，导航语音改走原车导航通道（用车机导航音量；播报时音乐音量降低，不暂停）。" :

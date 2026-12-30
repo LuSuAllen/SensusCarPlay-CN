@@ -4,6 +4,16 @@ An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre 
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
+## 1.0.22-beta-cn — Test build: fuel readings fixed, instant fuel instead of unreliable speed
+
+**Test version.** The car card now shows average and instant fuel from `AppSettingLib`; the jumping average-speed tile is replaced by instant fuel.
+
+- Fuel: average and instant consumption now come from `AppSettingLib.dll!APS_UserDataSetting` (0.1 L/100km, converted to the car's fuel unit). On the 1.0.21 test car the trip-computer fuel field was zero, so the card showed "—". If `AppSettingLib` has no reading, the card falls back to `QtVictoriaIF.dll`.
+- The car gives no present road speed; `QtVictoriaIF`'s average speed jumped between 4 and 200+ km/h on the test car (1.0.21). The third tile now shows instant fuel instead; the raw average speed is only written to `view.log`.
+- `view.log` gains `[car]` diagnostic lines (when raw values/units or shown values change) for further field diagnosis.
+- App version `63` / `1.0.22-beta-cn`; `31667039` software version letter `CZ`; no new cold-start package.
+- Includes the 1.0.21 changes (music ducking under navigation, directions at 44.1 kHz). Log upload over the network is not included yet.
+
 ## 1.0.21-beta-cn — Test build: music ducks under navigation, clearer directions
 
 **Test version.** Music now drops in volume while navigation speaks and comes back afterwards, without stopping.
