@@ -24,7 +24,7 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 - The phone's `duckAudio` / `unduckAudio` commands (with `durationMs` and `volume`) are now parsed. While our own music output plays, it is lowered and restored as the phone asks. While the car plays its own source (radio and so on), a prompt is played as a notice to the car (`GetSoundOutStatus` kind `0x13` with milliseconds and decibels) on `RG Output2`, so the car handles ducking and keeps its volume control working. If the car refuses the notice twice, the second-output fallback is used.
 - Directions still use 44.1 kHz (from 1.0.21); calls, the microphone and the assistant keep their paths. The `[guide]` log lines are gone; `[voice]` / `[lent]` lines describe prompts and ducking.
 - The steering wheel assistant button now wakes Siri on the connected iPhone through CarPlay `requestSiri`: holding it about 800 ms sends `siriAction=2`, releasing sends `siriAction=3`; a short press stays with the car's own Bluetooth assistant. First time in a car, not yet car-tested; logs are `[wheel] assistant` and `[events] requestSiri`.
-- App version `64` / `1.0.23-beta-cn`; `31667039` software version letter `DA`; no new cold-start package. Log upload over the network is not included yet.
+- App version `65` / `1.0.23-beta-cn`; `31667039` software version letter `DB`; no new cold-start package. Log upload over the network is not included yet.
 
 ## 1.0.22-beta-cn — Test build: fuel readings fixed, instant fuel instead of unreliable speed
 

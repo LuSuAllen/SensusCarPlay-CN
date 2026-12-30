@@ -54,7 +54,7 @@
 * **按上游 PR #29 完整移植导航播报与 ducking**：iPhone 的 `duckAudio` / `unduckAudio` 消息（含 `durationMs` 与 `volume`）被解析并写入共享状态；车机播放我们自己的音乐时，按手机要求压低/恢复我们的输出音量。车机在播自己的音源（收音机等）时，导航播报改为向车机申请一条 Notice（`GetSoundOutStatus` kind `0x13`，附带毫秒数与分贝数）并在 `RG Output2` 输出；由车机原有逻辑压低/恢复其他音源并保持媒体音量控制正常。若车机两次拒绝 Notice，则回退到第二路输出方式。
 * **保留**：1.0.21 的方向流 44.1 kHz；通话、语音助手与麦克风路径不变；`view.log` 中的 `[guide]` 行随之移除，改为 `[voice]` / `[lent]` 行描述导航播报与 ducking。
 * **方向盘语音助手长按唤醒 Siri**：车机把方向盘助手键（button 5）报告为按下/长按/松开；按住约 800 ms 后通过 CarPlay 的 `requestSiri`（`siriAction=2`）唤醒 iPhone 上的 Siri，松开时发送 `siriAction=3`；短按不发送，仍由车机自己的蓝牙语音助手处理。（本测试版首次加入，待实车验证；日志为 `[wheel] assistant ...` 与 `[events] requestSiri ...`。）
-* 应用版本 `64` / `1.0.23-beta-cn`；`31667039` 软件版本字母 `DA`；本版无新的冷启动封装；网络上传日志尚未包含。
+* 应用版本 `65` / `1.0.23-beta-cn`；`31667039` 软件版本字母 `DB`；本版无新的冷启动封装；网络上传日志尚未包含。
 
 1.0.22-beta-cn 的改动（历史）：
 
@@ -229,8 +229,8 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `64` / `1.0.23-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `DA`（1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前 `65` / `1.0.23-beta-cn`）。
+* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `DB`（1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
 * 冷启动封装外壳版本字母：本版**无新的冷启动封装**；最后一个为 1.0.15 的 `ZZ`（1.0.14 也是 `ZZ`、1.0.13 `ZY`、1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；`ZZ` 已是两位大写字母的上限，之后冷启动封装需要换新模板或新方案（自动发布任务遇到字母耗尽会停下报告）。
 * **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
 
@@ -276,8 +276,8 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DA --app-version 1.0.23-beta-cn
-python tools/verify_vbf.py out/vbf/SensusCa_v1.0.23-beta-cn.vbf --app-version 64
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DB --app-version 1.0.23-beta-cn
+python tools/verify_vbf.py out/vbf/SensusCa_v1.0.23-beta-cn.vbf --app-version 65
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的封装；1.0.16 起外壳字母 `ZZ` 已用尽，下面以 1.0.15 为例）：

@@ -7,12 +7,12 @@
       "id": "0x000000E9",
       "name": "CarPlay+",
       "version": "1.0.23-beta-cn",
-      "versionCode": 64,
+      "versionCode": 65,
       "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），导航流改为 44.1 kHz 以提高音质；1.0.22 修复油耗显示，车况卡片第三格改为瞬时油耗（平均车速读数不可靠，仅写日志）；1.0.23 移除自研原车导航声道开关，按上游 PR #29 移植导航播报 duckAudio/unduckAudio 与车机 Notice 0x13（RG Output2），修复媒体音量与整体音量异常；方向盘语音助手长按唤醒 Siri（requestSiri）。",
       "author": "SensusPlay",
       "url": "packages/0x000000E9-1.0.23-beta-cn.zip",
-      "size": 360493,
-      "sha256": "c50bfff49a4af402173e4bb031a6c00fd0bbac9f6c5f2ea9f6193a60efeec287",
+      "size": 360494,
+      "sha256": "e11010757a4fc83f66d3c88e56a5b0154c767df332a4394b5fdb449e37a2f828",
       "ihu": [
         "3.2"
       ],
