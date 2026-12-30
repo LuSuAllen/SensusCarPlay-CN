@@ -180,7 +180,7 @@ static DWORD run(void*) {
         for(int i=0;i<Refs;i++) list[i]=ref[i] ? (sock::S)api.socket(ref[i]) : sock::None;
         if(sock::wait(list,Refs,ready,100)>0) for(int i=0;i<Refs;i++) if(ready[i] && ref[i] && (e=api.process(ref[i]))) { ihu_log(L"[bonjour] line %d ends: %d",i,e); drop(i); }
         // Phone left: clear invite timers. Leaving `since` set made part 2/3 fire at once on the next plug.
-        if(stage==0) { drop(2); drop(3); tries=0; asked=0; since=0; pause=0; addressAt=0; memset(&phone,0,sizeof phone); }
+        if(stage==0) { drop(2); drop(3); tries=0; asked=0; since=0; pause=0; addressAt=0; if(part==1) part=0; memset(&phone,0,sizeof phone); }
         if(stage==1) { drop(2); drop(3); stage=2; if((e=api.resolve(&ref[2],0,card,name,kind,domain,(void*)onPort,0))) { ref[2]=0; ihu_log(L"[bonjour] port: %d",e); stage=1; Sleep(500); } }
         if(stage==3) {
             drop(3);
