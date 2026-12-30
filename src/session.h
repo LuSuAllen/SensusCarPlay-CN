@@ -220,31 +220,34 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
 static bool offerTile;
 static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
-    const unsigned wide=map?MapWidth:Width,high=map?MapHeight:Height;
-    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",60u);
+    const bool multiple=offerTile && !map;
+    const unsigned wide=map?MapWidth:multiple?(unsigned)shared::Canvas:Width,high=map?MapHeight:Height;
+    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
-    w.set(d,"widthPhysical",map?110u:129u); w.set(d,"heightPhysical",map?83u:148u);
+    w.set(d,"widthPhysical",map?110u:multiple?157u:129u);      // as many to the millimetre as without the tile
+    w.set(d,"heightPhysical",map?83u:148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
     w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
-    const bool multiple=offerTile && !map;
     if(multiple) w.add(adjacent,w.number(1));
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
     // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
     // begin 8 lines lower, or they would touch the upper edge of the map.
     Node *areas=w.set(d,"viewAreas",w.array());
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
-        const unsigned h=i ? (unsigned)shared::TileHeight : high;
-        Node *v=w.add(areas,area(0,0,wide,h));
-        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : i ? area(0,shared::TileTop,wide,h-shared::TileTop) : area(0,0,wide,h));
+        const unsigned h=i ? (unsigned)shared::TileHeight : high,across=multiple && !i ? (unsigned)Width : wide;
+        Node *v=w.add(areas,area(0,0,across,h));
+        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,across,h));
+        // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
         w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
     w.set(d,"initialViewArea",0u);
     if(map) w.set(d,"initialURL",MapUrl);
 }
-#define FINGER 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
-    0x05,0x01,0x26,Width&255,Width>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
-static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER,FINGER,0xc0};
+#define FINGER(Across) 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
+    0x05,0x01,0x26,(Across)&255,(Across)>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
+static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(Width),FINGER(Width),0xc0};
+static const u8 WideTouch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(shared::Canvas),FINGER(shared::Canvas),0xc0};
 #undef FINGER
 static const u8 Media[]={0x05,0x0c,0x09,0x01,0xa1,0x01,0x15,0x00,0x25,0x06,0x05,0x0c,0x0a,0x00,0x00,0x0a,0xb0,0x00,0x0a,0xb1,0x00,0x0a,0xcd,0x00,0x0a,0xb5,0x00,0x0a,0xb6,0x00,0x0a,0x9e,
     0x02,0x75,0x08,0x95,0x01,0x81,0x00,0xc0};
@@ -291,7 +294,7 @@ static unsigned info() {
     a=w.set(r,"displays",w.array());
     display(a,false); display(a,true);
     a=w.set(r,"hidDevices",w.array());
-    device(a,"2a2a2a2a","Touchscreen",Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
+    device(a,"2a2a2a2a","Touchscreen",offerTile ? WideTouch : Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
     // The car's icon among the apps on the phone's screen. A touch on it comes as "requestUI" (home.h)
     w.set(r,"oemIconVisible",w.truth(true)); w.set(r,"oemIconLabel",Name);
     a=w.add(w.set(r,"oemIcons",w.array()),w.dict());
@@ -583,7 +586,7 @@ static struct {
     }
 } resize;
 // VideoConfig contains little-endian pairs of floats. The coded picture can
-// stay 748 x 856 even while the active rectangle changes. Never infer it from SPS.
+// stay 912 x 856 even while the active rectangle changes. Never infer it from SPS.
 static void viewConfig(const u8 *header) {
     if(!offerTile) return;
     struct Rect { float width,height,x,y,w,h; } r;
@@ -601,9 +604,10 @@ static void viewConfig(const u8 *header) {
         last=r;
     }
     resize.geometry=0;
-    if(r.x==0 && r.y==0 && r.w==shared::MainWidth && r.width==shared::MainWidth) {
-        if(r.h>shared::TileHeight-2.f && r.h<shared::TileHeight+2.f) resize.geometry=shared::Tile;      // the phone made 481 of 480 (logi64)
-        if(r.h==shared::MainHeight) resize.geometry=shared::Whole;
+    shared::area->across=(unsigned)r.w;
+    if(r.x==0 && r.y==0 && r.width==shared::Canvas) {
+        if(r.w==shared::Canvas && r.h>shared::TileHeight-2.f && r.h<shared::TileHeight+2.f) resize.geometry=shared::Tile;      // a line more or less: the phone made 481 of 480 (logi64)
+        if(r.w==shared::MainWidth && r.h==shared::MainHeight) resize.geometry=shared::Whole;
     }
     if(!resize.pending && shared::area->confirmed==shared::Unknown && resize.geometry==shared::Whole) {
         ihu_log(L"[view] full area restored by VideoConfig");
@@ -897,7 +901,7 @@ void Line::read() {
     if(!ok || e<0) { ihu_log(L"[control] line given up: %s",ok?L"not understood":L"cannot be opened or sent"); end(); }
 }
 static void begin(check::Status &s,bool tile=false) {
-    offerTile=tile;
+    offerTile=tile; shared::area->across=0;
     resize.reset();
     status=&s;
     for(Line &l:lines) l.line=None;

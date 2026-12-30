@@ -23,6 +23,7 @@ static unsigned begun;
 #include "wheel.h"
 #include "present.h"
 #include "choice.h"
+#include "field.h"
 #include "places.h"
 #include "call.h"
 #include "source.h"
@@ -134,7 +135,7 @@ static int work(bool byRadio) {
     }
     plane::begin(base);
     release::begin(base);
-    fourth::begin(base); reopen::opens=fourth::opened; reopen::reload=fourth::reload; present::fourthTile=fourth::step; present::mediaTile=&fourth::media; present::ourNumber=&fourth::mine; present::list=choice::step; wheel::also=choice::listen; choice::begin(base);
+    fourth::begin(base); reopen::opens=fourth::opened; reopen::reload=fourth::reload; present::fourthTile=fourth::step; present::mediaTile=&fourth::media; present::ourNumber=&fourth::mine; present::list=[](bool here,unsigned window,bool seen) { field::step(); choice::step(here,window,seen); }; wheel::also=choice::listen; choice::begin(base);
     HANDLE thread[4]={};
     if(!status.problem) {
         const u8 *at=0;

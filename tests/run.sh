@@ -19,10 +19,11 @@ for n in voice plane quiet route wheel decoder bluetooth names dns full fourth c
 run voice-lent "$T/voice" lent
 run voice-media "$T/voice" media
 run voice-notice "$T/voice" notice
-for way in programs yes no silent; do run receiver-$way "$T/receiver" $way; done
+for way in programs yes no silent lost; do run receiver-$way "$T/receiver" $way; done
 run phone "$P" tests/phone.py "$T/host" "$T"
 run preview "$P" preview.py --test
 run qml51 "$P" tests/qml51.py
+run paint "$P" tests/paint.py
 bad=0
 finish() {
 for i in "${!ids[@]}"; do if wait "${ids[$i]}"; then echo "ok   ${names[$i]}"; else echo "BAD  ${names[$i]}: $T/${names[$i]}.out"; bad=1; fi; done

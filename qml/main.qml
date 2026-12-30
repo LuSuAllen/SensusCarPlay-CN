@@ -11,10 +11,10 @@ Item {
     property int full: 0
     property int resizeEnabled: 0              // 工程模式：实时 CarPlay 磁贴（实验性，上游 1.0.18）
     property int tileVideo: 0                  // 磁贴里正在显示手机画面（不是状态卡片）
+    property int touchWide: 748                // 触摸坐标映射宽度：手机画面放大到 912 时为 912（上游 1.0.18）
     property int videoWidth: 0
     property int videoHeight: 0
-    property int videoY: 0                                 // 磁贴视频在窗格内的纵向偏移（上游 1.0.18）
-    property int lift: banner>72 ? banner-72 : 0           // 车机标题区比 72 高时，窗格上移以填满磁贴
+    property int videoY: 0
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -191,14 +191,15 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     Rectangle {
         objectName: "header"
         visible: !!activePane && banner>0
-        x: placeX; y: placeY-banner; width: placeWidth; height: Math.min(banner,66)
+        // All of the part where the touches are the radio's. Icon and words stand in line with those of the radio's tiles above
+        x: placeX; y: placeY-banner; width: placeWidth; height: Math.max(0,banner-6)
         color: "#17171d"; clip: true
-        Rectangle { width: 173; height: parent.height; color: "#2a2c34" }
-        Image { objectName: "logo"; x: 87-width/2; anchors.verticalCenter: parent.verticalCenter; width: 74; height: 74; smooth: true; source: "logo.png" }
+        Rectangle { objectName: "logoField"; width: 160; height: parent.height; color: "#2a2c34" }
+        Image { objectName: "logo"; x: 80-width/2; anchors.verticalCenter: parent.verticalCenter; width: Math.min(106,parent.height-8); height: width; smooth: true; source: "logo.png" }
         Text {
             objectName: "headerText"
-            x: 190; anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: 34; color: "white"; text: "CarPlay+"
+            x: 172; anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 40; color: "white"; text: "CarPlay+"
         }
     }
     function carList(mask, names) {
@@ -225,9 +226,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     Rectangle {
         id: pane
         visible: activePane || !nativeHost
-        x: placeX; y: placeY-lift
-        width: placeWidth || root.width; height: (placeHeight || root.height)+lift
-        color: lift && !tileVideo ? "#17171d" : "#07131d"; radius: lift ? 26 : 0; clip: true
+        x: placeX; y: placeY
+        width: placeWidth || root.width; height: placeHeight || root.height
+        color: banner && !tileVideo ? "#17171d" : "#07131d"; radius: banner ? 26 : 0; clip: true
 
         // ======== 普通用户界面（简洁版） ========
         Item {
@@ -631,7 +632,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         // The host draws the phone's picture over this, whole screen only.
         Rectangle {
             objectName: "carplay"
-            x: Math.floor((parent.width-width)/2); y: tileVideo ? videoY+lift : 0
+            x: Math.floor((parent.width-width)/2); y: tileVideo ? videoY : 0
             width: tileVideo ? videoWidth : parent.width; height: tileVideo ? videoHeight : parent.height
             visible: !!playing && (!!full || !!tileVideo); z: 1; color: "black"
             Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "等待画面" }
@@ -652,8 +653,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                             if(!bits || used===3) continue;
                             slots[id]=used&1;
                         }
-                        var rows=tileVideo ? 504 : 856;
-                        var x=Math.max(0,Math.min(747,Math.floor(p.x*748/width))), y=Math.max(0,Math.min(rows-1,Math.floor(p.y*rows/height)));
+                        var rows=tileVideo ? 484 : 856;
+                        var x=Math.max(0,Math.min(touchWide-1,Math.floor(p.x*touchWide/width))), y=Math.max(0,Math.min(rows-1,Math.floor(p.y*rows/height)));
                         root.probe(0x1000000+x+y*1024+bits*0x100000+slots[id]*0x800000);
                         if(!bits) delete slots[id];
                     }
@@ -672,7 +673,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         id: tileCard
         objectName: "tileCard"
         visible: !full && placeWidth > 0 && !tileVideo
-        x: placeX; y: placeY - lift; width: placeWidth || root.width; height: (placeHeight || root.height) + lift
+        x: placeX; y: placeY; width: placeWidth || root.width; height: placeHeight || root.height
         color: "transparent"
         Rectangle {
             id: tileSurface
