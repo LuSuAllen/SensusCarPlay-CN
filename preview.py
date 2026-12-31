@@ -142,7 +142,7 @@ view.grabWindow().save(str(base/'out/settings-general.png'))
 for idx in (0, 1, 2):
     root.setProperty('theme', idx); QTest.qWait(20)
     calls.clear(); press(f'themeOption{idx}'); assert calls == [19 + idx], (idx, calls)
-for tab, width in (('settingsTab0', None), ('settingsTab1', None)):
+for tab, width in (('settingsTab0', None), ('settingsTab1', None), ('settingsTab2', None)):
     t = find(root, tab).childItems()[0]
     assert t.property('text') and t.width() < find(root, tab).width(), tab
 calls.clear(); press('settingsDashEntry'); QTest.qWait(30)
@@ -156,8 +156,12 @@ root.setProperty('mapView', 0); QTest.qWait(20)
 for idx in (0, 1, 2, 3):
     root.setProperty('mapSide', idx); QTest.qWait(20)
     calls.clear(); press(f'mapSideOption{idx}'); assert calls == [256 + 16 + idx], (idx, calls)
+root.setProperty('mapView', 2); root.setProperty('mapSide', 1); QTest.qWait(20)
+calls.clear(); press('mapSideOption2'); assert calls == [256 + 16 + 2], calls
+assert find(root, 'mapSideOption2').property('opacity') == 1, find(root, 'mapSideOption2').property('opacity')
 root.setProperty('mapView', 1); QTest.qWait(20)
 calls.clear(); press('mapSideOption1'); assert calls == [], calls
+assert find(root, 'mapSideOption1').property('opacity') < 1, find(root, 'mapSideOption1').property('opacity')
 root.setProperty('mapView', 0)
 for idx in (0, 1, 2):
     root.setProperty('mapSize', idx); QTest.qWait(20)
@@ -165,6 +169,11 @@ for idx in (0, 1, 2):
 for zoom, name, want in ((5, 'mapZoomIn', 256 + 64 + 6), (5, 'mapZoomOut', 256 + 64 + 4)):
     root.setProperty('mapZoom', zoom); QTest.qWait(20)
     calls.clear(); press(name); assert calls == [want], (name, calls)
+dots = find(root, 'mapZoomDots')
+assert all(find(root, f'mapZoomDot{i}') is not None for i in range(11)) and find(root, 'mapZoomDot11') is None
+root.setProperty('mapZoom', 5); QTest.qWait(20)
+assert find(root, 'mapZoomDot5').childItems()[0].property('color') != find(root, 'mapZoomDot4').childItems()[0].property('color')
+calls.clear(); press('mapZoomDot2'); assert calls == [256 + 64 + 2], calls
 root.setProperty('mapZoom', 10); QTest.qWait(20)
 calls.clear(); press('mapZoomIn'); assert calls == [], calls
 root.setProperty('mapZoom', 0); QTest.qWait(20)
@@ -174,6 +183,8 @@ for eta, want in ((1, 256 + 32), (0, 256 + 32 + 1)):
     root.setProperty('mapEta', eta); QTest.qWait(20)
     calls.clear(); press('mapEtaSwitch'); assert calls == [want], (eta, calls)
 calls.clear(); press('settingsReset'); assert calls == [256, 272, 289, 304, 325], calls
+assert find(root, 'settingsReset').mapToItem(root, QPointF(0, 0)).y() > 700
+assert find(root, 'settingsNote').width() < root.width() - 72 - 100
 root.setProperty('mapView', 0); root.setProperty('mapSide', 0); root.setProperty('mapEta', 1); root.setProperty('mapSize', 0); root.setProperty('mapZoom', 5); QTest.qWait(20)
 calls.clear(); press('settingsTab0'); QTest.qWait(30)
 assert root.property('settingsTab') == 0
@@ -183,6 +194,9 @@ assert root.property('showSettings') is False and root.property('settingsTab') =
 calls.clear(); press('tabSettingsTap'); QTest.qWait(30)
 calls.clear(); press('settingsTab2'); QTest.qWait(30)
 assert root.property('eng') is True and root.property('showSettings') is False and root.property('settingsTab') == 0
+for name in ('aoaButton', 'carlifeButton', 'button3', 'engLogButton'):
+    assert find(root, name) is not None, name
+assert find(root, 'button3').childItems()[0].property('text') == '无线测试', find(root, 'button3').childItems()[0].property('text')
 root.setProperty('eng', False); root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
 assert find(root, 'simplePage').property('visible')
 

@@ -3,6 +3,7 @@
 // a phone asks what we are: so it counts from the next connection on, also for a receiver that has been waiting since the car started.
 // The phone draws all of it. The names in the address are those LIVI uses, and maneuverLayout from what luka-dev/mib2q-carplay-rgi and
 // harman-f/mhi2_altscreen_carplay have found out. Apple Maps and Google Maps follow the zoom, Waze does not.
+// The direction position is sent for the whole view and the directions-only view; the map-only view has no directions to place.
 namespace cluster {
 enum : unsigned { View=0, Side=1, Eta=2, Size=3, Zoom=4, Count=5, Middle=5 };        // Zoom: 0 to 10, Middle is the app's own
 static const unsigned char Most[Count]={2,3,1,2,10},Usual[Count]={0,0,1,0,Middle};
@@ -53,7 +54,7 @@ static const char *url() {
     static char all[160];
     static const char *const view[]={"","/map","/instructioncard"},*const side[]={"","&maneuverLayout=leftAligned","&maneuverLayout=rightAligned","&maneuverLayout=topAligned"};
     unsigned n=0;
-    const char *const parts[]={"maps:/car/instrumentcluster",view[now[View]],"?showCompass=no&showETA=",now[Eta] ? "yes" : "no","&showSpeedLimit=user",now[View] ? "" : side[now[Side]]};
+    const char *const parts[]={"maps:/car/instrumentcluster",view[now[View]],"?showCompass=no&showETA=",now[Eta] ? "yes" : "no","&showSpeedLimit=user",now[View]==1 ? "" : side[now[Side]]};
     for(const char *part:parts) while(*part) all[n++]=*part++;
     all[n]=0;
     return all;

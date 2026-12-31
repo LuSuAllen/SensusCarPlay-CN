@@ -68,12 +68,12 @@ According to aaayd, the radio once restarted a few seconds after such a map was 
 The settings page has a **Driver display** tab, ported from upstream's `driver-display-options` ([cluster.h](../src/cluster.h)):
 
 * what is shown: `Map + directions`, `Map only` or `Directions` — changes the path of the driver display address (`/car/instrumentcluster`, `/map` or `/instructioncard`);
-* where the directions go: `Auto`, `Left`, `Right` or `Top` — adds `maneuverLayout=leftAligned`, `rightAligned` or `topAligned` when the map is shown;
+* where the directions go: `Auto`, `Left`, `Right` or `Top` — adds `maneuverLayout=leftAligned`, `rightAligned` or `topAligned` for `Map + directions` and `Directions`, and is not sent for `Map only` (which has no directions to place);
 * resolution: 640 × 480, 720 × 540 or 800 × 600 — the phone draws more detail and the picture is scaled back; the driver output stays 640 × 480;
-* map zoom: −5 to +5, changed in steps after about 6 seconds; Waze ignores it;
+* map zoom: −5 to +5, changed in steps after about 6 seconds, with both the 11-dot scale (each dot can be clicked to pick a step) and the − / text / + buttons; Waze ignores it;
 * arrival time: `showETA=yes` or `no`.
 
-The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected asks the phone for the map again (if the phone's picture does not change, reconnect once). The General tab shows a summary of the current choice, and the Driver display tab has **Reset to defaults**.
+The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected asks the phone for the map again (if the phone's picture does not change, reconnect once). The General tab shows a summary of the current choice; **Reset to defaults** is at the bottom of the Driver display tab beside the note; the Test tab opens the engineering page and keeps the existing CarLife AOA, wireless test and log/storage functions.
 
 ## 6. The sound
 

@@ -15,7 +15,7 @@ int main() {
     assert(usual() && url()==first && width()==640 && of(480)==480 && of(88)==88 && of(110)==110 && of(83)==83);
     restart(); assert(sent(100,20000)=="");
     assert(set(Side,3) && url()==first+"&maneuverLayout=topAligned" && set(Eta,0) && set(View,1) && std::string(url())=="maps:/car/instrumentcluster/map?showCompass=no&showETA=no&showSpeedLimit=user");
-    assert(set(View,2) && std::string(url()).find("cluster/instructioncard?")!=std::string::npos);
+    assert(set(View,2) && std::string(url())=="maps:/car/instrumentcluster/instructioncard?showCompass=no&showETA=no&showSpeedLimit=user&maneuverLayout=topAligned");
     assert(!set(View,3) && !set(Zoom,11) && !set(Count,0) && now[View]==2);
     assert(set(Size,2) && width()==800 && of(480)==600 && of(110)==138 && of(83)==104 && of(88)+of(464)<=800 && of(42)+of(370)<=600 && set(Size,1) && width()==720 && of(480)==540);
     // Kept; what cannot be written is not taken; a spoilt file counts as none

@@ -795,6 +795,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: {
+                                    // 测试 tab 进入工程模式，保留 CarLife AOA、无线测试、日志/存储等现有功能
                                     if(index === 2) { root.eng = true; root.showSettings = false; root.settingsTab = 0 }
                                     else root.settingsTab = index
                                 }
@@ -975,7 +976,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     y: showCard.y + showCard.height + 8; width: parent.width; height: 102; radius: 22
                     color: root.cCard; border.color: root.cBorder; border.width: 1
                     Text { x: 24; y: 12; width: 220; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "导航提示位置" }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 16; width: 260; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 15; color: root.cSub; text: "仅「地图 + 导航」可用" }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 16; width: 260; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 15; color: root.cSub; text: "地图 + 导航 / 仅导航可用" }
                     Rectangle {
                         id: sideSeg; x: 24; y: 40; width: parent.width - 48; height: 40; radius: 13
                         color: root.cSegTrack; border.color: root.cBorder; border.width: 1
@@ -986,20 +987,20 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                                 Rectangle {
                                     objectName: "mapSideOption" + index
                                     width: (sideSeg.width - 15) / 4; height: parent.height - 6; radius: 10
-                                    opacity: root.mapView === 0 && root.libraries !== 1 ? 1 : 0.45
-                                    color: root.mapSide === index && root.mapView === 0 ? root.cAccent : "transparent"
+                                    opacity: root.mapView !== 1 && root.libraries !== 1 ? 1 : 0.45
+                                    color: root.mapSide === index && root.mapView !== 1 ? root.cAccent : "transparent"
                                     Text {
                                         anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
                                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
-                                        font.pixelSize: 18; font.bold: root.mapSide === index && root.mapView === 0
-                                        color: root.mapSide === index && root.mapView === 0 ? "#FFFFFF" : root.cText; text: modelData
+                                        font.pixelSize: 18; font.bold: root.mapSide === index && root.mapView !== 1
+                                        color: root.mapSide === index && root.mapView !== 1 ? "#FFFFFF" : root.cText; text: modelData
                                     }
-                                    MouseArea { anchors.fill: parent; enabled: root.libraries !== 1 && root.mapView === 0; onClicked: root.probe(256 + 16 + index) }
+                                    MouseArea { anchors.fill: parent; enabled: root.libraries !== 1 && root.mapView !== 1; onClicked: root.probe(256 + 16 + index) }
                                 }
                             }
                         }
                     }
-                    Text { x: 24; y: 86; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: root.mapView === 0 ? "自动位置由 iPhone 根据当前路况决定。" : "先选择「地图 + 导航」，再设置提示位置。" }
+                    Text { x: 24; y: 86; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: root.mapView !== 1 ? "自动位置由 iPhone 根据当前路况决定。" : "「仅地图」不显示转向提示；选择「地图 + 导航」或「仅导航」可调位置。" }
                 }
                 Rectangle {
                     id: sizeCard
@@ -1033,7 +1034,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: zoomCard
-                    y: sizeCard.y + sizeCard.height + 8; width: parent.width; height: 110; radius: 22
+                    y: sizeCard.y + sizeCard.height + 8; width: parent.width; height: 126; radius: 22
                     color: root.cCard; border.color: root.cBorder; border.width: 1
                     Text { x: 24; y: 12; width: 220; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "地图缩放" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 16; width: 260; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 15; color: root.cSub; text: "− 看得更远，+ 拉得更近" }
@@ -1062,13 +1063,19 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         color: root.mapZoom === 5 ? root.cSub : root.cText; text: root.zoomText()
                     }
                     Row {
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 80; spacing: 6
+                        objectName: "mapZoomDots"
+                        anchors.horizontalCenter: parent.horizontalCenter; y: 78; spacing: 2
                         Repeater {
                             model: 11
-                            Rectangle { width: 6; height: 6; radius: 3; color: index === root.mapZoom ? root.cAccent : root.cBorder }
+                            Item {
+                                objectName: "mapZoomDot" + index
+                                width: 16; height: 24
+                                Rectangle { anchors.centerIn: parent; width: 7; height: 7; radius: 3.5; color: index === root.mapZoom ? root.cAccent : root.cBorder }
+                                MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 64 + index) }
+                            }
                         }
                     }
-                    Text { x: 24; y: 89; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "地图出现约 6 秒后分层生效；两侧最多各 5 步。" }
+                    Text { x: 24; y: 102; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "点刻度直接选择；地图出现约 6 秒后分层生效，两侧最多各 5 步。" }
                 }
                 Rectangle {
                     id: etaCard
@@ -1085,9 +1092,11 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 32 + (root.mapEta ? 0 : 1)) }
                     }
                 }
+                // 「恢复默认」放在底部说明旁（与 settingsNote 同一底线）
                 Rectangle {
                     objectName: "settingsReset"
-                    x: parent.width - width; y: etaCard.y + etaCard.height + 8; width: 104; height: 38; radius: 12
+                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.bottomMargin: 22
+                    width: 104; height: 38; radius: 12
                     color: resetTap.pressed ? root.cRowSel : root.cCard
                     border.color: root.cBorder; border.width: 1
                     opacity: root.libraries !== 1 ? 1 : 0.45
@@ -1119,7 +1128,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
             }
             Text {
                 id: settingsNote
-                x: 36; anchors.bottom: parent.bottom; anchors.bottomMargin: 22; width: parent.width - 72
+                objectName: "settingsNote"
+                x: 36; anchors.bottom: parent.bottom; anchors.bottomMargin: 22
+                width: root.settingsTab === 1 ? parent.width - 72 - 120 : parent.width - 72
                 wrapMode: Text.WordWrap; font.pixelSize: 14; lineHeight: 1.3; color: root.cSub
                 text: root.settingsTab === 1 ? "仪表选项在连接中修改后会立即重新请求仪表画面；若当前 CarPlay 画面没有变化，重新连接一次即可。仪表地图由 iPhone 绘制，不同导航 App 的支持程度不同：Waze 不支持缩放。" :
                                               "仪表选项在连接中修改后会立即重新请求一次；若当前 CarPlay 画面没有变化，重新连接一次即可。声音输出在下次播放声音时生效；播报时压低幅度立即生效。"
