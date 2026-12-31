@@ -1,4 +1,5 @@
 #pragma once
+#include "shared.h"
 // The car's sound for a short while, as the radio's own CarPlay asks for it: for a phone call, the assistant and
 // other short sounds. The radio then quiets what is playing and lets it go on afterwards. It needs no media app.
 // Found by looking at how that program behaves; the code is our own. The answer comes as a message. It may go to
@@ -7,7 +8,6 @@ namespace lent {
 enum : unsigned { Phone=0x11, Speech=0x12, Notice=0x13, Other=0x14 };  // the kinds of sound the radio tells apart
 enum : unsigned { CarPlay=0x23, Room=0x2000, NoMessage=3 };
 static int (*status)(int,unsigned char,unsigned short,unsigned short);
-static int (*statusTo)(int,unsigned char,unsigned short,unsigned short,unsigned short,short);     // the same with milliseconds and decibels
 static void *(*instance)(),(*make)(void*),*(*queue)(void*);
 static int (*open)(void*,const wchar_t*,unsigned,unsigned),(*receive)(void*,unsigned char*,unsigned,unsigned*,unsigned);
 alignas(8) static unsigned face[512],box[64];            // objects of the radio's, with more room than they take
@@ -20,7 +20,6 @@ static bool library() {
         {i,&status,L"?GetSoundOutStatus@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGG@Z"},{i,&instance,L"?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ"},{i,&make,L"??_FIPI_ExternalInterface@@QAAXXZ"},
         {s,&queue,L"??0NProcMsgReceiver@@QAA@XZ"},{s,&open,L"?Create@NProcMsgReceiver@@QAAHPB_WKG@Z"},{s,&receive,L"?ReceiveMsg@NProcMsgReceiver@@QAA?AW4NPROC_MSG_RESULT@@PAEKPAKK@Z"}};
     for(auto &a:all) { void *p=a.from ? (void*)GetProcAddressW(a.from,a.name) : 0; if(!p) { ihu_log(L"[lent] the radio has no %s",a.name); return false; } memcpy(a.to,&p,sizeof p); }
-    { void *p=(void*)GetProcAddressW(i,L"?GetSoundOutStatus@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGGGF@Z"); memcpy(&statusTo,&p,sizeof p); if(!p) ihu_log(L"[lent] the radio cannot be told how much to turn down"); }
     if(!instance()) make(face);
     const unsigned *me=(const unsigned*)instance();       // +4 the number of this process; +0x84 its queue, if it has one
     if(!me) { ihu_log(L"[lent] there is no way to ask"); return false; }
@@ -47,24 +46,28 @@ static void listen() {
     }
     __atomic_store_n(&answers,answers+1,__ATOMIC_RELEASE);
 }
-static volatile unsigned within; static volatile int level;               // for a notice (voice.h)
 static void say(unsigned kind,bool on) {
     const unsigned t=GetTickCount();
-    // A notice says how fast and how far the rest is turned down, and at its end how fast it comes back
-    const int e=kind==Notice && statusTo ? statusTo((int)CarPlay,on,0,(unsigned short)kind,(unsigned short)within,(short)(on ? level : 0)) : status((int)CarPlay,on,0,(unsigned short)kind);
+    const int e=status((int)CarPlay,on,0,(unsigned short)kind);
     ihu_log(L"[lent] %s, kind %x: %d (0 is good), %u ms",on ? L"asked for the car's sound" : L"given back",kind,e,GetTickCount()-t);
-    if(on) { have=e ? 0 : kind; result=e; __atomic_store_n(&done,1u,__ATOMIC_RELEASE); } else have=0;
+    if(on) { shared::area->borrowed=have=e ? 0 : kind; result=e; __atomic_store_n(&done,1u,__ATOMIC_RELEASE); } else shared::area->borrowed=have=0;
 }
+// Keep the slot until the worker has finished giving it back. A cancelled request
+// can still be inside GetSoundOutStatus when the next stream comes along.
+enum : unsigned { Release=~0u };
 // On a thread of its own: nobody knows how long the radio takes.
 static DWORD work(void*) {
+    if(const unsigned left=shared::area->borrowed) say(left,false);        // the radio has ended this program before it could
     for(;;) {
         const unsigned w=__atomic_load_n(&want,__ATOMIC_ACQUIRE);
-        if(have && have!=w) say(have,false);
-        else if(w && !have && !done) say(w,true);
+        if(w==Release) {
+            if(have) say(have,false);
+            __atomic_store_n(&want,0u,__ATOMIC_RELEASE);
+        } else if(w && !done) say(w,true);
         else listen();
     }
 }
-static void stop() { __atomic_store_n(&want,0u,__ATOMIC_RELEASE); }
+static void stop() { if(want) __atomic_store_n(&want,Release,__ATOMIC_RELEASE); }
 // Is there such a way in this radio?
 static bool ready() {
     if(!looked) {
@@ -74,21 +77,30 @@ static bool ready() {
     }
     return usable;
 }
+// Music has to keep playing while the radio answers a notice.
+static unsigned heard,asked;
+static bool available() { return !__atomic_load_n(&want,__ATOMIC_ACQUIRE); }
+static void request(unsigned kind) {
+    heard=answers; asked=GetTickCount(); done=0;
+    __atomic_store_n(&want,kind,__ATOMIC_RELEASE);
+}
+enum Reply { Pending, Failed, Granted };
+static Reply poll() {
+    if(!__atomic_load_n(&done,__ATOMIC_ACQUIRE)) return Pending;
+    if(result) return Failed;
+    return answers==heard && GetTickCount()-asked<400 ? Pending : Granted;
+}
 // True: the radio has agreed. Until stop() it holds its own sound back.
 static bool start(unsigned kind) {
     if(!ready()) return false;
-    unsigned t=GetTickCount();
-    while(have) { if(GetTickCount()-t>2000) return false; Sleep(5); }     // the one before is still being given back
-    const unsigned heard=answers;
-    done=0; __atomic_store_n(&want,kind,__ATOMIC_RELEASE);
-    t=GetTickCount();
-    while(!__atomic_load_n(&done,__ATOMIC_ACQUIRE)) {
-        if(GetTickCount()-t>3000) { ihu_log(L"[lent] the radio does not answer"); stop(); usable=false; return false; }
+    const unsigned t=GetTickCount();
+    while(!available()) { if(GetTickCount()-t>3000) { ihu_log(L"[lent] the radio does not answer"); return false; } Sleep(5); }
+    request(kind);
+    while(poll()==Pending) {
+        if(GetTickCount()-asked>3000) { ihu_log(L"[lent] the radio does not answer"); stop(); usable=false; return false; }
         Sleep(5);
     }
     if(result) { stop(); return false; }
-    t=GetTickCount();
-    while(answers==heard && GetTickCount()-t<400) Sleep(5);
     return true;
 }
 }

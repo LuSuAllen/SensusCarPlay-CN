@@ -693,6 +693,7 @@ static void endSession() {
     shared::setDevice(L""); shared::setMusic(L"");          // the phone that is gone is no longer named
     screen[0].end(); screen[1].end(); endEvents();
     for(Sounds &s:sounds) s.end();
+    if(shared::area) __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
     status->soundKind=0;
     clock_.phone=Address{}; mapAsked=mapTries=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
@@ -875,7 +876,11 @@ bool Line::handle(const Request &r) {
             __atomic_store_n(&shared::area->duck,(unsigned)GetTickCount()|1,__ATOMIC_RELEASE);
             ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
         }
-        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
+        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) {
+            const int ms=p.whole(p.get(p.get(p.root(),"params"),"durationMs"),0);
+            shared::area->duckMs=ms>0 && ms<10000 ? (unsigned)ms : 0;
+            __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
+        }
         if(owner==this && p.is(p.get(p.root(),"type"),"requestViewArea")) resize.request(p,p.get(p.root(),"params"));
         if(plist::length(t)==9 && !memcmp(t,"requestUI",9)) {                      // home.h
             char url[16]={}; p.text(p.get(p.get(p.root(),"params"),"url"),url,sizeof url);

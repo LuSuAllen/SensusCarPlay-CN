@@ -1,6 +1,6 @@
 # 实车验证状态
 
-> 本文档由 [README](../README.md) 迁出，逐项记录各功能在实车上的验证情况（截至 1.0.31-beta-cn）。
+> 本文档由 [README](../README.md) 迁出，逐项记录各功能在实车上的验证情况（截至 1.0.33-beta-cn 与未发布的音频修复分支）。
 > 已知限制与后续计划见 [known-issues.md](known-issues.md)；版本改动见 [changelog.md](changelog.md)。
 
 ## 实车情况
@@ -12,6 +12,7 @@
 | 仪表地图与导航指示 | 可用（上游 0.21.0 起支持更高的仪表地图） |
 | 音乐、Siri | 可用 |
 | 导航播报（音乐或收音机自动压低） | 上游 1.0.17 起可用；本分支 1.0.23 完整移植 PR #29（`duckAudio`/`unduckAudio` 压低音乐、车机音源走 `GetSoundOutStatus` Notice `0x13`）。1.0.29 起不再在播放音乐时申请 Notice：音乐留在媒体输出（媒体音量旋钮），导航播报直接写到车机自己的导航输出 `RG Output`（导航音量旋钮与导航图标），播报时压低音乐；`RG Output` 不可用时回退为混入媒体流。不再有软件「导航播报音量」；1.0.27/1.0.28 的 Notice `0x13` + `RG Output2` 方案在实车反馈整体音量变小、媒体音量旋钮无效，已移除。1.0.30 实车反馈「压低正常但听不到播报」：根因是写 `RG Output` 前没有拿到车机导航音源 21；1.0.31 在每次播报前以导航应用身份 38 调 `GetSoundOutStatusWithMute(38,1,0,21,0)` 申请、播报后以 `GetSoundOutStatus(38,0,0,21)` 归还，`RG Output` 改以 16 kHz 单声道打开，音源被拒或输出失败时回退混音；同时修复冷启动无声（路由源未知时的播放事件与 `mediaReady()` 提前退出）。1.0.32 实车日志显示 `ask` 返回 0 但从无授权确认事件（旧版 `on_sound_out` 的 `source 21 is ours (0)`），源 21 实际未拿到、`RG Output` 无声且音量通道归属异常（旋钮显示「语音助手」）：1.0.33 `navsource` 移植完整 IPI 端与 `IPI_HMIReplyEventReceiver::on_sound_out` 应答，申请后最多等 800 ms 授权，授权才写 `RG Output`，拒绝/无应答回退混音并 30 秒内不再申请，媒体 `Compress Audio Output` 与语音助手 `Voice Output` 路径不变。**1.0.33 待实车确认导航发声与旋钮图标**。1.0.30 起压低幅度可在设置页选（不压低 / 轻微 / 标准 / 深度，默认标准 90/256 保持原行为），`RG Output` 与原车不可用时的回退混音两种路径都适用 |
+| 原车导航声道恢复与音频稳定性修复（未发布 `feature/audio-nav-independent-volume`） | **待实车验证**：`qml/main.qml` 恢复「原车导航音频 / 媒体音频 / 语音助手音频」三路选项与 `music-old` 持久化；原车导航音频按上游 PR #55 的 plain Notice（四参数 `GetSoundOutStatus` `0x13`、无 dB/ms）+ `RG Output2`（44.1/48 kHz）+ 本地四档音轨淡入淡出工作，媒体音频/语音助手音频保持 1.0.33 的 source-21 + `RG Output` 路径。移植上游 PR #49 缓冲区 `alignas(64)`、PR #36 声音恢复/声道奇偶对齐/共享内存 `Area30`/`hush()` 与 PR #41 未合入的输出清理保护（部分 prepare/清理失败锁住输出，避免复用已交给驱动的静态缓冲区）；用于定位爆音/破音、无声、断续与持续嗡鸣的代码层原因。主机测试（WSL clang++ ASan/UBSan，含新增 `voice cleanup` 七种清理失败场景）与 Windows Qt 6 `preview.py --test` / `tests/qml51.py` 已通过；**未实车验证**，需在车上确认原车导航独立音量、爆音是否消除及旋钮图标 |
 | 电话 | 上游 0.21.0 起可用；本分支未单独实车复测 |
 | 原车 CarPlay 不再报“Apple CarPlay 连接错误” | 可用 |
 | 收音机与 CarPlay 互相切换 | 上游 0.16.0 起可用；本分支未单独实车复测 |

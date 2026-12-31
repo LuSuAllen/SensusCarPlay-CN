@@ -1,7 +1,16 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.33-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留未发布的音频修复分支、1.0.33-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
+
+## 未发布：原车导航声道恢复与音频稳定性修复（feature/audio-nav-independent-volume）
+
+* **恢复设置页「原车导航音频」并保留独立音量**：重新提供三路「CarPlay 声音输出」（原车导航音频 / 媒体音频 / 语音助手音频，默认媒体音频；probe 15/16/17，`data\music-old` 持久化，设置摘要与 `preview.py` 断言同步）。原车导航音频下音乐留在 `Compress Audio Output`（媒体音量旋钮），导航播报走车机 Notice（`GetSoundOutStatus(CarPlay, on, 0, 0x13)`，四参数、不发送毫秒/分贝）并写 `RG Output2`（44.1 / 48 kHz 立体声，导航音量旋钮）；播报时应用在本地按设置页四档「导航播报时压低媒体音量」对音乐做淡出/恢复，不暂停，不使用手机 `duckAudio` 的 dB/ms 参数。`RouteMedia` / `RouteVoice` 保留 1.0.33 的导航音源 21 + `RG Output`（16 kHz 单声道）路径；Notice 连续失败两次、无应答 500 ms 或离开当前音频流/会话后回退混入媒体流并重新计数。旧 1.0.27 的六参数 dB/ms Notice（issue #28，导致媒体输出持续压低、音量旋钮失效）不再使用。
+* **音频稳定性修复（移植上游后续修复）**：
+  * **缓冲区对齐（上游 PR #49）**：`waveOutPrepareHeader` 在目标驱动上会拒绝未对齐的样本缓冲区（日志 `[lent] buffer: 11` 等）。`playOn`、`playLent`、Notice、`playNavOverMedia` 与麦克风输入缓冲全部加 `alignas(64)`，避免准备失败导致音乐/播报无声或只播放部分缓冲区。
+  * **声音恢复与声道对齐（上游 PR #36）**：`lent` 把借出的声音记录到共享内存（`Area` 新增 `borrowed`，共享内存名升级为 `SensusCarPlayArea30`），应用重启后会把上次未归还的借用声音还回去；取消请求用 `Release` 标记，工作线程完成归还后再接受新请求；`shared::hush()` 在接收器结束/开始时清理声音与麦克风状态。`add()` 在立体声流重启或通道数变化时丢弃落单的半样本，修正左右声道错位；对持续 20 秒以上的静音流不再反复请求；输出失败后重置失败计数与 `soundError`，连续失败时进入 10 秒休整或等待新的流/按键事件；`unduckAudio` 记录 `durationMs`，`session::endSession()` 清除残留 `duck` 状态。
+  * **输出清理保护（上游 PR #41，尚未合入上游 main）**：新增 `outputBlocked`、`outputError()`、`prepareOutput()`、`closeOutput()`，只清理实际已 `prepare` 的缓冲区；只有实际写入过才调用 `waveOutReset`；任一 `waveOutReset` / `waveOutUnprepareHeader` / `waveOutClose` 失败都会置 `soundReady=0`、`soundError=3` 并锁住输出，直到应用进程重启，避免复用驱动仍持有的静态 Header/缓冲区——对应上游 #41 报告的 CarPlay 播报时车机持续嗡鸣/冻结等清理失败症状。部分 `prepare` 失败、麦克风缓冲区准备失败也按已准备数量收尾。这些修复针对可导致爆音/破音、断续、无声或持续嗡鸣的代码层原因；具体车辆上是否仍有爆音需实车日志确认。
+* **测试**：`tests/voice.cpp` 新增 `voice cleanup` 七种 mock 清理失败场景（`tests/run.sh` 已加入）；更新 `voice nav` / `voice notice` / `voice media` / `voice-lent` 覆盖三路音频、plain Notice + RG Output2、source21 RG Output、四档 duckLow 与失败回退。`preview.py` 更新三路选项与 probe 断言；QML 通过 `tests/qml51.py`。上述均通过主机测试（WSL clang++ ASan/UBSan）与 Windows Qt 6 预览自测；**尚未实车验证**（特别是原车导航音频下的 Notice/RG Output2 与爆音改善）。本分支不修改 `app.conf` 版本号、不打 tag、不发布 Release，按仓库流程提交 PR 由维护者审核后合入。
 
 ## 1.0.33-beta-cn 的改动（测试包）
 

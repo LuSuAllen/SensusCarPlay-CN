@@ -78,7 +78,7 @@ property int autoStart: 0
     property int mapSize: 0                              // 仪表分辨率：640 / 720 / 800
     property int mapZoom: 5                              // 仪表地图缩放：0 最远，5 标准，10 最近
     property int settingsTab: 0                          // 设置页：0 通用，1 仪表显示，2 测试
-    property int audioRoute: 1                           // CarPlay 声音：1 媒体音频，2 语音助手音频
+    property int audioRoute: 1                           // CarPlay 声音：0 原车导航，1 媒体音频，2 语音助手音频
     property int audioDuck: 2                            // 导航播报时压低媒体音量：0 不压低，1 轻微，2 标准，3 深度
     property int fpsBadge: 0                             // 工程模式：角落显示实时帧率角标
     property int appHome: 0                              // 从 CarPlay 的 CarPlay+ 图标回到应用主界面
@@ -617,53 +617,55 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: soundCard
-                    y: dashEntry.y + dashEntry.height + 16; width: parent.width; height: 300; radius: 24
+                    y: dashEntry.y + dashEntry.height + 16; width: parent.width; height: 292; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
                     Text { x: 24; y: 18; font.pixelSize: 20; font.bold: true; color: root.cText; text: "CarPlay 声音输出" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 22; font.pixelSize: 14; color: root.cSub; text: "连接后生效" }
                     Column {
-                        x: 24; y: 54; width: parent.width - 48; spacing: 8
+                        x: 24; y: 50; width: parent.width - 48; spacing: 4
                         Repeater {
-                            model: 2
+                            model: 3
                             Rectangle {
                                 objectName: "audioRoute" + index
-                                property int routeValue: index === 0 ? 1 : 2
-                                width: parent.width; height: 62; radius: 14
+                                property int routeValue: index
+                                width: parent.width; height: 46; radius: 12
                                 color: root.audioRoute === routeValue ? root.cFill : root.cCard
                                 border.color: root.audioRoute === routeValue ? root.cFill : root.cBorder; border.width: 1
                                 Rectangle {
                                     x: 16; anchors.verticalCenter: parent.verticalCenter
-                                    width: 24; height: 24; radius: 12; color: "transparent"
+                                    width: 20; height: 20; radius: 10; color: "transparent"
                                     border.color: root.audioRoute === routeValue ? "#FFFFFF" : root.cTert; border.width: 2
-                                    Rectangle { anchors.centerIn: parent; visible: root.audioRoute === routeValue; width: 10; height: 10; radius: 5; color: "#FFFFFF" }
+                                    Rectangle { anchors.centerIn: parent; visible: root.audioRoute === routeValue; width: 8; height: 8; radius: 4; color: "#FFFFFF" }
                                 }
                                 Text {
-                                    x: 52; y: 9; width: parent.width - 68; horizontalAlignment: Text.AlignLeft
-                                    elide: Text.ElideRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 18
-                                    color: root.audioRoute === routeValue ? root.cOnFill : root.cText; text: index === 0 ? "媒体音频" : "语音助手音频"
+                                    x: 48; y: 3; width: parent.width - 64; horizontalAlignment: Text.AlignLeft
+                                    elide: Text.ElideRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 16
+                                    color: root.audioRoute === routeValue ? root.cOnFill : root.cText
+                                    text: index === 0 ? "原车导航音频" : index === 1 ? "媒体音频" : "语音助手音频"
                                 }
                                 Text {
-                                    x: 52; y: 35; width: parent.width - 68; font.pixelSize: 13; lineHeight: 1.2
+                                    x: 48; y: 24; width: parent.width - 64; font.pixelSize: 11; lineHeight: 1.1
                                     elide: Text.ElideRight
                                     color: root.audioRoute === routeValue ? "#E6F0FF" : root.cSub
-                                    text: index === 0 ? "音乐走媒体音量，播报走导航通道" : "走语音助手通道（Voice Output）"
+                                    text: index === 0 ? "音乐走媒体音量，导航播报走原车导航通道，音量可分别调节" :
+                                          index === 1 ? "音乐和导航都作为媒体声音播放，走媒体音频通道（默认）" : "走语音助手通道（Voice Output）"
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: root.probe(index === 0 ? 16 : 17) }
+                                MouseArea { anchors.fill: parent; onClicked: root.probe(15 + index) }
                             }
                         }
                     }
-                    Rectangle { x: 24; y: 198; width: parent.width - 48; height: 1; color: root.cDivider }
+                    Rectangle { x: 24; y: 204; width: parent.width - 48; height: 1; color: root.cDivider }
                     Text {
                         id: audioDuckLabel
                         objectName: "audioDuckLabel"
-                        x: 24; y: 212; width: parent.width - 48; horizontalAlignment: Text.AlignLeft
+                        x: 24; y: 210; width: parent.width - 48; horizontalAlignment: Text.AlignLeft
                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
-                        font.pixelSize: 15; color: root.cSub
+                        font.pixelSize: 14; color: root.cSub
                         text: "导航播报时压低媒体音量"
                     }
                     Rectangle {
                         id: audioDuckSeg
-                        x: 24; y: 240; width: parent.width - 48; height: 48; radius: 14
+                        x: 24; y: 232; width: parent.width - 48; height: 44; radius: 14
                         color: root.cSegTrack; border.color: root.cBorder; border.width: 1
                         Row {
                             anchors.fill: parent; anchors.margins: 4; spacing: 4

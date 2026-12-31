@@ -373,19 +373,20 @@ public:
   }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
   // Which of the radio's outputs our sound goes to when the radio cannot be asked for CarPlay as its source
-  // (voice.h), kept for the next start. RouteNav (the old "original navigation output") is no longer used: the
-  // radio's own output for directions is chosen by the app itself while music plays (issue 28).
+  // (voice.h), kept for the next start. RouteNav keeps music on the media output and sends directions to
+  // RG Output2 through the radio's own Notice; RouteMedia/RouteVoice keep the 1.0.33 navigation-source path.
   void setRoute(int r) {
-    if(r==voice::RouteNav) r=voice::RouteMedia;
-    if(r<voice::RouteMedia || r>voice::RouteVoice) return;
+    if(r<voice::RouteNav || r>voice::RouteVoice) return;
     const wchar_t *oldFile=boot::in(g_base,L"music-old"),*voiceFile=boot::in(g_base,L"audio-voice");
     bool done=true;
-    if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
+    if(r==voice::RouteNav) { done=boot::put(oldFile,4); DeleteFileW(voiceFile); }
+    else if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
     else { DeleteFileW(oldFile); DeleteFileW(voiceFile); }
     voice::route=r;
     voice::retryNav();
-    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
+    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteNav ? L"the original navigation output" : r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
     set("audioRoute",r);
+    set("oldMusic",r==voice::RouteNav ? 1 : 0);
   }
   void askAgain() { if(shared::area) __atomic_store_n(&shared::area->mapAsk,__atomic_load_n(&shared::area->mapAsk,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE); }
   // Which look the app uses (0 浅色, 1 深色, 2 自适应/跟车灯), kept for the next start. Dark is the default: no file.
@@ -486,7 +487,7 @@ if(what==22) {
     else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
     return;
 }
-    if(what==9 || what==10) { setRoute(voice::RouteMedia); return; }
+    if(what==9 || what==10) { setRoute(what==10 ? voice::RouteMedia : voice::RouteNav); return; }
     if(what==13 || what==14) {
       // The dashboard's turn card (13) and arrival time (14): the driver chooses whether they are shown
       const unsigned k=what==13 ? cluster::View : cluster::Eta;
@@ -505,7 +506,7 @@ if(what==22) {
       set("resizeEnabled",boot::there(file));
       return;
     }
-    if(what>=15 && what<=17) { setRoute(what==17 ? voice::RouteVoice : voice::RouteMedia); return; }
+    if(what>=15 && what<=17) { setRoute(what-15); return; }
     if(what>=19 && what<=21) { setTheme(what-19); return; }
     if(what>=25 && what<=28) { setDuck(what-25); return; }
     if(what==18) {
@@ -574,11 +575,11 @@ if(what==22) {
     set("trackSettings",1);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
     {
-      // RouteNav is no longer used (issue 28): an old music-old file is dropped, both routes are the media output.
-      DeleteFileW(boot::in(g_base,L"music-old"));
+      const bool oldMusic=boot::there(boot::in(g_base,L"music-old"));
       const bool voiceRoute=boot::there(boot::in(g_base,L"audio-voice"));
-      voice::route=voiceRoute ? voice::RouteVoice : voice::RouteMedia;
+      voice::route=voiceRoute ? voice::RouteVoice : oldMusic ? voice::RouteNav : voice::RouteMedia;
       set("audioRoute",(int)voice::route);
+      set("oldMusic",oldMusic ? 1 : 0);
     }
     {
       // How far the music is lowered while navigation speaks: 不压低 / 轻微 / 深度 are kept as files, 标准 is the default.

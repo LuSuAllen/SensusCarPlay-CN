@@ -134,7 +134,7 @@ assert find(root, 'homeSave').property('enabled') is False
 calls.clear(); press('homeSave'); assert calls == [], calls
 root.setProperty('stickReady', 1); QTest.qWait(20)
 
-# ---- settings page: general / driver display / test tabs; sound routes (issue 28) and driver display ----
+# ---- settings page: general / driver display / test tabs; sound routes and driver display ----
 setstate(states['start'])
 root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
 calls.clear(); press('tabSettingsTap'); QTest.qWait(40)
@@ -143,8 +143,8 @@ assert not find(root, 'tabBar').property('visible') and not find(root, 'homeChip
 assert not find(root, 'settingsDisconnect').property('visible')
 root.setProperty('running', 1); root.setProperty('blue', 0); QTest.qWait(20)
 assert find(root, 'settingsDisconnect').property('visible')
-assert find(root, 'audioRoute0').property('routeValue') == 1 and find(root, 'audioRoute1').property('routeValue') == 2
-for name, want in (('audioRoute0', 16), ('audioRoute1', 17)):
+assert [find(root, f'audioRoute{i}').property('routeValue') for i in range(3)] == [0, 1, 2]
+for name, want in (('audioRoute0', 15), ('audioRoute1', 16), ('audioRoute2', 17)):
     calls.clear(); press(name); assert calls == [want], (name, calls)
 # how far the music is lowered while navigation speaks: four choices, the default is standard
 assert find(root, 'audioDuckLabel').property('text') == '导航播报时压低媒体音量'

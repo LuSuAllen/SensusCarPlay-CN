@@ -54,9 +54,53 @@ static void open(int i,unsigned kind,unsigned rate,unsigned channels) { auto &s=
 static void feed(int i,unsigned ms,double hz,int loud) { auto &s=area->sound[i]; const unsigned part=s.rate/100; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(unsigned k=0;k<part;k++) for(unsigned c=0;c<s.channels;c++) { s.data[in%shared::Sound::Size]=(short)((c?-1:1)*loud*sin(2*M_PI*hz*((t/10)*part+k)/s.rate)); in++; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } }
 static std::vector<short> since(size_t from) { std::lock_guard<std::mutex> l(hm); return std::vector<short>(heard.begin()+from,heard.end()); } static size_t mark() { std::lock_guard<std::mutex> l(hm); return heard.size(); }
 static double power(const std::vector<short> &v,double hz,int c) { double a=0,b=0; size_t n=v.size()/2; for(size_t i=0;i<n;i++) { a+=v[2*i+c]*cos(2*M_PI*hz*i/48000); b+=v[2*i+c]*sin(2*M_PI*hz*i/48000); } return n?2*sqrt(a*a+b*b)/n:0; }
+// Simulate waveOut failures without a radio or background playback threads.
+static std::string cleanupCalls;
+static int prepareFail,unprepareFail,resetFail,closeFail,prepareCount,unprepareCount;
+static int cleanupPrepare(HANDLE,Header*,unsigned) {
+    cleanupCalls+='P'; return ++prepareCount==prepareFail ? 1 : 0;
+}
+static int cleanupUnprepare(HANDLE,Header *h,unsigned) {
+    assert(h->flags&Done); cleanupCalls+='U'; return ++unprepareCount==unprepareFail ? 33 : 0;
+}
+static int cleanupReset(HANDLE) { cleanupCalls+='R'; return resetFail; }
+static int cleanupClose(HANDLE) { cleanupCalls+='C'; return closeFail; }
+static void cleanupTest() {
+    static Header headers[Buffers]; static short samples[Buffers][Frames*2];
+    area=new shared::Area();
+    wPrepare=cleanupPrepare; wUnprepare=cleanupUnprepare; wReset=cleanupReset; wClose=cleanupClose;
+    auto test=[&](int pf,int uf,int rf,int cf,bool attempted,const char *expect,bool ok) {
+        prepareFail=pf; unprepareFail=uf; resetFail=rf; closeFail=cf;
+        cleanupCalls.clear(); prepareCount=unprepareCount=0;
+        outputBlocked=false; area->soundReady=1; area->soundError=0;
+        HANDLE out=(HANDLE)1;
+        unsigned n=prepareOutput(out,headers,samples,Frames*4);
+        assert(n==(pf ? (unsigned)(pf-1) : Buffers));
+        assert(closeOutput(out,headers,n,attempted)==ok);
+        assert(cleanupCalls==expect);
+        assert(outputBlocked==!ok);
+        assert(area->soundReady==(ok ? 1u : 0u) && area->soundError==(ok ? 0u : 3u));
+        if(!ok) {
+            // All three entry points must refuse before trying a new device or overwriting the old buffers.
+            const size_t before=cleanupCalls.size();
+            assert(!playOn(4) && !playLent() && !notice.play(~0u));
+            assert(cleanupCalls.size()==before);
+        }
+    };
+    test(0,0,0,0,true, "PPPPPPRUUUUUUC",true);
+    test(1,0,0,0,false,"PC",true);
+    test(3,0,0,0,false,"PPPUUC",true);
+    test(0,0,1,0,true, "PPPPPPR",false);
+    test(0,2,0,0,true, "PPPPPPRUU",false);
+    test(0,0,0,33,true,"PPPPPPRUUUUUUC",false);
+    test(3,1,0,0,false,"PPPU",false);
+    delete area; area=nullptr;
+    fwprintf(stdout,L"Audio output cleanup: OK\n"); fflush(stdout);
+}
 static void lentTest(); static void mediaTest(); static void noticeTest(); static void navTest();
 int main(int n,char **v_) {
     setvbuf(stdout,0,_IONBF,0);
+    if(n>1 && !strcmp(v_[1],"cleanup")) { cleanupTest(); return 0; }
     area=new shared::Area(); std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
     if(n>1 && !strcmp(v_[1],"media")) mediaTest();
     if(n>1 && !strcmp(v_[1],"notice")) noticeTest();
@@ -170,11 +214,11 @@ static void mediaTest() {
     pause_();
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }
-// The fifth part, a run of its own (voice nav): music on the media output and the directions on the radio's own
-// output for them (RG Output), its navigation volume in charge (issue 28). The navigation source (21) is asked for as
-// the guidance application (38) only while a prompt plays and given back afterwards; no Notice (GetSoundOutStatus of
-// CarPlay 0x23), no RG Output2. Our music is lowered while they speak, and comes back by itself. RouteNav behaves as
-// RouteMedia. An output for directions that cannot be opened, or a refused source: the directions stay in our mix.
+// The fifth part, a run of its own (voice nav): music on the media output. With the original-car navigation channel
+// (RouteNav) the directions go to RG Output2 through the radio's own Notice (plain status, our local gain fade); with
+// RouteMedia / RouteVoice they go to RG Output with the radio's navigation source 21 asked as the guidance application
+// (38) only while a prompt plays and given back afterwards (issue 28). Our music is lowered while they speak, and comes
+// back by itself. An output for directions that cannot be opened, or a refused source: the directions stay in our mix.
 static void navTest() {
     radio=true; lent::looked=false; voice::route=voice::RouteNav; grant=true; refuses=0; area->routed=1; area->source=0x1015d; area->asked=0;
     auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; }; auto clear_=[&] { std::lock_guard<std::mutex> l(::m); lentTo.clear(); };
@@ -182,21 +226,23 @@ static void navTest() {
     clear_(); { std::lock_guard<std::mutex> l(::m); navTo.clear(); } open(0,1,44100,2); feed(0,1000,400,10000);
     wprintf(L"nav: music on media %d, RG Output %d\n",named_[0].load(),named_[1].load());
     assert(named_[0]>0);
-    // Directions over the music: no Notice, no RG Output2; they are on RG Output, and the music is softer.
-    open(1,3,44100,1); feed(1,250,1000,20); assert(said_().empty() && navTo.empty() && named_[1]==rg0);
+    // Directions over the music on the original-car navigation route: the radio's own Notice on RG Output2, the radio's
+    // navigation volume in charge, no navigation source asked of the HMI manager, and the music is softer.
+    open(1,3,44100,2); feed(1,250,1000,20); assert(said_().empty() && navTo.empty() && named_[1]==rg0 && named_[3]==rg20);
     std::thread d([]{ feed(1,1400,1000,9000); });
     feed(0,400,400,10000); const size_t a=mark(); feed(0,800,400,10000); auto v=since(a); d.join();
-    for(int i=0;i<100 && navTo!="1:15 0:15 ";i++) Sleep(20);
+    for(int i=0;i<100 && said_()!="1:13 0:13 ";i++) Sleep(20);
     const double mu=power(v,400,0),dir=power(v,1000,0);
-    assert(said_().empty() && navTo=="1:15 0:15 " && named_[1]>rg0 && named_[3]==rg20 && dir>3000 && mu>1000 && mu<6000);
+    fwprintf(stderr,L"nav: RouteNav said '%s', RG Output %d, RG Output2 %d, music %.0f, directions %.0f\n",said_().c_str(),named_[1].load(),named_[3].load(),mu,dir);
+    assert(said_()=="1:13 0:13 " && navTo.empty() && named_[1]==rg0 && named_[3]>rg20 && dir>3000 && mu>1000 && mu<6000);
     // No directions content any more, although their stream is still open and the phone's quiet window has not ended:
     // the music on the media output comes back by itself.
     { area->duck=GetTickCount()|1; feed(0,900,400,10000); const size_t r=mark(); feed(0,500,400,10000); const double back=power(since(r),400,0); area->duck=0;
       fwprintf(stderr,L"nav: music back while the stream is still open %.0f\n",back); assert(back>7000); }
-    // The directions end: the music on the media output is at full strength again, and nothing is given back.
+    // The directions end: the music on the media output is at full strength again.
     area->sound[1].on=0; clear_(); feed(0,900,400,10000); const size_t a2=mark(); feed(0,500,400,10000); v=since(a2);
     fwprintf(stderr,L"nav: after directions music %.0f, said '%s'\n",power(v,400,0),said_().c_str());
-    assert(power(v,400,0)>7000 && named_[3]==rg20 && said_().empty());
+    assert(power(v,400,0)>7000 && named_[3]>rg20 && said_().empty());
     // With the media route chosen the same holds: no Notice, no RG Output2, the directions on RG Output.
     area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); refuses=0; voice::route=voice::RouteMedia; clear_(); const int rg22=named_[3], rg1=named_[1];
     { std::lock_guard<std::mutex> l(::m); navTo.clear(); }
@@ -287,7 +333,7 @@ static void noticeTest() {
       open(1,3,44100,2); feed(1,600,1000,20); assert(said_().empty()); feed(1,700,1000,9000); a=mark(); feed(1,300,1000,9000); v=since(a); wprintf(L"directions over the radio %.0f, output %d\n",power(v,1000,0),opened_.load()); assert(said_()=="1:13 " && opened_==3 && power(v,1000,0)>4000);
       feed(1,1300,1000,20); assert(said_()=="1:13 0:13 "); feed(1,500,1000,9000); assert(said_()=="1:13 0:13 1:13 "); area->sound[1].on=0; Sleep(1300); assert(said_()=="1:13 0:13 1:13 0:13 " && infoAsks==infos2 && named_[3]>third && !ours);
       // The phone says when it begins and ends: held through a pause
-      clear_(); { std::lock_guard<std::mutex> l(::m); assert(levels=="300:-10 300:0 300:-10 300:0 "); levels.clear(); } open(1,3,44100,2); area->duckMs=250; area->duckTo=-14; area->duck=GetTickCount()|1; feed(1,300,1000,9000); feed(1,1200,1000,20); assert(said_()=="1:13 "); area->duck=0; feed(1,1200,1000,20); assert(said_()=="1:13 0:13 "); { std::lock_guard<std::mutex> l(::m); assert(levels=="250:-14 250:0 "); } area->sound[1].on=0; Sleep(200);
+      clear_(); { std::lock_guard<std::mutex> l(::m); assert(levels.empty()); } open(1,3,44100,2); area->duckMs=250; area->duckTo=-14; area->duck=GetTickCount()|1; feed(1,300,1000,9000); feed(1,1200,1000,20); assert(said_()=="1:13 "); area->duck=0; feed(1,1200,1000,20); assert(said_()=="1:13 0:13 "); { std::lock_guard<std::mutex> l(::m); assert(levels.empty()); } area->sound[1].on=0; Sleep(200);
       // The radio refuses, twice: the second output as before, and it is not asked again
       clear_(); refuses=1; grantInfo=true; open(1,3,44100,2); feed(1,900,1000,9000); assert(infoAsks>infos2); area->sound[1].on=0; Sleep(2300); open(1,3,44100,2); feed(1,700,1000,9000); area->sound[1].on=0; Sleep(2300); refuses=0; clear_(); open(1,3,44100,2); feed(1,700,1000,9000); assert(said_().empty() && noticeFails>1); area->sound[1].on=0; Sleep(2300); }
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
