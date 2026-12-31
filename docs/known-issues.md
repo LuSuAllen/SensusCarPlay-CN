@@ -1,0 +1,14 @@
+# 已知问题与后续
+
+> 本文档由 [README](../README.md) 迁出，保留全部已知问题、排查线索与后续计划。
+> 逐项实车验证情况见 [status.md](status.md)。
+
+* **iPhone 无线 CarPlay：** 仍未打通，详见[实车验证状态](status.md)；欢迎反馈日志（请先自行检查后再发）。
+* **无线 CarPlay 透明图标**：车机应用列表里原车 CarPlay 旁边仍可能出现一个透明无文字图标；0.14.5 的 `enhancedRequestCarUI` 改动无效，已撤销，问题待查。
+* **CarPlay 车机图标（上游 1.0.12）**：仍待实车验证；若车机的按键表格式不被识别，点击车机图标不会有反应（日志中会有 `[home]` 提示）。
+* **随车启动**：使用上游 1.0.11 的实现（上游 1.0.6 已实车验证）；如遇异常可在工程模式关闭，或在 U 盘根目录放名为 `SensusCarPlay-off*` 的文件后重启车机。
+* **电话与语音**：上游 0.21.0 起支持电话；车机同时用蓝牙占用同一通话时麦克风是否无声待验证；ChatGPT 等语音应用未完全验证。
+* **车况卡片**：续航、门窗、胎压依赖车机 `QtVictoriaIF.dll`，平均/瞬时油耗优先依赖 `AppSettingLib.dll`（`APS_UserDataSetting`，0.1 L/100km，按车辆单位换算），不同车型/配置下部分字段可能为 0 或无效（会显示 `—`）。平均油耗读不到时退回 `QtVictoriaIF.dll` 的字段。车机不提供当前车速；`QtVictoriaIF.dll` 的平均车速在 1.0.21 实车上于 4 与 200+ km/h 之间跳动，现已不显示，只写入 `view.log`。门窗/胎压需先在工程模式记录“正常状态”，否则只显示“未记录正常状态”。
+* **车况日志**：`view.log` 里 `[car] units f/s/d raw af/as/fn/range … settings af/fn … shown af/fn unit flags` 一行在原始值或显示值变化时写一次。`as` 是 `QVICIFCarSignal` 的平均车速原始值，`units` 居中为车速单位；需要排查时提供包含这些行的日志。
+* **AOA 探测 / 有线 CarLife+**：目前只是技术验证，不发送 CarLife 协议、不会显示手机画面；请将 `aoaprobe.txt` 反馈以决定下一步。手机在 AOA 配件模式下不能当 U 盘使用，日志只能先在车机内，插 U 盘后点击「保存到 U 盘」导出。参考项目 `SensusAndroidAutoPlus`（aaayd，GPL-3.0）仅供思路与接口核对，未直接复制其代码。
+* **其它车型：** 请告知 IHU 版本与日志中“the radio's CarPlay is another one”的校验值；请勿上传车机文件。
