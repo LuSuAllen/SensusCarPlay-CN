@@ -25,6 +25,14 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 - Includes every 1.0.27-beta-cn change (live CarPlay tile, navigation-audio fix, CarLife probe).
 - App version `71` / `1.0.28-beta-cn`; `31667039` software version letter `DH`; no new cold-start package. The online Homebrew catalogue (`spappstore.json` and `packages/`) is updated to this version.
 
+## 1.0.29-beta-cn — Test build: driver display settings and a compact settings page
+
+**Test build.** Ports upstream `driver-display-options`: the settings page now has a **Driver display** tab where you can choose what the driver display shows (`Map + directions` / `Map only` / `Directions`), where directions go (`Auto` / `Left` / `Right` / `Top`), the resolution (`640 × 480` / `720 × 540` / `800 × 600`), map zoom (`-5` to `+5`, applied in steps after about 6 seconds) and arrival time. Settings are saved in `data/map-view`; the old `nav-card-off` / `eta-off` flags are migrated on read.
+
+- The settings page is reorganized into General / Driver display / Test tabs with compact cards; changing a driver display option while connected asks the phone for the display again immediately (some phones pick a change up on the next connection).
+- Includes every 1.0.28-beta-cn change (CarLife handshake fix, live tile, navigation-audio fix, CarLife probe, 1.0.25 UI/settings/theme).
+- App version `72` / `1.0.29-beta-cn`; `31667039` software version letter `DI`; no new cold-start package. The online Homebrew catalogue (`spappstore.json` and `packages/`) is updated to this version.
+
 ## 1.0.27-beta-cn — Test build: the upstream live CarPlay tile
 
 **Test build, not in the Homebrew repository or on GitHub Releases yet.** CarPlay can now show live inside the car's app tile; full screen stays as before.

@@ -41,9 +41,9 @@ of two displays:
 | | Size | |
 |---|---|---|
 | centre | 748 × 856 | with a touch screen |
-| driver display | 640 × 480, of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+| driver display | 640 × 480 (or 720 × 540 / 800 × 600, scaled back), of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster…`; the address is built by `cluster::url()` and defaults to `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
 
-With that address the phone chooses the driver display's content itself. Google Maps brings its own picture there, with its information.
+The address is built from the driver display settings (next section). With the default address the phone chooses the driver display's content itself; Google Maps brings its own picture there, with its information.
 
 ## 4. The pictures
 
@@ -64,6 +64,16 @@ its own buffers, unseen. This way is aaayd's, from SensusAndroidAutoPlus.
 * The map goes away three seconds after the phone was last heard, so that an old map never stays in front of the driver.
 
 According to aaayd, the radio once restarted a few seconds after such a map was switched on, for an unknown reason. We have not seen it.
+
+The settings page has a **Driver display** tab, ported from upstream's `driver-display-options` ([cluster.h](../src/cluster.h), since 1.0.29):
+
+* what is shown: `Map + directions`, `Map only` or `Directions` — changes the path of the driver display address (`/car/instrumentcluster`, `/map` or `/instructioncard`);
+* where the directions go: `Auto`, `Left`, `Right` or `Top` — adds `maneuverLayout=leftAligned`, `rightAligned` or `topAligned` when the map is shown;
+* resolution: 640 × 480, 720 × 540 or 800 × 600 — the phone draws more detail and the picture is scaled back; the driver output stays 640 × 480;
+* map zoom: −5 to +5, changed in steps after about 6 seconds (`ShowMapView`); Waze ignores it;
+* arrival time: `showETA=yes` or `no`.
+
+The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected calls `AskForMap` again (if the phone's picture does not change, reconnect once). The settings page's General tab shows a summary of the current choice, and the Driver display tab has **Reset to defaults**.
 
 ## 6. The sound
 

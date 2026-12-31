@@ -36,6 +36,9 @@ static unsigned run(const wchar_t *base) {
         stay=L"eta-off"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i]) continue;
+        stay=L"map-view"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
         // The appearance theme (light / dark / auto): theme-light, theme-auto; dark is the default and kept in no file
         stay=L"theme-light"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
