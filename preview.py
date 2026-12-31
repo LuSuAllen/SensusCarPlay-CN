@@ -46,6 +46,20 @@ def find(item, name):
             return hit
 def press(name):
     b = find(root, name)
+    # Scroll only when the target sits inside a Flickable (the test tab scrolls at worst-case);
+    # ordinary pages keep the exact old click path.
+    p = b
+    while p is not None:
+        parent = p.parentItem()
+        if parent is not None and parent.property('contentY') is not None and parent.property('contentHeight') is not None:
+            y = b.mapToItem(parent, QPointF(b.width()/2, b.height()/2)).y()
+            height = parent.height()
+            if y < 8 or y > height - 8:
+                top = max(0.0, min(parent.property('contentHeight') - height, parent.property('contentY') + (y - height/2)))
+                parent.setProperty('contentY', top)
+                QTest.qWait(10)
+            break
+        p = parent
     p = b.mapToItem(root, QPointF(b.width()/2, b.height()/2)).toPoint()
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, p)
 def setstate(state):
