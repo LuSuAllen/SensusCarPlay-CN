@@ -973,8 +973,10 @@ static void step(unsigned ms) {
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
     } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
-    // A cable that is pulled out says nothing. The phone answers for the clock every second.
-    if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }
+    // A cable that is pulled out says nothing. The phone answers for the clock every second;
+    // wired, two missed answers are enough, while a wireless link may pause longer.
+    const unsigned silent=shared::area && shared::area->air.on ? 5000 : 2200;
+    if(owner && t-heard>silent) { ihu_log(L"[session] the phone is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }
     if(n<=0) { resize.step(); return; }
     // What is open first: a new line may take the place of an old one.

@@ -442,11 +442,72 @@ assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnecti
 assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnection,
                                 Q_ARG('QVariant', [{'pointId': 2, 'x': 374.0, 'y': 252.0}]), Q_ARG('QVariant', 0))
 assert calls == [0x1000000 + 374 + 252 * 1024 + 0x100000, 0x1000000 + 374 + 252 * 1024], calls
-asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
+# 标题栏现在可以点按全屏；画面区域内的触摸仍交给投屏，不触发全屏请求
+asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 320))
 assert not asked, asked
 root.setProperty('full', 1); QTest.qWait(20)
 assert find(root, 'fingers').property('enabled') is True
 root.setProperty('full', 0); QTest.qWait(20)
 assert find(root, 'fingers').property('enabled') is True
 assert view.grabWindow().save(str(base/'out/live-tile-title.png'))
+
+# ---- app page / minimized tile / disconnect states (CPO contract) ----
+for key, value in dict(nativeHost=1, full=0, appHome=1, showSettings=False, activePane=1,
+                       running=1, now=1, session=1, playing=1, tileVideo=1, step=3,
+                       solving=0, saving=0, problem=0, blue=0, live=0,
+                       placeX=10, placeY=379, placeWidth=748, placeHeight=397, banner=179,
+                       videoWidth=748, videoHeight=504, videoY=-107).items():
+    if key != 'solving':
+        root.setProperty(key, value)
+QTest.qWait(40)
+assert find(root, 'tileCard').isVisible() and not find(root, 'carplay').isVisible()
+assert not find(root, 'simplePage').isVisible() and not find(root, 'settingsPage').isVisible()
+assert '应用界面需全屏打开' in root.property('tileDesc'), root.property('tileDesc')
+assert root.property('tileButton') == '打开全屏  ›', root.property('tileButton')
+# full screen app page: H stays
+root.setProperty('full', 1); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible() and not find(root, 'settingsPage').isVisible()
+assert root.property('homeTitle') == 'CarPlay 正在运行', root.property('homeTitle')
+assert root.property('homeButtonText') == '返回 CarPlay'
+# cable lost while in app page: stays H and shows disconnected
+root.setProperty('now', 0); root.setProperty('playing', 0); root.setProperty('tileVideo', 0); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible()
+assert root.property('homeTitle') == '已断开', root.property('homeTitle')
+assert root.property('homeChip') == '等待重连', root.property('homeChip')
+assert '重新插好' in root.property('homeDesc'), root.property('homeDesc')
+assert root.property('homeButtonText') == '重新连接', root.property('homeButtonText')
+calls.clear(); press('homeButton'); assert calls == [1], calls
+# receiver ended: reconnect button and guide
+root.setProperty('running', 2); root.setProperty('live', 1); QTest.qWait(30)
+assert root.property('homeTitle') == '已断开', root.property('homeTitle')
+assert root.property('homeButtonText') == '重新连接', root.property('homeButtonText')
+assert root.property('guide').startswith('已断开。'), root.property('guide')
+# projection loses the phone: full screen shows the disconnected page, not black or a frozen frame
+root.setProperty('running', 1); root.setProperty('now', 0); root.setProperty('appHome', 0)
+root.setProperty('session', 1); root.setProperty('step', 3); root.setProperty('playing', 0)
+root.setProperty('tileVideo', 0); root.setProperty('full', 1); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible() and root.property('homeTitle') == '已断开'
+assert root.property('homeChip') == '等待重连', root.property('homeChip')
+# car Home from settings: the minimized tile shows the card, never an empty pane
+root.setProperty('now', 1); root.setProperty('running', 1); root.setProperty('playing', 1)
+root.setProperty('tileVideo', 1); root.setProperty('full', 0); root.setProperty('showSettings', True)
+root.setProperty('appHome', 0); QTest.qWait(40)
+assert find(root, 'tileCard').isVisible() and not find(root, 'settingsPage').isVisible()
+assert not find(root, 'carplay').isVisible()
+assert find(root, 'header').isVisible()
+root.setProperty('trackSettings', 1)
+calls.clear(); root.setProperty('showSettings', False); QTest.qWait(20)
+assert 31 in calls, calls
+calls.clear(); root.setProperty('showSettings', True); QTest.qWait(20)
+assert 30 in calls, calls
+root.setProperty('trackSettings', 0)
+root.setProperty('full', 1); QTest.qWait(20)
+assert find(root, 'settingsPage').isVisible() and not find(root, 'simplePage').isVisible()
+root.setProperty('showSettings', False); QTest.qWait(20)
+# live tile in the minimized state asks for the whole screen when touched
+root.setProperty('full', 0); root.setProperty('appHome', 1); root.setProperty('now', 1)
+root.setProperty('playing', 1); root.setProperty('tileVideo', 1); QTest.qWait(30)
+assert find(root, 'tileCard').isVisible() and not find(root, 'carplay').isVisible()
+asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, 300)); QTest.qWait(20)
+assert asked, 'tile click must request full screen'
 print('OK')

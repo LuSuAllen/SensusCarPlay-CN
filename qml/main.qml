@@ -83,6 +83,7 @@ property int autoStart: 0
     property int fpsBadge: 0                             // 工程模式：角落显示实时帧率角标
     property int appHome: 0                              // 从 CarPlay 的 CarPlay+ 图标回到应用主界面
     property bool showSettings: false                    // 设置页是否打开
+    property bool trackSettings: false                   // 车机上把设置页开/关同步给宿主（preview 默认不发送）
     property bool videoVisible: !!playing && (!!full || !!tileVideo) && !root.appHome && !root.showSettings
     // 外观：0 浅色，1 深色（默认），2 自适应（跟车灯：开灯深色、关灯浅色，与 CarPlay 一致）
     property int theme: 1
@@ -166,6 +167,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     }
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
     onRunningChanged: sure=0
+    onShowSettingsChanged: if(root.trackSettings && root.nativeHost) root.probe(showSettings ? 30 : 31)
     signal wantsFullScreen()
     signal probe(int what)
     property bool over: running>1
@@ -200,27 +202,28 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         "已关闭。实验性功能：开启后，插上 iPhone 时会自动打开全屏。"
     // ------- 普通用户界面（简洁版） -------
     property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
+    property bool disconnected: running===1 && !now && !saving && session>0
     property string homeChip: blue===1 ? "无线测试" :
-        running===1 ? (now ? "已连接" : saving ? "保存中" : "连接中") :
+        running===1 ? (now ? "已连接" : saving ? "保存中" : session>0 ? "等待重连" : "连接中") :
         running===2 ? (problem ? "未启动" : "已断开") :
         homeError ? "异常" : "未连接"
-    property string homeDot: homeError ? "#FF453A" : (running===1 && blue!==1) ? "#30D158" : "#FFD60A"
-    property string homeTitle: appHome ? "CarPlay 正在运行" : blue===1 ? "无线测试中" :
-        running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : (phone || joined) ? "正在连接 iPhone" : "正在连接 iPhone") :
+    property string homeDot: homeError ? "#FF453A" : (running===1 && blue!==1) ? (now || session===0 ? "#30D158" : "#FFD60A") : "#FFD60A"
+    property string homeTitle: appHome ? (running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 正在运行" : session>0 ? "已断开" : "正在连接 iPhone") : (running===2 || running===3 || running===4) ? "已断开" : "CarPlay+") : blue===1 ? "无线测试中" :
+        running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : session>0 ? "已断开" : "正在连接 iPhone") :
         running===2 ? (problem ? "无法启动" : "已断开") :
         homeError ? "连接异常" : "未连接"
-    property string homeDesc: appHome ? "点下方按钮回到 CarPlay，或进入设置调整仪表显示与声音输出。" : blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
+    property string homeDesc: appHome ? (running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "点下方按钮回到 CarPlay，或进入设置调整仪表显示与声音输出。" : session>0 ? "数据线已断开。重新插好并解锁 iPhone 会自动恢复；也可以点下方按钮重新连接。" : "请解锁 iPhone，并允许 CarPlay 连接。") : "点下方按钮重新连接 CarPlay，或进入设置调整仪表显示与声音输出。") : blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
             blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
             blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
             far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
         running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "画面、声音与仪表地图已就绪。" :
-            step<2 ? "正在准备接收器，请稍候。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
+            step<2 ? "正在准备接收器，请稍候。" : session>0 ? "手机连接已断开。重新插好数据线并解锁 iPhone 会自动恢复；也可以点下方按钮重新连接。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
         running===2 ? (problem ? "接收器无法启动，请重新连接；若仍不行，请打开工程模式保存日志。" :
-            live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
+            (live || session>0) ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
         homeError ? "连接意外停止，请点下方按钮重试；若仍不行，请在工程模式保存日志。" :
         "用数据线连接 iPhone，然后点下方按钮开始。"
-    property string homeButtonText: appHome ? "返回 CarPlay" : blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
-    property bool homeButtonQuiet: blue!==1 && running===1 && !appHome
+    property string homeButtonText: appHome ? (running===1 && now ? "返回 CarPlay" : disconnected ? "重新连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay") : blue===1 ? "改用有线连接" : disconnected ? "重新连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
+    property bool homeButtonQuiet: blue!==1 && running===1 && !(appHome && now) && !disconnected
     property string saveText: exported===1 ? "日志已保存" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志(U盘/手机)" : "未检测到存储")
     // 车况文字：单位由车辆给出。平均油耗与瞬时油耗从 AppSettingLib（APS_UserDataSetting）读取，已是 0.1
     // 单位（carFuelTenths / carNowTenths=1），按车辆单位换算；平均油耗读不到时退回 QtVictoriaIF 的数值，按
@@ -250,8 +253,18 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         Text {
             objectName: "headerText"
             x: 88; anchors.verticalCenter: parent.verticalCenter
-            width: parent.width-100; elide: Text.ElideRight
+            width: parent.width-100-((!full && nativeHost) ? 112 : 0); elide: Text.ElideRight
             font.pixelSize: 32; color: "white"; text: root.deviceName.length ? root.deviceName : "CarPlay+"
+        }
+        Text {
+            objectName: "headerHint"
+            visible: !full && !!nativeHost
+            anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 19; color: "#A7BCCA"; text: "点按全屏  ›"
+        }
+        MouseArea {
+            anchors.fill: parent; enabled: !full && !!nativeHost
+            onClicked: root.wantsFullScreen()
         }
     }
     function carList(mask, names) {
@@ -267,14 +280,14 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     // 磁贴卡片上的状态文字
     property bool tileBad: blue===3 || running===3 || running===4 || (blue!==1 && running===2 && problem!==0)
     property string tileStatus: blue===1 ? "无线测试中" :
-        running===1 ? (now ? "CarPlay 已连接" : saving ? "正在保存日志" : "正在连接") :
+        running===1 ? (now ? "CarPlay 已连接" : saving ? "正在保存日志" : session>0 ? "已断开" : "正在连接") :
         running===2 ? (live ? "已断开" : "未连接") : running===3 || running===4 ? "接收器异常" : "未连接"
     property string tileDesc: blue===1 ? "正在测试无线 CarPlay，打开全屏可停止测试或改用有线连接。" :
-        running===1 ? (now ? "CarPlay 正在运行，点下方按钮回到全屏。" : saving ? "正在把日志保存到 U 盘，请勿拔出。" : "正在连接 iPhone，请解锁并允许 CarPlay。") :
+        running===1 ? (now ? (appHome || showSettings ? "应用界面需全屏打开，点下方按钮继续。" : "CarPlay 正在运行，点下方按钮回到全屏。") : saving ? "正在把日志保存到 U 盘，请勿拔出。" : session>0 ? "数据线已断开，重新插好 iPhone 会自动恢复；也可点下方按钮打开全屏。" : "正在连接 iPhone，请解锁并允许 CarPlay。") :
         running===2 ? "重新插好数据线，点下方按钮打开全屏重新连接。" :
         running===3 || running===4 ? "连接异常，点下方按钮打开全屏重试或保存日志。" :
         "点下方按钮打开全屏，用数据线连接 iPhone。"
-    property string tileButton: running===1 && now ? "继续 CarPlay  ›" : "打开  ›"
+    property string tileButton: running===1 && now ? ((appHome || showSettings) ? "打开全屏  ›" : "继续 CarPlay  ›") : "打开  ›"
     Rectangle {
         id: pane
         visible: activePane || !nativeHost
@@ -446,8 +459,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 MouseArea {
                     id: homeTap; anchors.fill: parent; enabled: libraries !== 1
                     onClicked: {
-                        if(root.appHome) root.probe(18);
+                        if(root.appHome && running===1 && now) root.probe(18);
                         else if(blue===1) root.probe(1);
+                        else if(root.disconnected) root.probe(1);
                         else if(running===1) root.probe(3);
                         else root.probe(1);
                     }
@@ -1195,7 +1209,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     Rectangle {
         id: tileCard
         objectName: "tileCard"
-        visible: !full && placeWidth > 0 && !tileVideo
+        visible: !full && placeWidth > 0 && (!tileVideo || root.appHome || root.showSettings || !root.playing)
         x: placeX; y: placeY-lift; width: placeWidth || root.width; height: (placeHeight || root.height)+lift
         color: "transparent"
         Rectangle {
@@ -1233,6 +1247,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     anchors.centerIn: parent; font.pixelSize: 26; font.bold: true; color: "#FFFFFF"; text: tileButton
                 }
             }
+        }
+        MouseArea {
+            anchors.fill: parent; enabled: !full && !!nativeHost
+            onClicked: root.wantsFullScreen()
         }
     }
 }
