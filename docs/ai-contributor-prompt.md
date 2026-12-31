@@ -15,7 +15,7 @@
 - 目标硬件：沃尔沃 Sensus IHU 3.2（Windows CE 7，ARM Thumb-2）。这是一个与车机自带 CarPlay 并行运行的**第二套 CarPlay 接收器**，不是放大或镜像原车 CarPlay。中控画面 748×856，仪表地图 640×480。
 - 语言：C++（`src/`，WinCE 目标）+ QML（`qml/`，车机 Qt 5.1.1）+ Python 工具脚本（`build.py`、`preview.py`、`tools/`、`tests/`）。
 - 关键模块：`src/receiver.cpp`（会话、地图、仪表、防火墙，无 Qt）；`src/main.cpp` + `qml/`（界面、触摸、音频、麦克风）；`src/bluetooth.cpp`（无线 CarPlay 独立进程）；`src/shared.h`（进程共享内存）；以及 `src/full.h`、`wheel.h`、`tiles.h`、`route.h`、`present.h`、`reopen.h`、`libraries.h`、`hotspot.h`、`places.h`、`call.h`、`dns.h`、`home.h`、`icon.h`、`car.h`、`aoaprobe.h`、`boot.h` 等。详细说明见 `README.md`「目录」和 `docs/how-it-works.md`。
-- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前版本为 `1.0.26-beta-cn`（`app.conf` 中 `Version = 69`，新增 Android 手机 CarLife 有线协议探测（AOA + CarLife 4.1/3.0，实验性未实车），并包含 1.0.25-beta-cn-fix 的界面字体修复、设置页、浅色/深色/自适应主题与现代简约界面）；对齐上游 `1.0.17-beta`（提交 `f595df5`）。
+- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前版本为 `1.0.27-beta-cn`（`app.conf` 中 `Version = 70`，移植上游实时磁贴 Live CarPlay tile，并包含 1.0.26 的 CarLife 有线协议探测与 1.0.25 的界面/设置/主题改版）；基于上游 `1.0.18-beta`（提交 `6eae048`）。
 - 许可：GPL-3.0-or-later；保留 `LICENSE*`、`NOTICE.txt`；不要粘贴与 GPL 不兼容的来源代码。
 - 版本权威文件（普通贡献不要动）：`app.conf`、`tools/vbf-version.conf`、`spappstore.json`、`packages/`。
 
