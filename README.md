@@ -31,7 +31,7 @@
 | 中控画面与触摸 | 可用 |
 | 仪表地图与导航指示 | 可用（上游 0.21.0 起支持更高的仪表地图） |
 | 音乐、Siri | 可用 |
-| 导航播报（音乐或收音机自动压低） | 上游 1.0.17 起可用；本分支 1.0.23 完整移植 PR #29（`duckAudio`/`unduckAudio` 压低音乐、车机音源走 `GetSoundOutStatus` Notice `0x13`），待实车验证 |
+| 导航播报（音乐或收音机自动压低） | 上游 1.0.17 起可用；本分支 1.0.23 完整移植 PR #29（`duckAudio`/`unduckAudio` 压低音乐、车机音源走 `GetSoundOutStatus` Notice `0x13`）；设置里的「原车导航音频」在音乐走媒体输出时让导航播报单独走 `RG Output2`（Notice `0x13`），保留导航与媒体各自音量（待实车验证） |
 | 电话 | 上游 0.21.0 起可用；本分支未单独实车复测 |
 | 原车 CarPlay 不再报“Apple CarPlay 连接错误” | 可用 |
 | 收音机与 CarPlay 互相切换 | 上游 0.16.0 起可用；本分支未单独实车复测 |
@@ -55,7 +55,11 @@
 * 包含 1.0.26-beta-cn 全部改动（CarLife 有线协议探测，实验性、未实车；工程模式实时日志、AOA 探测、日志导出）。
 * 修复首次实车 CarLife 握手失败：手机切到 accessory 后首个 `VERSION_REQ` 写入 3 秒超时被直接判失败；现在整帧连续写入，握手阶段写失败重试最多 20 秒（匹配后 4 秒），并在 `aoaprobe.txt` 记录错误码、写入字节数与耗时。
 * 保留 1.0.25 现代简约界面改版（首页/设置分栏）、设置页（仪表导航卡片块、到达剩余时间、CarPlay 声音输出、外观浅色/深色/自适应随车灯）。
-* 应用版本 `70` / `1.0.27-beta-cn`；`31667039` 软件版本字母 `DG`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。本包为测试包，未更新在线仓库 `spappstore.json` / `packages/`，未发布 GitHub Release。
+* 应用版本 `70` / `1.0.27-beta-cn`；`31667039` 软件版本字母 `DG`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。本包为测试包，未发布 GitHub Release。
+* 合并 `fix/nav-audio-channel`（基于 `1.0.26-beta-cn`）的修复：
+
+* **修复设置「原车导航音频」声音变闷、媒体声道又无法单独调导航音量的问题**：根因是 `src/voice.h` 的 `playLent()` 只在 `RouteMedia` 时把音乐送到 `Compress Audio Output`，选「原车导航音频」（`RouteNav`）时连音乐也送到 `RG Output`（原车导航/短音输出，音质差且受导航音量影响）；而「媒体声道」把导航播报混入同一个媒体输出，只剩下一个媒体音量。
+* 现在 `RouteNav` 下音乐始终留在 `Compress Audio Output`（保留媒体音量控制），导航播报由 `navWorker` 申请 Notice `0x13` 并输出到 `RG Output2`（受车机导航音量控制），`fill()` 在该模式下不把导航流混入媒体输出、只对音乐做 ducking；Notice 被拒或输出失败时自动回退到把导航混入媒体流，绝不把音乐送回 `RG Output`。`RouteMedia` 与 `RouteVoice` 行为不变，通话/语音助手/麦克风路径不变。主机测试新增 `voice-nav`。
 
 1.0.26-beta-cn 的改动：
 

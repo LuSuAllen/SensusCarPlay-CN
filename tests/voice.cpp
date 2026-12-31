@@ -41,11 +41,12 @@ static void open(int i,unsigned kind,unsigned rate,unsigned channels) { auto &s=
 static void feed(int i,unsigned ms,double hz,int loud) { auto &s=area->sound[i]; const unsigned part=s.rate/100; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(unsigned k=0;k<part;k++) for(unsigned c=0;c<s.channels;c++) { s.data[in%shared::Sound::Size]=(short)((c?-1:1)*loud*sin(2*M_PI*hz*((t/10)*part+k)/s.rate)); in++; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } }
 static std::vector<short> since(size_t from) { std::lock_guard<std::mutex> l(hm); return std::vector<short>(heard.begin()+from,heard.end()); } static size_t mark() { std::lock_guard<std::mutex> l(hm); return heard.size(); }
 static double power(const std::vector<short> &v,double hz,int c) { double a=0,b=0; size_t n=v.size()/2; for(size_t i=0;i<n;i++) { a+=v[2*i+c]*cos(2*M_PI*hz*i/48000); b+=v[2*i+c]*sin(2*M_PI*hz*i/48000); } return n?2*sqrt(a*a+b*b)/n:0; }
-static void lentTest(); static void mediaTest(); static void noticeTest();
+static void lentTest(); static void mediaTest(); static void noticeTest(); static void navTest();
 int main(int n,char **v_) {
     area=new shared::Area(); std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
     if(n>1 && !strcmp(v_[1],"media")) mediaTest();
     if(n>1 && !strcmp(v_[1],"notice")) noticeTest();
+    if(n>1 && !strcmp(v_[1],"nav")) navTest();
     if(n>1) lentTest();
     // Music at the phone's rate comes out at the car's, unbroken.
     open(0,1,44100,2); feed(0,900,400,10000); size_t a=mark(); feed(0,500,400,10000); auto v=since(a); int jump=0; for(size_t i=2;i<v.size();i++) jump=std::max(jump,abs(v[i]-v[i-2])); wprintf(L"music %.0f, jump %d, gaps %u cuts %u\n",power(v,400,0),jump,area->gaps,area->cuts); assert(ours && opens[4]==2-1 && power(v,400,0)>7000 && jump<1100);
@@ -103,9 +104,8 @@ static void lentTest() {
     { std::lock_guard<std::mutex> l(::m); lentTo.clear(); } grant=false; tell(6,0); Sleep(200); area->source=0x10203; open(0,1,44100,2); feed(0,1500,400,10000); a=mark(); feed(0,500,400,10000); v=since(a); wprintf(L"music over the radio %.0f, on %d\n",power(v,400,0),named_[1].load()); assert(said_()=="1:14 " && power(v,400,0)>7000 && !ours);
     // The radio is chosen again: we stop and the phone is told. Played once more it is there at once, without asking.
     const unsigned told=area->taken; area->source=0x10204; feed(0,300,400,10000); assert(area->taken==told+1 && said_()=="1:14 0:14 "); area->sound[0].on=0; Sleep(300); const int before2=asks; open(0,1,44100,2); feed(0,900,400,10000); a=mark(); feed(0,400,400,10000); v=since(a); assert(asks==before2 && power(v,400,0)>7000 && said_()=="1:14 0:14 1:14 "); end(); assert(said_()=="1:14 0:14 1:14 0:14 ");
-    // The radio can be asked for CarPlay as its source: music goes this way at once, though the car's sound could be had. Another source before CarPlay is no news, after it it is.
-    { voice::route=voice::RouteNav; grant=true; refused=false; area->routed=1; { std::lock_guard<std::mutex> l(::m); lentTo.clear(); } const int before3=asks; const unsigned told3=area->taken; area->source=0x10211; open(0,1,44100,2); area->asked=GetTickCount()|1; feed(0,1500,400,10000); area->source=0x10201; feed(0,300,400,10000); assert(area->taken==told3 && said_()=="1:14 ");
-      area->source=0x1015d; feed(0,300,400,10000); a=mark(); feed(0,400,400,10000); v=since(a); assert(area->taken==told3 && asks==before3 && power(v,400,0)>7000); area->source=0x10211; feed(0,300,400,10000); assert(area->taken==told3+1 && said_()=="1:14 0:14 "); end();
+    // The radio can be asked for CarPlay as its source: under the original-car navigation route, music still goes to the media output rather than the original-car navigation output. Another source before CarPlay is no news, after it it is.
+    { voice::route=voice::RouteNav; grant=true; refused=false; area->routed=1; { std::lock_guard<std::mutex> l(::m); lentTo.clear(); } const int before3=asks; const unsigned told3=area->taken; area->source=0x10211; open(0,1,44100,2); area->asked=GetTickCount()|1; feed(0,1500,400,10000); area->source=0x10201; feed(0,300,400,10000); assert(area->taken==told3 && said_()==""); area->source=0x1015d; feed(0,1500,400,10000); a=mark(); feed(0,400,400,10000); v=since(a); assert(area->taken==told3 && asks==before3 && power(v,400,0)>7000 && said_()==""); area->source=0x10211; feed(0,300,400,10000); assert(area->taken==told3+1 && said_()==""); end();
       // Our window was opened anew, comes to its place, and the radio gives it the sound: asked back, the music goes on. Without a change of place it was the driver, a second later. The radio itself is chosen at once
       area->source=0x1015d; area->opened=GetTickCount()|1; open(0,1,44100,2); feed(0,600,400,10000); const unsigned told4=area->taken,back4=area->regain; area->moved=(GetTickCount()-300)|1; area->source=0x10292; feed(0,300,400,10000); assert(area->regain==back4+1 && area->taken==told4); area->source=0x1015d; feed(0,1500,400,10000); assert(area->regain==back4+1 && area->taken==told4);
       area->moved=1; area->source=0x10292; feed(0,700,400,10000); assert(area->taken==told4); feed(0,900,400,10000); assert(area->taken==told4+1 && area->regain==back4+1); end();
@@ -139,6 +139,43 @@ static void mediaTest() {
     out0=named_[0]; open(0,1,44100,2); feed(0,2300,400,10000); assert(loud_() && opened_==1 && named_[0]==out0 && said_()=="1:14 " && !mediaBad); pause_(); clear_();
     // It is the source, but the output takes nothing: the old way, also for the next one
     area->source=0x1015d; stall=0; open(0,1,44100,2); feed(0,1800,400,10000); assert(loud_() && opened_==1 && mediaBad && said_()=="1:14 "); pause_(); assert(said_()=="1:14 0:14 "); stall=-1; out0=named_[0]; open(0,1,44100,2); assert(loud_() && named_[0]==out0); pause_(); mediaBad=false;
+    fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
+}
+// The fifth part, a run of its own (voice nav): original-car navigation channel chosen in the settings.
+// Music keeps playing on the media output so its volume stays independent; directions use Notice 0x13 and RG Output2.
+static void navTest() {
+    radio=true; lent::looked=false; voice::route=voice::RouteNav; grant=true; refuses=0; area->routed=1; area->source=0x1015d; area->asked=0;
+    auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; }; auto clear_=[&] { std::lock_guard<std::mutex> l(::m); lentTo.clear(); };
+    const int rg0=named_[1], rg20=named_[3];
+    clear_(); open(0,1,44100,2); feed(0,1000,400,10000);
+    wprintf(L"nav: music on media %d, RG Output %d\n",named_[0].load(),named_[1].load());
+    assert(named_[0]>0 && named_[1]==rg0);
+    // Directions: the radio is asked for a Notice, they come out on RG Output2, and the music on the media output stays there, softer.
+    open(1,3,44100,2); feed(1,250,1000,20); assert(said_().empty() && named_[3]==rg20);
+    std::thread d([]{ feed(1,1400,1000,9000); });
+    feed(0,400,400,10000); const size_t a=mark(); feed(0,800,400,10000); auto v=since(a); d.join();
+    const double mu=power(v,400,0),dir=power(v,1000,0);
+    fwprintf(stderr,L"nav: media music %.0f, directions %.0f, RG Output %d, RG Output2 %d, said %s\n",mu,dir,named_[1].load(),named_[3].load(),said_().c_str());
+    assert(said_().find("1:13")!=std::wstring::npos && named_[1]==rg0 && named_[3]>rg20);
+    assert(dir>3000 && mu>1000 && mu<6000);
+    // The directions end: GiveBack, and the music on the media output is at full strength again.
+    area->sound[1].on=0; clear_(); feed(0,900,400,10000); const size_t a2=mark(); feed(0,500,400,10000); v=since(a2);
+    fwprintf(stderr,L"nav: after directions media music %.0f, said %s\n",power(v,400,0),said_().c_str());
+    assert(power(v,400,0)>7000 && named_[1]==rg0 && said_().find("0:13")!=std::wstring::npos);
+    // The radio refuses the Notice: directions go into the media stream instead, never onto RG Output.
+    area->sound[0].on=0; Sleep(800); refuses=1; clear_(); const int rg21=named_[3], rg1=named_[1];
+    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,2);
+    std::thread d2([]{ feed(1,1400,1000,9000); });
+    feed(0,300,400,10000); const size_t b=mark(); feed(0,1000,400,10000); auto w=since(b); d2.join();
+    wprintf(L"nav: Notice refused, directions in media %.0f, music %.0f, RG Output %d, RG Output2 %d\n",power(w,1000,0),power(w,400,0),named_[1].load(),named_[3].load());
+    assert(named_[3]==rg21 && named_[1]==rg1 && power(w,1000,0)>3500);
+    // With the media route chosen nothing changes: no Notice, no RG Output2.
+    refuses=0; area->sound[1].on=0; area->sound[0].on=0; Sleep(800); voice::route=voice::RouteMedia; clear_(); const int rg22=named_[3];
+    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,2);
+    std::thread d3([]{ feed(1,1300,1000,9000); });
+    feed(0,1300,400,10000); d3.join(); const size_t c=mark(); feed(0,400,400,10000); auto z=since(c);
+    assert(named_[3]==rg22 && named_[1]==rg1 && said_().empty());
+    (void)z;
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }
 // The fourth part, a run of its own (voice notice): directions while the car plays something else.

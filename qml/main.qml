@@ -829,8 +829,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             Text { 
                                 x: 58; y: 37; width: parent.width - 82; font.pixelSize: 15; color: root.cSub
                                 elide: Text.ElideRight
-                                text: index === 1 ? "作为媒体声音播放，走媒体音频通道（默认）。" :
-                                      index === 0 ? "走原车的导航通道（RG Output），即旧版本的播放方式。" :
+                                text: index === 0 ? "音乐仍走媒体通道，导航播报单独走原车导航通道（RG Output2），两者音量可分别调节。" :
+                                      index === 1 ? "音乐和导航都作为媒体声音播放，走媒体音频通道（默认）。" :
                                       "走语音助手通道（Voice Output）。"
                             }
                             MouseArea { anchors.fill: parent; onClicked: root.probe(15 + index) }
