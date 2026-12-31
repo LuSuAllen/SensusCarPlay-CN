@@ -15,12 +15,12 @@ bash tests/build-host.sh "$T"
 rm -f "$T/data/stop"
 names=(); ids=()
 run() { local n=$1; shift; perl -e 'alarm 60; exec @ARGV' "$@" > "$T/$n.out" 2>&1 & names+=("$n"); ids+=($!); }
-for n in voice plane quiet route wheel decoder bluetooth names dns full fourth choice home boot live car; do run $n "$T/$n"; done
+for n in voice plane quiet route wheel decoder bluetooth names dns full fourth choice home boot live car cluster; do run $n "$T/$n"; done
 run voice-lent "$T/voice" lent
 run voice-media "$T/voice" media
 run voice-notice "$T/voice" notice
 run voice-nav "$T/voice" nav
-for way in programs yes no silent lost; do run receiver-$way "$T/receiver" $way; done
+for way in programs service yes no silent lost; do run receiver-$way "$T/receiver" $way; done
 run phone "$P" tests/phone.py "$T/host" "$T"
 run preview "$P" preview.py --test
 run qml51 "$P" tests/qml51.py

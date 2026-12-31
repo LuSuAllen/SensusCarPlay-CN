@@ -20,6 +20,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "live.h"
 #include "wipe.h"
 #include "boot.h"
+#include "cluster.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 extern "C" int cr_random(void *out,unsigned n) {
     static BOOL (*make)(DWORD,BYTE*);
@@ -91,14 +92,21 @@ static bool load_ivi()
   return true;
 }
 
-/* The collapsed tile shows a name and picture that the app gives. The unit would draw them over the open app too, so
- * there they are cleared. The called function takes over the three strings and frees them. */
+/* The collapsed tile shows a name and picture that the app gives: a big icon and one title, the song the phone plays
+ * when there is one, else the phone's name, else our own. The open tile and the whole screen are cleared: the open
+ * tile's one-line title with its small icon is ours (main.qml), and the unit would draw these over the whole screen.
+ * The called function takes over the three strings and frees them. */
 static void describe(bool collapsed)
 {
-  wchar_t icon[300];
+  wchar_t icon[300], title[80];
   void *s[3];
   wsprintfW(icon, L"%stile.png", g_dir);
-  new (&s[0]) QString(text(collapsed ? L"CarPlay+" : L""));
+  if (collapsed) {
+    const wchar_t *music = shared::area ? shared::area->musicTitle : L"";
+    const wchar_t *device = shared::area ? shared::area->deviceName : L"";
+    wsprintfW(title, L"%s", music[0] ? music : device[0] ? device : L"CarPlay+");
+  } else title[0] = 0;
+  new (&s[0]) QString(text(title));
   new (&s[1]) QString(text(L""));
   new (&s[2]) QString(text(collapsed ? icon : L""));
   ivi.describe(sysui, &s[0], &s[1], &s[2], 0, 0, 0, 0, 0);
@@ -223,13 +231,17 @@ public:
     const unsigned area=currentArea();
     return shared::area && shared::area->status.now && (area==shared::Whole || area==shared::Tile);
   }
-  // The picture for the tile, as large as it fits below our title (shared.h)
+  // The picture for the tile: 504 lines from below the title bar, the same scale as the whole screen (shared.h)
   void position(bool tile) {
     int w=place.w,h=place.h,y=0;
     if(tile) {
-      const int high=(w*shared::TileHeight+shared::Canvas/2)/shared::Canvas;
-      if(high<=h) h=high; else w=(h*shared::Canvas+shared::TileHeight/2)/shared::TileHeight;
-      y=(place.h-h)/2;
+      const int high=w*shared::TileHeight/shared::MainWidth,top=banner+place.h-high;
+      if(top>=60 && top<=banner && top+high*shared::TileTop/shared::TileHeight+1>=banner) { h=high; y=top-banner; }
+      else {
+        if(w*shared::TileHeight>h*shared::MainWidth) w=h*shared::MainWidth/shared::TileHeight;
+        else h=w*shared::TileHeight/shared::MainWidth;
+        y=(place.h-h)/2;
+      }
       set("videoWidth",w); set("videoHeight",h); set("videoY",y);
     }
     const int x=(place.w-w)/2;
@@ -242,9 +254,8 @@ public:
     const bool tile=last.state==TILE && confirmed==shared::Tile;
     const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     const auto video=shared::mainVideo((!live || appHome) ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
-    // How much of the picture is shown, and what a touch at the right edge stands for. A phone without areas uses all of it
-    const int across=tile || (shared::area && shared::area->status.mainWidth==shared::Canvas && shared::area->across==shared::Canvas) ? shared::Canvas : shared::MainWidth;
-    if(across!=touchWide) { touchWide=across; hw::across.put(across); set("touchWide",across); }
+    // The picture is drawn line for line, both in the tile and on the whole screen: a touch stands for its own point
+    if(touchWide!=shared::MainWidth) { touchWide=shared::MainWidth; hw::across.put(touchWide); set("touchWide",touchWide); }
     if(shown && (video.show && tile)!=(hw::tile.get()!=0)) position(video.show && tile);
     hw::motion.takes.put(video.decode);
     if(video.show!=(watching.get()!=0)) {
@@ -257,6 +268,16 @@ public:
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0,touchWide=0;
+  // The phone's name and the song it plays, for the title bar and the unit's collapsed tile (shared.h)
+  unsigned deviceSeen=0,musicSeen=0;
+  void readNames() {
+    if(!shared::area) return;
+    const unsigned d=__atomic_load_n(&shared::area->device,__ATOMIC_ACQUIRE),m=__atomic_load_n(&shared::area->music,__ATOMIC_ACQUIRE);
+    bool changed=false;
+    if(d!=deviceSeen) { deviceSeen=d; setStr("deviceName",shared::area->deviceName); changed=true; }
+    if(m!=musicSeen) { musicSeen=m; setStr("musicTitle",shared::area->musicTitle); changed=true; }
+    if(changed && sysui) look();                          // the collapsed tile's title may have changed
+  }
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; bool phone=false;
   int appHome=0; unsigned homeSeen=0;                    // the driver touched the car's icon on the phone: show the app's page over CarPlay
@@ -297,22 +318,25 @@ public:
   }
   void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); set("carNight",car::s.night==1 ? 1 : 0); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
+  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
   void setStr(const char *name,const wchar_t *v) {
     QObject *root = reinterpret_cast<QObject *>(view->rootObject());
     if (root) root->setProperty(name, QVariant(text(v)));
   }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
-  // Which of the radio's outputs the CarPlay sound goes to (voice.h), kept for the next start
+  // Which of the radio's outputs our sound goes to when the radio cannot be asked for CarPlay as its source
+  // (voice.h), kept for the next start. RouteNav (the old "original navigation output") is no longer used: the
+  // radio's own output for directions is chosen by the app itself while music plays (issue 28).
   void setRoute(int r) {
-    if(r<voice::RouteNav || r>voice::RouteVoice) return;
+    if(r==voice::RouteNav) r=voice::RouteMedia;
+    if(r<voice::RouteMedia || r>voice::RouteVoice) return;
     const wchar_t *oldFile=boot::in(g_base,L"music-old"),*voiceFile=boot::in(g_base,L"audio-voice");
     bool done=true;
-    if(r==voice::RouteNav) { done=boot::put(oldFile,4); DeleteFileW(voiceFile); }
-    else if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
+    if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
     else { DeleteFileW(oldFile); DeleteFileW(voiceFile); }
     voice::route=r;
-    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteNav ? L"the original navigation output" : r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
-    set("audioRoute",r); set("oldMusic",r==voice::RouteNav ? 1 : 0);
+    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
+    set("audioRoute",r);
   }
   void askAgain() { if(shared::area) __atomic_store_n(&shared::area->mapAsk,__atomic_load_n(&shared::area->mapAsk,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE); }
   // Which look the app uses (0 浅色, 1 深色, 2 自适应/跟车灯), kept for the next start. Dark is the default: no file.
@@ -326,9 +350,43 @@ public:
     ihu_log(L"[host] theme: %s%s",t==0 ? L"light" : t==2 ? L"auto with the car lights" : L"dark",done ? L"" : L", it could not be kept");
     set("theme",t);
   }
+  // How far the music is lowered while navigation speaks (0 不压低, 1 轻微, 2 标准, 3 深度), kept for the next start.
+  // No file means 标准 (90/256, about -9 dB), the level the app always used. Applies to directions on the radio's own
+  // output (RG Output) and to the fallback that mixes them into our sound alike (voice.h, fill()).
+  void setDuck(int d) {
+    if(d<0 || d>3) return;
+    const wchar_t *none=boot::in(g_base,L"duck-none"),*light=boot::in(g_base,L"duck-light"),*deep=boot::in(g_base,L"duck-deep");
+    bool done=true;
+    if(d==0) { DeleteFileW(light); DeleteFileW(deep); done=boot::put(none,4); }
+    else if(d==1) { DeleteFileW(none); DeleteFileW(deep); done=boot::put(light,4); }
+    else if(d==3) { DeleteFileW(none); DeleteFileW(light); done=boot::put(deep,4); }
+    else { DeleteFileW(none); DeleteFileW(light); DeleteFileW(deep); }
+    voice::duckLow=voice::duckSteps[d];
+    ihu_log(L"[host] music lowered for directions to %d of 256%s",(int)voice::duckSteps[d],done ? L"" : L", it could not be kept");
+    set("audioDuck",d);
+  }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working) return;
+    if(what>=0x100 && what<0x200) {
+      // What the driver display shows (cluster.h): 256, 16 for each setting, and what was chosen
+      const unsigned k=(what-0x100)>>4,v=what&15;
+      const bool kept=cluster::set(k,v);
+      ihu_log(L"[host] driver display, setting %u: %u, %s",k,v,kept ? L"kept" : L"NOT kept");
+      showMap();
+      askAgain();
+      return;
+    }
+    if(what==29) {
+      const wchar_t *file=boot::in(g_base,L"fps-badge");
+      const bool was=boot::there(file);
+      const bool done=was ? (DeleteFileW(file)!=0 || !boot::there(file)) : boot::put(file,1);
+      const bool on=!was;
+      hw::fpsShow=on ? 1 : 0; hw::fpsValue=0;
+      ihu_log(L"[host] fps badge: %s%s",on ? L"shown" : L"hidden",done ? L"" : L", it could not be kept");
+      set("fpsBadge",on ? 1 : 0);
+      return;
+    }
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
@@ -354,21 +412,14 @@ if(what==22) {
     else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
     return;
 }
-    if(what==9 || what==10) { setRoute(what==10 ? voice::RouteMedia : voice::RouteNav); return; }
+    if(what==9 || what==10) { setRoute(voice::RouteMedia); return; }
     if(what==13 || what==14) {
       // The dashboard's turn card (13) and arrival time (14): the driver chooses whether they are shown
-      const wchar_t *name=what==13 ? L"nav-card-off" : L"eta-off";
-      const wchar_t *file=boot::in(g_base,name);
-      const bool wasOff=boot::there(file);
-      const bool done=wasOff ? !boot::there(file) || DeleteFileW(file)!=0 : boot::put(file,4);
-      const bool on=!wasOff;
-      ihu_log(L"[host] dashboard %s: %s%s",what==13 ? L"turn card" : L"arrival time",on ? L"shown" : L"hidden",done ? L"" : L", it could not be changed");
-      set(what==13 ? "navCard" : "showEta",on ? 1 : 0);
-      if(shared::area) {
-        const unsigned off=on ? 0 : 1;
-        if(what==13) __atomic_store_n(&shared::area->mapCardOff,off,__ATOMIC_RELEASE);
-        else __atomic_store_n(&shared::area->etaOff,off,__ATOMIC_RELEASE);
-      }
+      const unsigned k=what==13 ? cluster::View : cluster::Eta;
+      const unsigned v=cluster::now[k] ? 0u : 1u;
+      const bool done=cluster::set(k,v);
+      ihu_log(L"[host] dashboard %s: %s%s",what==13 ? L"turn card" : L"arrival time",v ? L"shown" : L"hidden",done ? L"" : L", it could not be changed");
+      showMap();
       askAgain();
       return;
     }
@@ -380,8 +431,9 @@ if(what==22) {
       set("resizeEnabled",boot::there(file));
       return;
     }
-    if(what>=15 && what<=17) { setRoute(what-15); return; }
+    if(what>=15 && what<=17) { setRoute(what==17 ? voice::RouteVoice : voice::RouteMedia); return; }
     if(what>=19 && what<=21) { setTheme(what-19); return; }
+    if(what>=25 && what<=28) { setDuck(what-25); return; }
     if(what==18) { if(appHome) { appHome=0; set("appHome",0); } return; }
     if(what==2) {
       unsigned okN=0;
@@ -446,27 +498,36 @@ if(what==22) {
     set("nativeHost",1);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
     {
-      const wchar_t *oldFile=boot::in(g_base,L"music-old"); const bool old=boot::there(oldFile);
+      // RouteNav is no longer used (issue 28): an old music-old file is dropped, both routes are the media output.
+      DeleteFileW(boot::in(g_base,L"music-old"));
       const bool voiceRoute=boot::there(boot::in(g_base,L"audio-voice"));
-      voice::route=voiceRoute ? voice::RouteVoice : old ? voice::RouteNav : voice::RouteMedia;
-      set("audioRoute",(int)voice::route); set("oldMusic",old ? 1 : 0);
+      voice::route=voiceRoute ? voice::RouteVoice : voice::RouteMedia;
+      set("audioRoute",(int)voice::route);
     }
-    const bool navCardOn=!boot::there(boot::in(g_base,L"nav-card-off"));
-    const bool showEtaOn=!boot::there(boot::in(g_base,L"eta-off"));
-    set("navCard",navCardOn ? 1 : 0);
-    set("showEta",showEtaOn ? 1 : 0);
+    {
+      // How far the music is lowered while navigation speaks: 不压低 / 轻微 / 深度 are kept as files, 标准 is the default.
+      const bool duckNone=boot::there(boot::in(g_base,L"duck-none"));
+      const bool duckLight=boot::there(boot::in(g_base,L"duck-light"));
+      const bool duckDeep=boot::there(boot::in(g_base,L"duck-deep"));
+      const int d=duckNone ? 0 : duckLight ? 1 : duckDeep ? 3 : 2;
+      voice::duckLow=voice::duckSteps[d];
+      set("audioDuck",d);
+    }
+    cluster::home=g_base; cluster::read(); showMap();
     {
       const bool themeLight=boot::there(boot::in(g_base,L"theme-light"));
       const bool themeAuto=boot::there(boot::in(g_base,L"theme-auto"));
       set("theme",themeAuto ? 2 : themeLight ? 0 : 1);
+    }
+    {
+      const bool fps=boot::there(boot::in(g_base,L"fps-badge"));
+      hw::fpsShow=fps ? 1 : 0; hw::fpsValue=0; set("fpsBadge",fps ? 1 : 0);
     }
     set("appHome",0);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(shared::area) {
       fullSeen=shared::area->wantFull; homeSeen=shared::area->wentHome;
-      __atomic_store_n(&shared::area->mapCardOff,navCardOn ? 0 : 1,__ATOMIC_RELEASE);
-      __atomic_store_n(&shared::area->etaOff,showEtaOn ? 0 : 1,__ATOMIC_RELEASE);
     }
     set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
     { const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }
@@ -479,7 +540,17 @@ if(what==22) {
 protected:
   void timerEvent(QTimerEvent *) override {
     if(shared::area) { shared::area->window=GetTickCount()|1; shared::area->seen=shown; }
-    readStatus(); readBlue(); automatic();
+    {
+      static unsigned fpsAt=0,fpsDrawn=0;
+      const unsigned fpsNow=GetTickCount(),fpsD=hw::motion.drawn.get();
+      if(!fpsAt) { fpsAt=fpsNow|1; fpsDrawn=fpsD; }
+      else if((int)(fpsNow-fpsAt)>=1000) {
+        const int v=(int)((fpsD-fpsDrawn)*1000u/(fpsNow-fpsAt));
+        fpsDrawn=fpsD; fpsAt=fpsNow|1;
+        if(v!=hw::fpsValue) { hw::fpsValue=v; if(hw::fpsShow) ihu_log(L"[host] shown frames: %d fps",v); }
+      }
+    }
+    readStatus(); readBlue(); readNames(); automatic();
     if(car::beat()) showCar();
     { static unsigned aoaLast=0xFFFFFFFFu; const unsigned aoaNow=aoaprobe::stage | (aoaprobe::state<<8); if(aoaNow!=aoaLast) { aoaLast=aoaNow; if(aoaprobe::state) showAoa(); } }
     {
@@ -533,9 +604,11 @@ private:
   {
     SystemUi *ui = reinterpret_cast<SystemUi *>(sysui);
     Layout l = (ui->*ivi_layout)();
-    const bool wanted = l.state != FULL;               // the unit draws the tile's name and icon; cleared on the whole screen
-    const int now = wanted ? 1 : 2;
-    if (described != now) { described = now; describe(now == 1); }
+    // The unit draws the big icon and title only on the tile it keeps collapsed; the open tile's title is ours
+    const bool collapsed = l.state == COLLAPSED;
+    const int now = collapsed ? 1 : 2;
+    const unsigned names = deviceSeen*131u + musicSeen;
+    if (described != now || titleSeen != names) { described = now; titleSeen = names; describe(collapsed); }
     if (whole.moving && l.state != TILE && l.state != FULL) return;
     put(l);
   }
@@ -582,6 +655,7 @@ private:
   Layout last, place; int banner = 0;
   bool shown;
   int described;                                         /* the tile's text: 0 to be given, 1 given, 2 cleared */
+  unsigned titleSeen;                                    /* which name and song the last text was for */
   unsigned frames;
   int settle, blank;
   FullScreen whole;

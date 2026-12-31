@@ -20,22 +20,27 @@ static std::atomic<bool> stuck{false}; static unsigned char o_release(void*) { i
 static std::atomic<int> micAsks,mic2Asks,micLoud{800}; static std::atomic<bool> wake; static unsigned char o_mic2(void*) { ++mic2Asks; if(wake) micLoud=1200; tell(7,1); return 1; } static unsigned char o_micgive2(void*) { tell(8,0); return 1; }
 static unsigned char o_mic(void*) { ++micAsks; tell(10,1); return 1; } static unsigned char o_micgive(void*) { tell(11,0); return 1; } static unsigned char o_dev(void*,int t,DWORD *d) { *d=10+t; return 1; } static unsigned char o_mute(void*,int on) { assert(!on); return 1; }
 static std::vector<short> heard; static std::atomic<int> queued; static std::mutex hm;
-static std::atomic<int> named_[4],stall{-1},opened_{-1}; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { opened_=(int)d; if(d<4) { ++named_[d]; if(d==2 ? f->channels!=1 || f->rate!=24000 : f->rate!=48000) return 1; *h=(HANDLE)5; return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=(HANDLE)3; return 0; }
+static unsigned rateCode(unsigned rate) { return rate==16000?1:rate==24000?2:rate==44100?3:rate==48000?4:9; }
+static HANDLE wh(unsigned d,unsigned rate,unsigned ch) { return (HANDLE)((uintptr_t)(1000+(d<10?d:20+d)*100+rateCode(rate)*10+ch)); }
+static unsigned hRate(DWORD tag) { switch((tag/10)%10) { case 1: return 16000; case 2: return 24000; case 3: return 44100; default: return 48000; } } static unsigned hCh(DWORD tag) { return tag%10; }
+static unsigned hDev(DWORD tag) { const unsigned x=(tag-1000)/100; return x<20 ? x : x-20; }
+static std::atomic<int> named_[4],stall{-1},opened_{-1}; static std::atomic<bool> noRG; static int p_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { opened_=(int)d; if(d<4) { if(d==1 && noRG) return 1; ++named_[d]; bool ok; if(d==0 || d==3) ok=f->channels==2 && f->rate==48000; else if(d==2) ok=f->channels==1 && f->rate==24000; else ok=(f->rate==16000 || f->rate==24000) && f->channels==1 || f->rate==48000 && f->channels==2; if(!ok) return 1; *h=wh(d,f->rate,f->channels); return 0; } assert(f->channels==2 && f->bytes==f->rate*4); ++opens[d-10]; if(f->rate!=48000) return 1; *h=wh(d,f->rate,f->channels); return 0; }
 static int p_ok(HANDLE,Header*,unsigned) { return 0; } static int p_ok1(HANDLE) { return 0; }
-static std::vector<Header*> line; static void player() { for(;;) { Header *h=0; { std::lock_guard<std::mutex> l(hm); if(!line.empty()) { h=line[0]; line.erase(line.begin()); heard.insert(heard.end(),(short*)h->data,(short*)(h->data+h->length)); } } Sleep(h && h->length==960 ? 20 : 10); if(h) __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } }
-static std::vector<Header*> held; static int p_write(HANDLE,Header *h,unsigned) { std::lock_guard<std::mutex> l(hm); if(stall>=0 && opened_==stall) { held.push_back(h); return 0; } line.push_back(h); return 0; }
+static std::vector<Header*> line[80]; static void player() { unsigned next[80]={0}; for(;;) { Header *h=0; unsigned d=0; { std::lock_guard<std::mutex> l(hm); const unsigned now=GetTickCount(); for(unsigned k=0;k<80;k++) if(!line[k].empty() && (int)(now-next[k])>=0) { h=line[k][0]; line[k].erase(line[k].begin()); d=k; break; } } if(h) { unsigned rate=hRate(h->reserved),ch=hCh(h->reserved); { std::lock_guard<std::mutex> l(hm); const unsigned ratio=(rate==16000||rate==24000||rate==48000) ? 48000/rate : 0; const short *p=(const short*)h->data; const size_t frames=h->length/2/(ch ? ch : 1); if(ratio>1 && (ch==1 || ch==2)) for(size_t i=0;i<frames;i++) for(unsigned k=0;k<ratio;k++) { heard.push_back(p[i*ch]); heard.push_back(ch==2 ? p[i*ch+1] : p[i*ch]); } else heard.insert(heard.end(),p,p+h->length/2); } next[d]=GetTickCount()+(h->length*500)/(rate*(ch?ch:1)); __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } else Sleep(1); } }
+static std::vector<Header*> held; static int p_write(HANDLE hnd,Header *h,unsigned) { h->reserved=(DWORD)(uintptr_t)hnd; std::lock_guard<std::mutex> l(hm); if(stall>=0 && opened_==stall) { held.push_back(h); return 0; } line[hDev(h->reserved)].push_back(h); return 0; }
 static std::string orders; static std::atomic<unsigned> micRate_{16000}; static int r_message(HANDLE h,unsigned what,DWORD v,DWORD) { assert(h==(HANDLE)10); char b[20]; snprintf(b,20,"%x:%u ",what,(unsigned)v); std::lock_guard<std::mutex> l(m); orders+=b; return 0; }
 static std::vector<Header*> empty_; static int r_open(HANDLE *h,unsigned d,const Format *f,DWORD,DWORD,DWORD) { assert(d==10 && f->rate==(area->sound[0].call ? 24000 : 16000) && f->channels==1); micRate_=f->rate; *h=(HANDLE)4; return 0; } static int r_add(HANDLE,Header *h,unsigned) { std::lock_guard<std::mutex> l(hm); empty_.push_back(h); return 0; } static int r_reset(HANDLE) { std::lock_guard<std::mutex> l(hm); empty_.clear(); return 0; }
 static void recorder() { int at=0; for(;;) { Sleep(20); std::lock_guard<std::mutex> l(hm); if(empty_.empty()) continue; auto h=empty_[0]; empty_.erase(empty_.begin()); for(unsigned i=0;i<h->length/2;i++) ((short*)h->data)[i]=(short)(8000*sin(2*M_PI*400*at++/micRate_)*micLoud/8000); h->recorded=h->length; __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } }
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
 // The radio's way for a call and the assistant: what was asked for, in words. Its answer is a message.
-static std::atomic<bool> radio{false}; static std::atomic<int> refuses,messages; static std::string lentTo; static unsigned process[64]={0,0x77};
-static int i_status(int who,unsigned char on,unsigned short z,unsigned short kind) { assert(who==0x23 && !z); char b[20]; snprintf(b,20,"%d:%x ",on,kind); std::lock_guard<std::mutex> l(m); lentTo+=b; if(on && !refuses) ++messages; return on ? refuses.load() : 0; }
+static std::atomic<bool> radio{false}; static std::atomic<int> refuses,messages,guideRefuses; static std::string lentTo,navTo; static unsigned process[64]={0,0x77};
+static int i_status(int who,unsigned char on,unsigned short z,unsigned short kind) { char b[20]; snprintf(b,20,"%d:%x ",on,kind); if(who==38) { assert(!on && !z && kind==21); std::lock_guard<std::mutex> l(m); navTo+=b; return 0; } assert(who==0x23 && !z); std::lock_guard<std::mutex> l(m); lentTo+=b; if(on && !refuses) ++messages; return on ? refuses.load() : 0; }
+static int i_guide(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned char mute) { assert(who==38 && on && !z && kind==21 && !mute); { std::lock_guard<std::mutex> l(m); navTo+="1:15 "; } return guideRefuses ? 1 : 0; }
 static std::string levels; static int i_statusTo(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned short ms,short db) { assert(kind==0x13); char b[30]; snprintf(b,30,"%d:%d ",ms,db); { std::lock_guard<std::mutex> l(m); levels+=b; } return i_status(who,on,z,kind); }
 static void *i_me() { return process; } static void i_make(void*) { assert(0); } static void *i_queue(void *q) { return q; } static int i_create(void*,const wchar_t*,unsigned size,unsigned) { assert(size==0x2000); return 1; }
 static int i_receive(void*,unsigned char *to,unsigned,unsigned *got,unsigned ms) { if(messages) { --messages; memset(to,7,60); *got=60; return 0; } Sleep(ms); return 3; }
 static unsigned w_count() { return 4; } static int w_about(unsigned i,void *to,unsigned size) { assert(size==84); const wchar_t *n[]={L"Compress Audio Output",L"RG Output",L"Voice Output",L"RG Output2"}; wcscpy((wchar_t*)((char*)to+8),n[i]); return 0; }
-static void *ipi(const std::wstring &s) { if(s.find(L"JEGGGF")!=s.npos) return (void*)i_statusTo; const std::pair<const wchar_t*,void*> f[]={{L"GetSoundOutStatus",(void*)i_status},{L"GetInstance@IPI",(void*)i_me},{L"??_FIPI",(void*)i_make},{L"??0NProc",(void*)i_queue},{L"?Create@NProc",(void*)i_create},{L"?ReceiveMsg",(void*)i_receive}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
+static void *ipi(const std::wstring &s) { if(s.find(L"JEGGGF")!=s.npos) return (void*)i_statusTo; const std::pair<const wchar_t*,void*> f[]={{L"GetSoundOutStatusWithMute",(void*)i_guide},{L"GetSoundOutStatus",(void*)i_status},{L"GetInstance@IPI",(void*)i_me},{L"??_FIPI",(void*)i_make},{L"??0NProc",(void*)i_queue},{L"?Create@NProc",(void*)i_create},{L"?ReceiveMsg",(void*)i_receive}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"waveOutGetNumDevs") return (void*)w_count; if(s==L"waveInMessage") return (void*)r_message; if(s==L"waveOutGetDevCaps") return (void*)w_about; if(s.find(L"IPI")!=s.npos || s.find(L"NProc")!=s.npos) return radio ? ipi(s) : 0; const std::pair<const wchar_t*,void*> f[]={{L"GetInstance",(void*)it},{L"SetOnEvent",(void*)o_listen},{L"RequestAudioOutputE",(void*)o_ask},{L"ReleaseAudioOutputE",(void*)o_release},{L"ReportStopped",(void*)o_stop},{L"RequestAudioOutputI",(void*)o_info},{L"ReleaseAudioOutputI",(void*)o_give},{L"RequestAudioInputI",(void*)o_mic2},{L"ReleaseAudioInputI",(void*)o_micgive2},{L"RequestAudioInputE",(void*)o_mic},{L"ReleaseAudioInputE",(void*)o_micgive},{L"GetWaveDeviceId",(void*)o_dev},{L"RequestSetMute",(void*)o_mute},{L"RequestStartNoise",(void*)o_stop},{L"GetAudioPriority",(void*)o_prio},{L"waveOutOpen",(void*)p_open},{L"waveOutWrite",(void*)p_write},{L"waveInOpen",(void*)r_open},{L"waveInAddBuffer",(void*)r_add},{L"waveInReset",(void*)r_reset},{L"waveInStart",(void*)p_ok1},{L"Reset",(void*)p_ok1},{L"Close",(void*)p_ok1},{L"repare",(void*)p_ok}}; for(auto &x:f) if(s.find(x.first)!=s.npos) return x.second; return 0; }
 static void open(int i,unsigned kind,unsigned rate,unsigned channels) { auto &s=area->sound[i]; s.rate=rate; s.channels=channels; s.kind=kind; s.on=1; __atomic_add_fetch(&s.turn,1,__ATOMIC_RELEASE); }
 static void feed(int i,unsigned ms,double hz,int loud) { auto &s=area->sound[i]; const unsigned part=s.rate/100; for(unsigned t=0;t<ms;t+=10) { unsigned in=s.in; for(unsigned k=0;k<part;k++) for(unsigned c=0;c<s.channels;c++) { s.data[in%shared::Sound::Size]=(short)((c?-1:1)*loud*sin(2*M_PI*hz*((t/10)*part+k)/s.rate)); in++; } __atomic_store_n(&s.in,in,__ATOMIC_RELEASE); Sleep(10); } }
@@ -43,6 +48,7 @@ static std::vector<short> since(size_t from) { std::lock_guard<std::mutex> l(hm)
 static double power(const std::vector<short> &v,double hz,int c) { double a=0,b=0; size_t n=v.size()/2; for(size_t i=0;i<n;i++) { a+=v[2*i+c]*cos(2*M_PI*hz*i/48000); b+=v[2*i+c]*sin(2*M_PI*hz*i/48000); } return n?2*sqrt(a*a+b*b)/n:0; }
 static void lentTest(); static void mediaTest(); static void noticeTest(); static void navTest();
 int main(int n,char **v_) {
+    setvbuf(stdout,0,_IONBF,0);
     area=new shared::Area(); std::thread(player).detach(); std::thread(recorder).detach(); begin(); while(!area->soundReady) Sleep(10);
     if(n>1 && !strcmp(v_[1],"media")) mediaTest();
     if(n>1 && !strcmp(v_[1],"notice")) noticeTest();
@@ -52,10 +58,15 @@ int main(int n,char **v_) {
     open(0,1,44100,2); feed(0,900,400,10000); size_t a=mark(); feed(0,500,400,10000); auto v=since(a); int jump=0; for(size_t i=2;i<v.size();i++) jump=std::max(jump,abs(v[i]-v[i-2])); wprintf(L"music %.0f, jump %d, gaps %u cuts %u\n",power(v,400,0),jump,area->gaps,area->cuts); assert(ours && opens[4]==2-1 && power(v,400,0)>7000 && jump<1100);
     // Directions over it: the music gets softer.
     open(1,3,16000,1); std::thread d([]{ feed(1,900,1000,9000); }); feed(0,300,400,10000); a=mark(); feed(0,600,400,10000); d.join(); v=since(a); wprintf(L"music %.0f, voice %.0f\n",power(v,400,0),power(v,1000,0)); assert(power(v,1000,0)>4500 && power(v,400,0)<6000); area->sound[1].on=0;
-    // The stream of directions is there, but nobody speaks: full music. The phone asks for quiet: softer before the voice, and full again when it is over.
-    { auto both=[&](unsigned ms) { std::thread q([=]{ feed(1,ms,1000,20); }); feed(0,ms,400,10000); q.join(); }; auto now_=[&] { both(700); const size_t from=mark(); both(400); return power(since(from),400,0); };
-      open(1,3,44100,2); const double plain=now_(); area->duck=GetTickCount()|1; const double low=now_(); area->duck=0; const double after=now_(); area->duck=(GetTickCount()-DuckMost-1)|1; const double lost=now_();
-      wprintf(L"nobody speaks %.0f, quiet is asked for %.0f, over %.0f, the end was lost %.0f\n",plain,low,after,lost); assert(plain>7000 && low<4500 && low>2500 && after>7000 && lost>7000); area->duck=0; area->sound[1].on=0; feed(0,200,400,10000); }
+    // The stream of directions is there, but nobody speaks: full music, also when the phone has asked for quiet.
+    // Only directions content lowers the music, and the music comes back once they are quiet, although the stream is
+    // still open and the phone's quiet window has not ended.
+    { auto both=[&](unsigned ms,int loud) { std::thread q([=]{ feed(1,ms,1000,loud); }); feed(0,ms,400,10000); q.join(); }; auto now_=[&](int loud) { both(700,loud); const size_t from=mark(); both(400,loud); return power(since(from),400,0); };
+      open(1,3,44100,2); const double plain=now_(20); area->duck=GetTickCount()|1; const double low=now_(20);
+      std::thread q([]{ feed(1,900,1000,9000); }); feed(0,300,400,10000); const size_t from=mark(); feed(0,600,400,10000); const double speak=power(since(from),400,0); q.join();
+      both(900,20); const size_t let=mark(); both(400,20); const double back=power(since(let),400,0); area->duck=0;
+      wprintf(L"nobody speaks %.0f, quiet is asked for %.0f, directions heard %.0f, after them %.0f\n",plain,low,speak,back);
+      assert(plain>7000 && low>7000 && speak<4500 && speak>1000 && back>7000); area->sound[1].on=0; feed(0,200,400,10000); }
     // The radio takes the sound: we stop, the phone is told, and nobody takes it back.
     const int before=asks; grant=false; tell(6,0); Sleep(200); assert(area->taken==1 && stops==1); const int now=asks; feed(0,400,400,10000); assert(asks==now); (void)before;
     // Directions over the radio: the second output, given back afterwards.
@@ -95,13 +106,15 @@ static void lentTest() {
     // The radio's own way. Over our music the assistant needs nothing; without the car's sound it borrows it, and the radio goes on afterwards.
     radio=true; lent::looked=false; auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; }; auto end=[&] { area->sound[0].on=0; area->sound[0].call=0; Sleep(700); };
     open(0,2,24000,1); feed(0,600,500,8000); assert(said_().empty()); end(); tell(6,0); Sleep(200); const int asked=asks; const unsigned took=area->taken;
-    open(0,2,24000,1); feed(0,900,500,8000); a=mark(); feed(0,500,500,8000); v=since(a); wprintf(L"assistant over the radio %.0f, %d, asked %d\n",power(v,500,0),named_[1].load(),asks-asked); assert(said_()=="1:12 " && power(v,500,0)>6000 && named_[1]==2 && asks==asked && !ours); end(); assert(said_()=="1:12 0:12 " && area->taken==took);
+    // RG Output takes the assistant's 24 kHz mono directly, so it opens once (not once for a refused 48 kHz try).
+    open(0,2,24000,1); feed(0,900,500,8000); a=mark(); feed(0,500,500,8000); v=since(a); wprintf(L"assistant over the radio %.0f, %d, asked %d\n",power(v,500,0),named_[1].load(),asks-asked); assert(said_()=="1:12 " && power(v,500,0)>6000 && named_[1]>0 && asks==asked && !ours); end(); assert(said_()=="1:12 0:12 " && area->taken==took);
     // A call takes this way always, on the output for voices, and our music comes back to the main one.
     grant=true; open(0,1,44100,2); feed(0,500,400,8000); assert(ours); area->sound[0].on=0; Sleep(150); const int infos=infoAsks; open(0,2,24000,1); area->sound[0].call=1; orders.clear(); __atomic_store_n(&area->micRate,24000u,__ATOMIC_RELEASE); __atomic_add_fetch(&area->sound[0].turn,1,__ATOMIC_RELEASE); feed(0,900,500,8000); a=mark(); feed(0,500,500,8000); v=since(a); assert(orders=="6b:2 75:1 64:0 " && lent::have==lent::Phone && area->micMode); area->micRate=0; Sleep(100); assert(orders=="6b:2 75:1 64:0 65:0 75:0 6b:0 ");
-    wprintf(L"call %.0f, %d\n",power(v,2000,0),named_[2].load()); assert(said_()=="1:12 0:12 1:11 " && power(v,2000,0)>6000 && named_[2]==1 && infoAsks==infos); end(); assert(said_()=="1:12 0:12 1:11 0:11 ");
+    // The fake output now honors sample rates, so the call's 500 Hz tone stays 500 Hz instead of being read at 48 kHz.
+    wprintf(L"call %.0f, %d\n",power(v,500,0),named_[2].load()); assert(said_()=="1:12 0:12 1:11 " && power(v,500,0)>6000 && named_[2]==1 && infoAsks==infos); end(); assert(said_()=="1:12 0:12 1:11 0:11 ");
     open(0,1,44100,2); feed(0,900,400,10000); a=mark(); feed(0,500,400,10000); v=since(a); assert(power(v,400,0)>7000); area->sound[0].on=0; Sleep(150);
     // The driver has chosen the radio, and then plays on the phone: refused by the car, our music goes the radio's own way.
-    { std::lock_guard<std::mutex> l(::m); lentTo.clear(); } grant=false; tell(6,0); Sleep(200); area->source=0x10203; open(0,1,44100,2); feed(0,1500,400,10000); a=mark(); feed(0,500,400,10000); v=since(a); wprintf(L"music over the radio %.0f, on %d\n",power(v,400,0),named_[1].load()); assert(said_()=="1:14 " && power(v,400,0)>7000 && !ours);
+    { std::lock_guard<std::mutex> l(::m); lentTo.clear(); } grant=false; tell(6,0); Sleep(200); area->source=0x10203; area->routeKnown=1; open(0,1,44100,2); feed(0,1500,400,10000); a=mark(); feed(0,500,400,10000); v=since(a); wprintf(L"music over the radio %.0f, on %d\n",power(v,400,0),named_[1].load()); assert(said_()=="1:14 " && power(v,400,0)>7000 && !ours);
     // The radio is chosen again: we stop and the phone is told. Played once more it is there at once, without asking.
     const unsigned told=area->taken; area->source=0x10204; feed(0,300,400,10000); assert(area->taken==told+1 && said_()=="1:14 0:14 "); area->sound[0].on=0; Sleep(300); const int before2=asks; open(0,1,44100,2); feed(0,900,400,10000); a=mark(); feed(0,400,400,10000); v=since(a); assert(asks==before2 && power(v,400,0)>7000 && said_()=="1:14 0:14 1:14 "); end(); assert(said_()=="1:14 0:14 1:14 0:14 ");
     // The radio can be asked for CarPlay as its source: under the original-car navigation route, music still goes to the media output rather than the original-car navigation output. Another source before CarPlay is no news, after it it is.
@@ -132,50 +145,95 @@ static void mediaTest() {
     voice::route=voice::RouteMedia; clear_(); area->source=0x10211; int out0=named_[0],out1=named_[1]; const int before7=asks; const unsigned told7=area->taken; open(0,1,44100,2); feed(0,400,400,10000); assert(named_[0]==out0 && named_[1]==out1);
     area->source=0x1015d; assert(loud_() && opened_==0 && said_().empty() && asks==before7 && area->taken==told7);
     // The output stands still while our window is opened anew, longer than a second: it is asked back, and the music goes on there
-    { { std::lock_guard<std::mutex> l(hm); held.clear(); } const unsigned back7=area->regain; area->opened=GetTickCount()|1; area->moved=GetTickCount()|1; stall=0; area->source=0x10292; feed(0,600,400,10000); assert(area->regain==back7+1 && area->taken==told7); stall=-1; { std::lock_guard<std::mutex> l(hm); line.insert(line.end(),held.begin(),held.end()); held.clear(); } area->source=0x1015d; assert(loud_() && opened_==0 && !mediaBad); area->opened=area->moved=0; }
+    { { std::lock_guard<std::mutex> l(hm); held.clear(); } const unsigned back7=area->regain; area->opened=GetTickCount()|1; area->moved=GetTickCount()|1; stall=0; area->source=0x10292; feed(0,600,400,10000); assert(area->regain==back7+1 && area->taken==told7); stall=-1; { std::lock_guard<std::mutex> l(hm); for(Header *h:held) line[hDev(h->reserved)].push_back(h); held.clear(); } area->source=0x1015d; assert(loud_() && opened_==0 && !mediaBad); area->opened=area->moved=0; }
     // The driver chooses the radio, and the output stops at once: the phone is told, and the output is not thought bad
     stall=0; area->source=0x10211; feed(0,300,400,10000); assert(area->taken==told7+1 && !mediaBad && said_().empty()); stall=-1; pause_();
     // CarPlay does not become the source: the old way
     out0=named_[0]; open(0,1,44100,2); feed(0,2300,400,10000); assert(loud_() && opened_==1 && named_[0]==out0 && said_()=="1:14 " && !mediaBad); pause_(); clear_();
     // It is the source, but the output takes nothing: the old way, also for the next one
     area->source=0x1015d; stall=0; open(0,1,44100,2); feed(0,1800,400,10000); assert(loud_() && opened_==1 && mediaBad && said_()=="1:14 "); pause_(); assert(said_()=="1:14 0:14 "); stall=-1; out0=named_[0]; open(0,1,44100,2); assert(loud_() && named_[0]==out0); pause_(); mediaBad=false;
+    // Cold start: the phone starts playing while the radio has not yet said that CarPlay is its source. mediaReady
+    // waits for the route instead of giving the music to the short-sound output at once (issue 31).
+    grant=false; tell(6,0); Sleep(200); clear_();
+    out0=named_[0]; const int routeOut=named_[1]; area->source=0x10292; area->routed=0; area->routeKnown=0; area->asked=0; open(0,1,44100,2);
+    std::thread r([]{ Sleep(300); area->source=0x1015d; area->routeKnown=1; area->routed=1; });
+    feed(0,1200,400,10000); r.join();
+    assert(loud_() && opened_==0 && named_[0]>out0 && named_[1]==routeOut && said_().empty() && !mediaBad);
+    pause_();
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }
-// The fifth part, a run of its own (voice nav): original-car navigation channel chosen in the settings.
-// Music keeps playing on the media output so its volume stays independent; directions use Notice 0x13 and RG Output2.
+// The fifth part, a run of its own (voice nav): music on the media output and the directions on the radio's own
+// output for them (RG Output), its navigation volume in charge (issue 28). The navigation source (21) is asked for as
+// the guidance application (38) only while a prompt plays and given back afterwards; no Notice (GetSoundOutStatus of
+// CarPlay 0x23), no RG Output2. Our music is lowered while they speak, and comes back by itself. RouteNav behaves as
+// RouteMedia. An output for directions that cannot be opened, or a refused source: the directions stay in our mix.
 static void navTest() {
     radio=true; lent::looked=false; voice::route=voice::RouteNav; grant=true; refuses=0; area->routed=1; area->source=0x1015d; area->asked=0;
     auto said_=[&] { std::lock_guard<std::mutex> l(::m); return lentTo; }; auto clear_=[&] { std::lock_guard<std::mutex> l(::m); lentTo.clear(); };
     const int rg0=named_[1], rg20=named_[3];
-    clear_(); open(0,1,44100,2); feed(0,1000,400,10000);
+    clear_(); { std::lock_guard<std::mutex> l(::m); navTo.clear(); } open(0,1,44100,2); feed(0,1000,400,10000);
     wprintf(L"nav: music on media %d, RG Output %d\n",named_[0].load(),named_[1].load());
-    assert(named_[0]>0 && named_[1]==rg0);
-    // Directions: the radio is asked for a Notice, they come out on RG Output2, and the music on the media output stays there, softer.
-    open(1,3,44100,2); feed(1,250,1000,20); assert(said_().empty() && named_[3]==rg20);
+    assert(named_[0]>0);
+    // Directions over the music: no Notice, no RG Output2; they are on RG Output, and the music is softer.
+    open(1,3,44100,1); feed(1,250,1000,20); assert(said_().empty() && navTo.empty() && named_[1]==rg0);
     std::thread d([]{ feed(1,1400,1000,9000); });
     feed(0,400,400,10000); const size_t a=mark(); feed(0,800,400,10000); auto v=since(a); d.join();
+    for(int i=0;i<100 && navTo!="1:15 0:15 ";i++) Sleep(20);
     const double mu=power(v,400,0),dir=power(v,1000,0);
-    fwprintf(stderr,L"nav: media music %.0f, directions %.0f, RG Output %d, RG Output2 %d, said %s\n",mu,dir,named_[1].load(),named_[3].load(),said_().c_str());
-    assert(said_().find("1:13")!=std::wstring::npos && named_[1]==rg0 && named_[3]>rg20);
-    assert(dir>3000 && mu>1000 && mu<6000);
-    // The directions end: GiveBack, and the music on the media output is at full strength again.
+    assert(said_().empty() && navTo=="1:15 0:15 " && named_[1]>rg0 && named_[3]==rg20 && dir>3000 && mu>1000 && mu<6000);
+    // No directions content any more, although their stream is still open and the phone's quiet window has not ended:
+    // the music on the media output comes back by itself.
+    { area->duck=GetTickCount()|1; feed(0,900,400,10000); const size_t r=mark(); feed(0,500,400,10000); const double back=power(since(r),400,0); area->duck=0;
+      fwprintf(stderr,L"nav: music back while the stream is still open %.0f\n",back); assert(back>7000); }
+    // The directions end: the music on the media output is at full strength again, and nothing is given back.
     area->sound[1].on=0; clear_(); feed(0,900,400,10000); const size_t a2=mark(); feed(0,500,400,10000); v=since(a2);
-    fwprintf(stderr,L"nav: after directions media music %.0f, said %s\n",power(v,400,0),said_().c_str());
-    assert(power(v,400,0)>7000 && named_[1]==rg0 && said_().find("0:13")!=std::wstring::npos);
-    // The radio refuses the Notice: directions go into the media stream instead, never onto RG Output.
-    area->sound[0].on=0; Sleep(800); refuses=1; clear_(); const int rg21=named_[3], rg1=named_[1];
-    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,2);
-    std::thread d2([]{ feed(1,1400,1000,9000); });
-    feed(0,300,400,10000); const size_t b=mark(); feed(0,1000,400,10000); auto w=since(b); d2.join();
-    wprintf(L"nav: Notice refused, directions in media %.0f, music %.0f, RG Output %d, RG Output2 %d\n",power(w,1000,0),power(w,400,0),named_[1].load(),named_[3].load());
-    assert(named_[3]==rg21 && named_[1]==rg1 && power(w,1000,0)>3500);
-    // With the media route chosen nothing changes: no Notice, no RG Output2.
-    refuses=0; area->sound[1].on=0; area->sound[0].on=0; Sleep(800); voice::route=voice::RouteMedia; clear_(); const int rg22=named_[3];
-    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,2);
-    std::thread d3([]{ feed(1,1300,1000,9000); });
-    feed(0,1300,400,10000); d3.join(); const size_t c=mark(); feed(0,400,400,10000); auto z=since(c);
-    assert(named_[3]==rg22 && named_[1]==rg1 && said_().empty());
-    (void)z;
+    fwprintf(stderr,L"nav: after directions music %.0f, said '%s'\n",power(v,400,0),said_().c_str());
+    assert(power(v,400,0)>7000 && named_[3]==rg20 && said_().empty());
+    // With the media route chosen the same holds: no Notice, no RG Output2, the directions on RG Output.
+    area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); refuses=0; voice::route=voice::RouteMedia; clear_(); const int rg22=named_[3], rg1=named_[1];
+    { std::lock_guard<std::mutex> l(::m); navTo.clear(); }
+    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+    std::thread d3([]{ feed(1,1400,1000,9000); });
+    feed(0,400,400,10000); const size_t c=mark(); feed(0,800,400,10000); auto z=since(c); d3.join();
+    for(int i=0;i<100 && navTo!="1:15 0:15 ";i++) Sleep(20);
+    fwprintf(stderr,L"nav: media route music %.0f, directions %.0f, RG Output %d, RG Output2 %d, said '%s'\n",power(z,400,0),power(z,1000,0),named_[1].load(),named_[3].load(),said_().c_str());
+    assert(named_[1]>rg1 && named_[3]==rg22 && said_().empty() && navTo=="1:15 0:15 " && power(z,1000,0)>3000 && power(z,400,0)>1000 && power(z,400,0)<6000);
+    // The level the music is lowered to follows the setting (voice::duckLow), on RG Output and in the fallback mix alike:
+    // 不压低 leaves the music at full strength, 深度 lowers it more; the directions still come through.
+    auto duck=[&](int low,bool fallback) {
+        area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20);
+        noRG=fallback; voice::duckLow=low; clear_();
+        open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+        std::thread q([]{ feed(1,1400,1000,9000); });
+        feed(0,400,400,10000); const size_t p=mark(); feed(0,800,400,10000); auto m=since(p); q.join();
+        noRG=false;
+        const double music=power(m,400,0),dir=power(m,1000,0);
+        fwprintf(stderr,L"nav: duck %d%ls music %.0f, directions %.0f\n",low,fallback ? L" (fallback)" : L"",music,dir);
+        return std::make_pair(music,dir);
+    };
+    const auto full=duck(256,false),fullFb=duck(256,true),deep=duck(45,false),deepFb=duck(45,true),std_=duck(90,false),stdFb=duck(90,true);
+    voice::duckLow=90;
+    assert(full.first>std_.first*2 && full.first>3000 && full.second>3000);
+    assert(fullFb.first>7000 && fullFb.second>3000);
+    assert(deep.first>500 && deep.first<std_.first*0.7 && deep.second>3000);
+    assert(deepFb.first>700 && deepFb.first<stdFb.first*0.7 && deepFb.second>3000);
+    assert(std_.first>1000 && std_.first<6000 && stdFb.first>1000 && stdFb.first<6000);
+    // An output for directions that cannot be opened: the directions stay in our mix, the music is lowered for them.
+    area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); clear_(); { std::lock_guard<std::mutex> l(::m); navTo.clear(); } noRG=true;
+    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+    const int rgm=named_[1];
+    std::thread d4([]{ feed(1,1400,1000,9000); });
+    feed(0,400,400,10000); const size_t e0=mark(); feed(0,800,400,10000); auto w=since(e0); d4.join(); noRG=false;
+    fwprintf(stderr,L"nav: fallback music %.0f, directions %.0f, RG Output %d, said '%s'\n",power(w,400,0),power(w,1000,0),named_[1].load(),said_().c_str());
+    assert(named_[1]==rgm && said_().empty() && navTo.empty() && power(w,1000,0)>3000 && power(w,400,0)>1000 && power(w,400,0)<6000);
+    // The radio refuses to give the navigation source to the guidance application: no directions are written to RG
+    // Output by us; they fall back into our mix, with the music lowered for them.
+    area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); clear_(); noRG=false; guideRefuses=1;
+    open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+    const int rgf=named_[1], rg2f=named_[3];
+    std::thread d5([]{ feed(1,1400,1000,9000); });
+    feed(0,400,400,10000); const size_t f0=mark(); feed(0,800,400,10000); auto y=since(f0); d5.join(); guideRefuses=0;
+    assert(named_[1]==rgf && named_[3]==rg2f && said_().empty() && navTo=="1:15 " && power(y,1000,0)>3000 && power(y,400,0)>1000 && power(y,400,0)<6000);
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }
 // The fourth part, a run of its own (voice notice): directions while the car plays something else.

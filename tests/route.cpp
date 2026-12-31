@@ -2,7 +2,7 @@
 #include <ihu/ihu.h>
 namespace quiet { static volatile unsigned source; static volatile int wanted; }
 namespace session { static volatile unsigned played; }
-namespace shared { struct Area { unsigned routed,asked,regain; }; static Area *area=new Area(); }
+namespace shared { struct Area { unsigned routed,asked,regain,routeKnown; }; static Area *area=new Area(); }
 #include "../src/route.h"
 static unsigned clock_=1000; static std::string said; static std::vector<std::string> sent; static bool there=true,agrees=true; static int joined; static void (*tick)();
 DWORD GetTickCount() { return clock_; } void Sleep(DWORD ms) { clock_+=ms; if(tick) tick(); } DWORD GetLastError() { return 0; } HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
@@ -20,6 +20,10 @@ int main() {
     has=false; assert(route::run(0)==1); has=true;
     // Not known what plays: nothing is asked for
     go({{100,play},{5000,stop}}); assert(sent.empty() && !shared::area->routed);
+    // Cold start: the phone plays before the radio has said what plays. The play must stay pending, and CarPlay is
+    // asked for as soon as the source is known (issue 31).
+    quiet::wanted=1; go({{100,play},{1000,[] { quiet::source=0x10211; }},{2500,[] { assert(quiet::source==0x1015d && shared::area->asked); route::over=1; }}});
+    assert(all()=="5d 11 " && quiet::source==0x10211 && !shared::area->routed);
     // Music begins: CarPlay; again: nothing new. At the end what was before
     quiet::source=0x10211; quiet::wanted=1; go({{200,[] { assert(shared::area->routed); ++session::played; }},{1000,play},{2000,[] { assert(quiet::source==0x1015d && shared::area->asked); route::over=1; }}}); assert(all()=="5d 11 " && quiet::source==0x10211 && !shared::area->routed);
     // The driver chooses the radio, then plays again; the phone is unplugged, and the radio is as before

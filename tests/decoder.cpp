@@ -50,7 +50,7 @@ int main() {
     put(9,40); for(int i=0;i<200 && !wants;i++) Sleep(1); Sleep(30); assert(wants && !opened);            // no beginning: left out, a whole picture asked for
     put(1,12000,64,48); for(Byte i=2;i<=40;i++) put(i,(U)i*301); until(40); assert(opened==1 && shownW==64);
     delay=60; const int before=count; for(Byte i=41;i<=80;i++) put(i,900); until(80); assert(count-before<20 && motion.skipped.get()>10); delay=1;   // a slow screen still ends on the last
-    put(90,5000,shared::Canvas,shared::MainHeight); put(91,5001); until(91); assert(opened==2 && closed==1 && shownW==shared::Canvas);          // another size
+    put(90,5000,800,shared::MainHeight); put(91,5001); until(91); assert(opened==2 && closed==1 && shownW==800);          // another size
     // Both visible moves keep the same decoder, even while the two rectangles disagree.
     auto move=[](unsigned place,unsigned confirmed) {
         const auto video=shared::mainVideo(place,confirmed);
@@ -63,7 +63,7 @@ int main() {
         assert(motion.takes.get());
         const Byte frame=100+target;
         const int before=count;
-        put(frame,5001,shared::Canvas,shared::MainHeight);
+        put(frame,5001,800,shared::MainHeight);
         for(int i=0;i<1000 && uploaded!=frame;i++) Sleep(1);
         assert(uploaded==frame && count==before);
         assert(move(target,target));
@@ -74,8 +74,8 @@ int main() {
     assert(!shared::mainVideo(shared::Tile,shared::Unknown).decode);
     assert(shared::mainVideo(shared::Whole,shared::Unknown).show);
     assert(!move(shared::Hidden,shared::Tile)); Sleep(120); assert(closed==2 && !buffers);
-    assert(move(shared::Whole,shared::Whole)); put(92,30); put(93,77,shared::Canvas,shared::MainHeight); until(93); assert(opened==3);
-    fault.put(5); Sleep(400); put(94,77,shared::Canvas,shared::MainHeight); until(94); assert(opened==4 && !ended.get());              // it goes on after an error
+    assert(move(shared::Whole,shared::Whole)); put(92,30); put(93,77,800,shared::MainHeight); until(93); assert(opened==3);
+    fault.put(5); Sleep(400); put(94,77,800,shared::MainHeight); until(94); assert(opened==4 && !ended.get());              // it goes on after an error
     put(95,77,2000,856); Sleep(100); fault.put(5); Sleep(600);
     stop=true; d.join(); alive=false; e.join(); s.join(); assert(!buffers && opened==closed); puts("OK");
 }

@@ -84,6 +84,29 @@ public:
         to[i]=0;
         return true;
     }
+    // Text as wchar_t: plain or UTF-8, or UTF-16 big endian, cut to the room
+    bool wide(Ref r,wchar_t *to,unsigned room) const {
+        unsigned n,at,o=0;
+        if(!to || !room) return false;
+        to[0]=0;
+        if(body(r,5,n,at)) {
+            for(unsigned i=0;i<n && o+1<room;) {
+                unsigned c=d[at+i++],u=c;
+                if(c>=0xf0 && i+3<=n) { u=c&7; for(int k=0;k<3;k++) u=u<<6|(d[at+i++]&63); }
+                else if(c>=0xe0 && i+2<=n) { u=c&15; for(int k=0;k<2;k++) u=u<<6|(d[at+i++]&63); }
+                else if(c>=0xc0 && i<n) { u=(c&31)<<6|(d[at+i++]&63); }
+                to[o++]=(wchar_t)u;
+            }
+            to[o]=0;
+            return true;
+        }
+        if(body(r,6,n,at)) {
+            for(unsigned i=0;i<n && o+1<room;i++) to[o++]=(wchar_t)(d[at+2*i]<<8|d[at+2*i+1]);
+            to[o]=0;
+            return true;
+        }
+        return false;
+    }
 };
 struct Node { Byte kind; Big value; const void *data; unsigned size; Node *child,*last,*next; const char *key; };
 class Writer {

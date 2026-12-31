@@ -11,6 +11,7 @@
 #include "copy.h"
 #include "flow.h"
 #include "icon.h"
+#include "cluster.h"
 namespace session {
 using sock::S; using sock::None; using sock::Address;
 using plist::Big; using plist::Ref; using plist::Node;
@@ -20,29 +21,9 @@ static unsigned port[Doors];
 static check::Status *status;
 static unsigned heard;                                    // when the phone last said something
 static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0002";
-// What the phone draws for the driver display is left to the phone: Google Maps brings its own
-// picture there, Apple Maps the map with the route (both seen in the car).
-// Apple Maps' whole driver-display view carries its own turn card, which hides half of this small map. The plain
-// view has the map only; if the phone draws nothing for it, askMap() falls back to the whole view on the later tries.
-// The settings page of the app (main.cpp) keeps what the driver chose in data\nav-card-off, eta-off: the plain view
-// (map only, without Apple Maps' turn card) is asked first, as before; with the turn card taken away the whole view is
-// never asked, otherwise it is the fallback when the phone draws nothing for the plain one. The arrival time follows eta-off.
-static char mapUrlText[256];
-static const char *mapUrl(bool plain) {
-    const bool etaOff=shared::area && shared::area->etaOff;
-    const char *head=plain ? "maps:/car/instrumentcluster/map?showCompass=no&showETA=" : "maps:/car/instrumentcluster?showCompass=no&showETA=";
-    const char *eta=etaOff ? "no" : "yes";
-    const char *rest="&showSpeedLimit=user&maneuverLayout=topAligned";
-    unsigned n=0;
-    for(const char *s=head;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
-    for(const char *s=eta;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
-    for(const char *s=rest;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
-    mapUrlText[n]=0;
-    return mapUrlText;
-}
-static bool mapCardOff() { return shared::area && __atomic_load_n(&shared::area->mapCardOff,__ATOMIC_ACQUIRE); }
+// What the phone draws for the driver display is left to the phone (cluster.h: the driver's choices).
 static const char ListType[]="application/x-apple-binary-plist";
-enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight, MapWidth=640, MapHeight=480 };
+enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight };
 static bool openDoors() {
     for(unsigned base=52100;base<52200;base+=20) {
         unsigned i=0;
@@ -236,11 +217,11 @@ static bool offerTile;
 static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
     const bool multiple=offerTile && !map;
-    const unsigned wide=map?MapWidth:multiple?(unsigned)shared::Canvas:Width,high=map?MapHeight:Height;
+    const unsigned wide=map?cluster::width():Width,high=map?cluster::of(480):Height;
 	w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",60u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
-    w.set(d,"widthPhysical",map?110u:multiple?157u:129u);      // as many to the millimetre as without the tile
-    w.set(d,"heightPhysical",map?83u:148u);
+    w.set(d,"widthPhysical",map?cluster::of(110):129u);
+    w.set(d,"heightPhysical",map?cluster::of(83):148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
     w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
     if(multiple) w.add(adjacent,w.number(1));
@@ -249,20 +230,20 @@ static void display(Node *to,bool map) {
     // begin 8 lines lower, or they would touch the upper edge of the map.
     Node *areas=w.set(d,"viewAreas",w.array());
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
-        const unsigned h=i ? (unsigned)shared::TileHeight : high,across=multiple && !i ? (unsigned)Width : wide;
-        Node *v=w.add(areas,area(0,0,across,h));
-        Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,across,h));
+        const unsigned h=i ? (unsigned)shared::TileHeight : high;
+        Node *v=w.add(areas,area(0,0,wide,h));
+        // The tile picture begins below the radio's title bar; the radio keeps the touches in its top TileTop lines
+        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : i ? area(0,shared::TileTop,wide,h-shared::TileTop) : area(0,0,wide,h));
         // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
         w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
     w.set(d,"initialViewArea",0u);
-    if(map) w.set(d,"initialURL",mapUrl(true));
+    if(map) w.set(d,"initialURL",cluster::url());
 }
 #define FINGER(Across) 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
     0x05,0x01,0x26,(Across)&255,(Across)>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
 static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(Width),FINGER(Width),0xc0};
-static const u8 WideTouch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(shared::Canvas),FINGER(shared::Canvas),0xc0};
 #undef FINGER
 static const u8 Media[]={0x05,0x0c,0x09,0x01,0xa1,0x01,0x15,0x00,0x25,0x06,0x05,0x0c,0x0a,0x00,0x00,0x0a,0xb0,0x00,0x0a,0xb1,0x00,0x0a,0xcd,0x00,0x0a,0xb5,0x00,0x0a,0xb6,0x00,0x0a,0x9e,
     0x02,0x75,0x08,0x95,0x01,0x81,0x00,0xc0};
@@ -276,6 +257,7 @@ static void makeMac() { const char *h="0123456789ABCDEF"; for(int i=0;i<6;i++) {
 static const char Name[]="CarPlay+",Version[]="950.7.1";
 static const Big Features=0x6144540380ull;
 static unsigned info() {
+    if(!status->now) cluster::read();                      // never in the middle of a session
     w.clear();
     Node *r=w.dict();
     w.set(r,"sourceVersion",Version); w.set(r,"features",w.number(Features)); w.set(r,"statusFlags",4u);
@@ -309,7 +291,7 @@ static unsigned info() {
     a=w.set(r,"displays",w.array());
     display(a,false); display(a,true);
     a=w.set(r,"hidDevices",w.array());
-    device(a,"2a2a2a2a","Touchscreen",offerTile ? WideTouch : Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
+    device(a,"2a2a2a2a","Touchscreen",Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
     // The car's icon among the apps on the phone's screen. A touch on it comes as "requestUI" (home.h)
     w.set(r,"oemIconVisible",w.truth(true)); w.set(r,"oemIconLabel",Name);
     a=w.add(w.set(r,"oemIcons",w.array()),w.dict());
@@ -512,14 +494,14 @@ static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2];
 static void askMap() {
     w.clear();
     Node *p=w.dict();
-    const bool cardOff=mapCardOff(),plain=cardOff || mapTries<2;
-    const bool etaOff=shared::area && shared::area->etaOff;
-    w.set(p,"uuid",MapId); w.set(p,"url",mapUrl(plain));
+    w.set(p,"uuid",MapId); w.set(p,"url",cluster::url());
     const bool shown=command("showUI",p);
     const bool key=wholePicture(MapId);
-    ihu_log(L"[events] asked for the driver display: %u %u, %s, turn card %s, arrival time %s",shown,key,plain ? L"map only" : L"whole view",cardOff ? L"away" : L"on",etaOff ? L"not shown" : L"shown");
+    ihu_log(L"[events] asked for the driver display: %u %u",shown,key);
     mapAsked=GetTickCount(); ++mapTries;
 }
+// One step. The phone hands it to the app that draws the map, and does not say what became of it
+static bool zoomMap(bool out) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",MapId); w.set(p,"zoomDirection",out ? 1u : 0u); return command("changeMapZoomLevel",p); }
 // A dock press asks the radio to move. Only an actual change of layout, by the radio or
 // after that press, tells the phone to resize. Never treat the collapsed title as a tile.
 static struct {
@@ -602,7 +584,7 @@ static struct {
     }
 } resize;
 // VideoConfig contains little-endian pairs of floats. The coded picture can
-// stay 912 x 856 even while the active rectangle changes. Never infer it from SPS.
+// stay 748 x 856 even while the active rectangle changes. Never infer it from SPS.
 static void viewConfig(const u8 *header) {
     if(!offerTile) return;
     struct Rect { float width,height,x,y,w,h; } r;
@@ -704,10 +686,11 @@ static void endSession() {
     owner=0;
     resize.reset();
     status->now=0;
+    shared::setDevice(L""); shared::setMusic(L"");          // the phone that is gone is no longer named
     screen[0].end(); screen[1].end(); endEvents();
     for(Sounds &s:sounds) s.end();
     status->soundKind=0;
-    clock_.phone=Address{}; mapAsked=mapTries=0;
+    clock_.phone=Address{}; mapAsked=mapTries=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
 }
 void Line::end() { if(owner==this) { endSession(); ++status->ended; } sock::close(line); line=None; n=pn=0; c.on=false; good=false; verify.open=setup.open=false; }
@@ -778,6 +761,11 @@ bool Line::session(const Request &r) {
     }
     endSession();
     owner=this; ++status->session; heard=GetTickCount();
+    {
+        // The name the phone gives itself (AirPlay SETUP); it is not logged, the phone's log is shared
+        wchar_t name[40];
+        if(p.wide(p.get(root,"name"),name,sizeof name/sizeof *name) && name[0]) shared::setDevice(name);
+    }
     const Ref offered=p.get(root,"features");
     bool second=false;
     for(unsigned i=0;i<p.items(offered) && i<40;i++) {
@@ -943,9 +931,17 @@ static void step(unsigned ms) {
     if(events.line!=None && status->now && __atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE)!=mapAskSeen) {
         mapAskSeen=__atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE);
         ihu_log(L"[events] the dashboard settings changed: asking again");
-        mapTries=0; mapAsked=0; askMap();
+        mapTries=0; mapAsked=0; cluster::restart(); askMap();
     }
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
+    if(events.line!=None && status->now) {
+        cluster::read();
+        switch(const unsigned what=cluster::due(screen[1].count,t)) {
+            case 0: break;
+            case 1: askMap(); break;
+            default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3));
+        }
+    }
     if(events.line!=None && status->now) {
         if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;
         else fingers();

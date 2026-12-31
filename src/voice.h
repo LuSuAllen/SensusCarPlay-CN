@@ -67,7 +67,12 @@ enum : int { VoiceEnd=400, DuckMost=20000 };
 static bool voiceHeard() { return voiceAt && (int)(GetTickCount()-voiceAt)<VoiceEnd; }
 // The phone wants quiet for a voice. Not for ever: its word that it is over may be lost.
 static bool ducked() { const unsigned d=area->duck; return d && (int)(GetTickCount()-d)<DuckMost; }
-static bool voiceNow() { return voiceHeard() || (ducked() && area->sound[1].on); }
+// Directions are heard now: that alone lowers the music. The phone's word that it wants quiet, and the directions
+// stream staying open after the voice, must not keep our music low until navigation ends: without any content in the
+// directions stream the music comes back by itself (a prompt is over, not the navigation).
+static bool voiceNow() { return voiceHeard(); }
+// While the radio plays a source of its own, its Notice may stay over a pause while the phone has asked for quiet.
+static bool heldNow() { return voiceHeard() || (ducked() && area->sound[1].on); }
 static void scanVoice() {
     Sound &s=area->sound[1];
     const unsigned in=__atomic_load_n(&s.in,__ATOMIC_ACQUIRE);
@@ -92,8 +97,18 @@ static void scan() {
 struct Play { unsigned turn,pos,in,came; bool on,trimmed; };
 static Play plays[2];
 static int level=256;
-// While music plays on the media output and the settings ask for the car's navigation channel, a worker
-// plays the directions on "RG Output2" through a Notice, and fill() leaves them out of the music mix.
+// How far the music is lowered while navigation speaks, of 256: 0 不压低, 1 轻微 (-4 dB), 2 标准 (-9 dB, as before),
+// 3 深度 (-15 dB). The setting (main.cpp) changes it while the app runs. Both the radio's own output for directions
+// and the fallback that mixes them into our sound go through fill(), so the same level applies to both.
+static const int duckSteps[4]={256,162,90,45};
+static volatile int duckLow=90;
+// Directions on the radio's own output for them (nav worker, below) while our music plays on the media output:
+// navSplit is 1 then, so they are not in our mix. No Notice (lent.h) is asked of CarPlay while it is our media
+// source: the radio's match for a Notice (a gate of its own audio states) could stay shut, so the music never came
+// back to full volume although the knob still moved (diPO.exe, seen on Volvo IHU 3.2, issue 28). The navigation
+// source 21 is asked for only as the guidance application 38 while a prompt plays (navsource, below); without it the
+// car sends nothing to RG Output. The radio's own volume for directions and the icon of the volume knob stay in
+// charge; only the music is lowered here while somebody speaks, as the phone has asked.
 static volatile int navSplit,navSplitBusy;
 static unsigned navSplitTurn;
 static unsigned waiting(int i) { Sound &s=area->sound[i]; return (__atomic_load_n(&s.in,__ATOMIC_ACQUIRE)-s.out)/(s.channels ? s.channels : 1); }
@@ -133,7 +148,7 @@ static void fill(short *out,unsigned rate) {
     static int mix[Frames*2];
     memset(mix,0,sizeof mix);
     if(!__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE)) add(1,mix,rate,256);
-    const int low=area->sound[0].kind==1 ? 90 : 256;      // music is softer while somebody speaks
+    const int low=area->sound[0].kind==1 ? __atomic_load_n(&duckLow,__ATOMIC_RELAXED) : 256;      // music is softer while somebody speaks
     if(voiceNow()) level=level>low+16 ? level-16 : low; else level=level<252 ? level+4 : 256;
     add(0,mix,rate,level);
     for(unsigned i=0;i<part*2;i++) out[i]=(short)(mix[i]>32767 ? 32767 : mix[i]<-32768 ? -32768 : mix[i]);
@@ -172,7 +187,7 @@ static int another() {
 static unsigned named(const wchar_t *what) {
     struct Caps { WORD maker,product; DWORD version; wchar_t name[32]; DWORD formats; WORD channels,reserved; DWORD support; };
     static unsigned (*count)(); static int (*about)(unsigned,Caps*,unsigned); static bool told;
-    static Caps c;
+    Caps c;
     if(!count && (!take(count,core,L"waveOutGetNumDevs") || !take(about,core,L"waveOutGetDevCaps"))) { count=0; return ~0u; }
     unsigned found=~0u; const unsigned n=count();
     for(unsigned i=0;i<n && i<16;i++) {
@@ -251,8 +266,9 @@ static int notChosen(unsigned now,unsigned at) {
 static void askBack() { ihu_log(L"[lent] the radio has given the sound to source %x by itself: it is asked back",area->source&255); __atomic_store_n(&area->regain,area->regain+1,__ATOMIC_RELEASE); }
 // Music on the output for media, as the radio's own CarPlay plays it: DiPOAdapter.dll takes "Compress Audio Output" for music and "RG Output",
 // the one for directions, for short sounds only. The radio is asked for nothing but CarPlay as its source (route.h).
-// route: which of the radio's outputs the CarPlay sound goes to (the settings page chooses it):
-// RouteNav: the original navigation output (before 1.0.7); RouteMedia: media audio; RouteVoice: the assistant's output.
+// route: which of the radio's outputs the CarPlay sound goes to, only while the radio cannot be asked for CarPlay as
+// its source (route.h): RouteMedia: media audio; RouteVoice: the assistant's output. RouteNav (the original
+// navigation output, before 1.0.7) is kept for reading old settings and behaves as RouteMedia.
 // mediaBad: the output for media took nothing although CarPlay was the source
 enum : unsigned { SourceMost=2000 };
 enum AudioRoute { RouteNav=0, RouteMedia=1, RouteVoice=2 };
@@ -261,8 +277,15 @@ static bool mediaBad;
 static bool noticeWorks();
 static bool carPlays() { return (area->source&255)==0x5d; }
 static bool mediaReady(unsigned turn) {
-    if(mediaBad || !area->routed) return false;
-    for(const unsigned t=GetTickCount();!carPlays();Sleep(20)) { look(); if(since(GetTickCount(),t)>(int)SourceMost || turnSeen!=turn || !area->sound[0].on || !area->routed) return false; }
+    // routed is not known at the first music: the radio's source is read some milliseconds after the phone starts.
+    // Wait for CarPlay within SourceMost instead of giving the music to the short-sound output too early.
+    if(mediaBad) return false;
+    for(const unsigned t=GetTickCount();!carPlays();Sleep(20)) {
+        look();
+        if(since(GetTickCount(),t)>(int)SourceMost || turnSeen!=turn || !area->sound[0].on) return false;
+        // The source is known and the radio is not ours to ask (the driver chose another one, or it refused): fall back now.
+        if(__atomic_load_n(&area->routeKnown,__ATOMIC_ACQUIRE) && !__atomic_load_n(&area->routed,__ATOMIC_ACQUIRE)) return false;
+    }
     return true;
 }
 static bool playLent() {
@@ -295,12 +318,12 @@ next:
         ihu_log(L"[lent] output %d at %u Hz, %u channels: %d (0 is good)",(int)d,tries[k].rate,tries[k].channels,e); if(!e) break;
     }
     if(e) { if(second!=~0u && d!=second) { if(media) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); while(__atomic_load_n(&navSplitBusy,__ATOMIC_ACQUIRE)) Sleep(3); media=false; mediaBad=true; if(!lent::start(kind)) return false; lent_=true; } d=second; k=0; goto next; } if(lent_) lent::stop(); return false; }
+    if(media) { __atomic_store_n(&navSplitTurn,turn,__ATOMIC_RELEASE); __atomic_store_n(&navSplit,1,__ATOMIC_RELEASE); }
     c=tries[k].channels; rate=tries[k].rate;
     part=s.call ? rate/100 : (unsigned)Frames;            // short ones for a call: nobody likes to be answered late
     good=true; stuck=false; written=0;
     for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=part*c*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] buffer: %d",e); good=false; } header[i].flags|=Done; }
     callNew=false;                                        // the radio has been asked already
-    if(media && route==RouteNav && noticeWorks()) { __atomic_store_n(&navSplitTurn,turn,__ATOMIC_RELEASE); __atomic_store_n(&navSplit,1,__ATOMIC_RELEASE); }
     in=s.in; came=GetTickCount(); ended=0;
     bool lost=false;
     for(unsigned i=0;good;i=(i+1)%Buffers) {
@@ -335,11 +358,11 @@ next:
         ++written;
     }
     // What is still in the buffers is the end of a word.
-    if(media) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); while(__atomic_load_n(&navSplitBusy,__ATOMIC_ACQUIRE)) Sleep(3); }
     if(good && !(media && !carPlays())) for(auto &h:header) { const unsigned t=GetTickCount(); while(!(*(volatile DWORD*)&h.flags&Done) && GetTickCount()-t<200) Sleep(3); }
     wReset(out);
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
     wClose(out); part=Frames;
+    if(media) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); while(__atomic_load_n(&navSplitBusy,__ATOMIC_ACQUIRE)) Sleep(3); }
     // This output takes nothing: the other one, while the radio still holds back.
     if(stuck && second!=~0u && d!=second && turnSeen==turn && s.on) {
         if(media) { media=false; mediaBad=true; if(!lent::start(kind)) return false; lent_=true; }
@@ -374,7 +397,7 @@ static bool playNotice() {
         if(!good) break;
         look();
         if(ours || wanted || lendable()) break;           // the phone plays something else now, with the voice in it
-        if(voiceHeard() || ducked()) idle=GetTickCount();
+        if(heldNow()) idle=GetTickCount();
         if((int)(GetTickCount()-idle)>300) break;         // nobody speaks any more: the radio may go on
         fill(samples[i],tries[k]);
         *flags&=~(DWORD)Done;
@@ -395,23 +418,72 @@ static void keepDirections() {
     Sound &s=area->sound[1]; const unsigned c=s.channels ? s.channels : 1,have=waiting(1),keep=s.rate/10;
     if(have>keep) __atomic_store_n(&s.out,s.out+(have-keep)*c,__ATOMIC_RELEASE);
 }
-// While our music is on the media output and RouteNav was chosen: the radio is asked for a Notice (0x13)
-// and the directions go to "RG Output2". The music keeps playing on the media output and fill() ducks it.
-static bool playNavOverMedia(unsigned turn) {
-    static short samples[Buffers][Frames*2]; static Header header[Buffers]; static int mix[Frames*2];
+// True: it is seen to. While nobody speaks nothing is asked for, and only the last tenth of a second is kept.
+static bool directions() {
+    if(__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE)) return true;   // the directions worker owns the stream then
     if(!noticeWorks()) return false;
+    if(heldNow()) return playNotice();
     keepDirections();
-    const unsigned d=named(L"RG Output2");
-    const bool told=ducked() && area->duckTo<=0;
-    lent::level=told ? area->duckTo : -10; lent::within=told && area->duckMs ? area->duckMs : 300;
-    ihu_log(L"[nav] music on media, directions on RG Output2 at %d dB within %u ms",lent::level,lent::within);
-    if(d==~0u || !lent::start(lent::Notice)) { __atomic_add_fetch(&noticeFails,1,__ATOMIC_ACQ_REL); return false; }
-    if(!__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE) || __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn) { lent::stop(); return true; }
-    static const DWORD tries[]={44100,48000};
-    HANDLE out=0; int e=1; unsigned k=0,written=0,idle=GetTickCount(); bool good=true;
-    for(;k<2;k++) { const Format f={1,2,tries[k],tries[k]*4,4,16,0}; e=wOpen(&out,d,&f,0,0,0); ihu_log(L"[nav] directions on output %u at %u Hz: %d (0 is good)",d,tries[k],e); if(!e) break; }
-    if(e) { __atomic_add_fetch(&noticeFails,1,__ATOMIC_ACQ_REL); lent::stop(); return false; }
-    for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*4; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[nav] buffer: %d",e); good=false; } header[i].flags|=Done; }
+    return true;
+}
+// The car's own source for spoken directions, as the radio's Android Auto asks for it (upstream guide.c): source 21
+// (guidance) for application 38 (Android Auto), asked through IPILib's HMI manager. The native CarPlay asks under its
+// own application id (0x23); doing that here and giving the source back left the radio's CarPlay sound foreign (the
+// music stayed silent, issue 28 / 1.0.22). Asking as the other application keeps CarPlay's own media ownership out
+// of it. Only the request is used; the background IPI end and answer queue are lent.h's.
+namespace navsource {
+enum : unsigned { AppGuidance=38, KindGuidance=21 };
+static int (*withMute)(long,unsigned char,unsigned short,unsigned short,unsigned char);
+static bool looked,usable;
+static volatile int held;
+static void look() {
+    if(looked) return;
+    looked=true;
+    HANDLE i=LoadLibraryW(L"IPILib.dll");
+    void *p=i ? (void*)GetProcAddressW(i,L"?GetSoundOutStatusWithMute@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGGE@Z") : 0;
+    memcpy(&withMute,&p,sizeof p);
+    usable=withMute && lent::ready();
+    ihu_log(L"[nav] the car's source for directions can be asked for: %d",usable ? 1 : 0);
+}
+static bool ask() {
+    look();
+    if(!usable) return false;
+    if(__atomic_load_n(&held,__ATOMIC_ACQUIRE)) return true;
+    const int r=withMute(AppGuidance,1,0,KindGuidance,0);
+    ihu_log(L"[nav] asked the car for its source for directions: %d (0 is good)",r);
+    if(r) return false;
+    __atomic_store_n(&held,1,__ATOMIC_RELEASE);
+    return true;
+}
+static void give() {
+    if(!__atomic_exchange_n(&held,0,__ATOMIC_ACQ_REL)) return;
+    if(!lent::status) return;
+    const int r=lent::status(AppGuidance,0,0,KindGuidance);
+    ihu_log(L"[nav] the source for directions is given back: %d (0 is good)",r);
+}
+}
+// Directions on the radio's own output for them ("RG Output", the one for short sounds and directions) while our
+// music plays on the media output ("Compress Audio Output"): the radio's own navigation source and volume stay in
+// charge. The source is asked for only while a prompt is playing and given back afterwards; the media source
+// (CarPlay) is never asked for or released here, so the music cannot be left foreign. 16 kHz mono is the format the
+// radio's navigation channel is known to play (1.0.22 and upstream). If anything is refused, the directions stay in
+// our mix (navSplit back to 0); no Notice and no software gain are used.
+static bool playNavOverMedia(unsigned turn) {
+    static short samples[Buffers][Frames]; static Header header[Buffers]; static int mix[Frames*2];
+    keepDirections();
+    const unsigned d=named(L"RG Output");
+    if(d==~0u) return false;
+    const Format f={1,1,16000,32000,2,16,0};
+    HANDLE out=0; int e=1,written=0,idle=GetTickCount(); bool good=true;
+    part=Frames;
+    e=wOpen(&out,d,&f,0,0,0);
+    ihu_log(L"[nav] directions on output %u at 16000 Hz, 1 channel: %d (0 is good)",d,e);
+    if(e) return false;
+    if(!navsource::ask()) { wReset(out); wClose(out); ihu_log(L"[nav] the radio's source for directions was not given; they stay in our sound"); return false; }
+    struct Hold { ~Hold() { navsource::give(); } } hold;
+    Sleep(120);                                            // the HMI needs a moment to give the source to RG Output
+    if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE) || area->sound[0].kind!=1 || !area->sound[0].on) { wReset(out); wClose(out); return true; }
+    for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[nav] buffer: %d",e); good=false; } header[i].flags|=Done; }
     for(unsigned i=0;good;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
         const unsigned t=GetTickCount();
@@ -421,8 +493,8 @@ static bool playNavOverMedia(unsigned turn) {
         if(voiceNow()) idle=GetTickCount();
         if((int)(GetTickCount()-idle)>300) break;
         memset(mix,0,sizeof mix);
-        add(1,mix,tries[k],256);
-        for(unsigned n=0;n<part;n++) { int l=mix[2*n],r=mix[2*n+1]; samples[i][2*n]=(short)(l>32767 ? 32767 : l<-32768 ? -32768 : l); samples[i][2*n+1]=(short)(r>32767 ? 32767 : r<-32768 ? -32768 : r); }
+        add(1,mix,16000,256);
+        for(unsigned n=0;n<Frames;n++) { const int v=(mix[2*n]+mix[2*n+1])/2; samples[i][n]=(short)(v>32767 ? 32767 : v<-32768 ? -32768 : v); }
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[nav] writing: %d",e); good=false; break; }
         ++written;
@@ -431,34 +503,24 @@ static bool playNavOverMedia(unsigned turn) {
     wReset(out);
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
     wClose(out);
-    lent::stop();
-    if(good) __atomic_store_n(&noticeFails,0,__ATOMIC_RELEASE); else __atomic_add_fetch(&noticeFails,1,__ATOMIC_ACQ_REL);
     ihu_log(L"[nav] over after %u parts",written);
     return good;
 }
-// The directions worker: while the music is on the media output and RouteNav is chosen it owns the Notice.
+// The directions worker: while our music is on the media output it owns the radio's output for directions.
 static DWORD navWorker(void*) {
     while(!core) Sleep(200);
     for(;;) {
         Sleep(20);
         if(!__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE)) continue;
-        if(!noticeWorks()) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); ihu_log(L"[nav] the radio does not take notices; directions stay in the media stream"); continue; }
+        if(named(L"RG Output")==~0u) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); ihu_log(L"[nav] the radio has no output of its own for directions; they stay in our sound"); continue; }
         if(!voiceNow()) { keepDirections(); continue; }
         __atomic_store_n(&navSplitBusy,1,__ATOMIC_RELEASE);
-        const unsigned turn=__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE);
+        const unsigned turn=__atomic_load_n(&navSplitTurn,__ATOMIC_ACQUIRE);
         const bool split=playNavOverMedia(turn);
         __atomic_store_n(&navSplitBusy,0,__ATOMIC_RELEASE);
-        // The radio refused or the output failed: directions stay in the media stream from now on.
-        if(!split || !noticeWorks()) __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE);
+        if(!split) { __atomic_store_n(&navSplit,0,__ATOMIC_RELEASE); ihu_log(L"[nav] the radio's output for directions is not there; they stay in our sound"); }
         while(__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE) && voiceNow()) { keepDirections(); Sleep(20); }
     }
-}
-// True: it is seen to. While nobody speaks nothing is asked for, and only the last tenth of a second is kept.
-static bool directions() {
-    if(!noticeWorks()) return false;
-    if(voiceNow()) return playNotice();
-    keepDirections();
-    return true;
 }
 static volatile int again;                                // the driver has pressed a button for the phone: ask anew
 // Asks for the main sound. In the car it was given once and then refused for good, after another source had had it or

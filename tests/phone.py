@@ -111,7 +111,7 @@ def picture(size):
     b = open(f, 'rb').read(); i = b.index(b'avcC'); box = b[i-4:i-4+struct.unpack('>I', b[i-4:i])[0]]
     p = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'packet=pos,size', '-of', 'csv=p=0', f]).decode().split()
     return box, [b[int(q):int(q)+int(s)] for s, q in (x.strip(',').split(',') for x in p)]
-canvas = 912 if os.environ.get('LIVE_TILE') else 748        # wide enough for the tile's larger picture
+canvas = 748                                               # the same width in both layouts: 504 lines keep the phone's own scale
 def config(height, body=b'', x=0):
     header = bytearray(128)
     struct.pack_into('<IB', header, 0, len(body), 1)
@@ -150,13 +150,13 @@ try:
         assert len(screen['viewAreas']) == (2 if live else 1)
         assert all(v['viewAreaTransitionControl'] == live for v in screen['viewAreas'])
     if tile:
-        for i, (height, top) in enumerate(((856, 0), (484, 0))):
+        for i, (height, top) in enumerate(((856, 0), (504, 107))):
             area = d[110]['viewAreas'][i]
             assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
             for rect, y in ((area, 0), (area['safeArea'], top)):
-                assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, 912 if i else 748, height-y)
+                assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, canvas, height-y)
     a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
-    assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (912 if tile else 748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
+    assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (canvas, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'CarPlay+' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
@@ -176,7 +176,7 @@ try:
     m = l.ask('SETUP', '/1', {'streams': [{'type': 110, 'streamConnectionID': big}]})['streams'][0]
     l.ask('RECORD', '/1')
     said = [e.message() for _ in range(2)]; assert all(x[0] == 'POST /command RTSP/1.0' for x in said)
-    said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned'} and d[111]['initialURL'] == said[0]['params']['url']
+    said = [plistlib.loads(x[2]) for x in said]; assert [x['type'] for x in said] == ['showUI', 'forceKeyFrame'] and said[0]['params'] == {'uuid': d[111]['uuid'], 'url': 'maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user'} and d[111]['initialURL'] == said[0]['params']['url']
     e.send(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n'); e.ask('POST', '/command', {'type': 'x'})
     s1, n1 = stream(m['dataPort'], z, big, f'{canvas}x856')
     said = []
@@ -221,7 +221,7 @@ try:
         for i in range(3, first):
             if i != 5: reply(None, 400 if i == 3 else 200)
         if scenario == 'geometry':
-            s1.sendall(config(485))                   # changed rectangle, unchanged coded dimensions
+            s1.sendall(config(505))                   # changed rectangle, unchanged coded dimensions
             time.sleep(2.8)
         else:
             reply()                                   # the phone omits CSeq
@@ -235,7 +235,7 @@ try:
         request({'uuid': uuid, 'viewAreaIndex': 1})
         last = update(1)
         if scenario in ('timeout', 'silent'):
-            s1.sendall(config(484, x=float('nan')) + config(484, x=1))
+            s1.sendall(config(504, x=float('nan')) + config(504, x=1))
             restore = update(0)                       # one recovery attempt, even if the radio stays small
             reply()                                   # late success belongs to the shrink
             if scenario == 'timeout':
@@ -283,9 +283,9 @@ if tile:
     assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
     assert 'status 400 CSeq present value 900' in out and 'CSeq invalid' in out
     assert 'status 400 CSeq absent' in out and 'matched 3 via FIFO' in out
-    assert '[view] area 0 accepted: 1' in out and 'VideoConfig canvas 912 x 856' in out
+    assert '[view] area 0 accepted: 1' in out and 'VideoConfig canvas 748 x 856' in out
     if scenario == 'geometry':
-        assert 'area 1 confirmed by VideoConfig' in out and 'area 912 x 485' in out
+        assert 'area 1 confirmed by VideoConfig' in out and 'area 748 x 505' in out
     else:
         assert f'matched {first} via FIFO' in out and out.count('[view] area 1 accepted: 1') == 1
     if scenario in ('timeout', 'silent'):

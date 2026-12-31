@@ -120,6 +120,72 @@ assert find(root, 'homeSave').property('enabled') is False
 calls.clear(); press('homeSave'); assert calls == [], calls
 root.setProperty('stickReady', 1); QTest.qWait(20)
 
+# ---- settings page: general / driver display / test tabs; sound routes (issue 28) and driver display ----
+setstate(states['start'])
+root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+calls.clear(); press('tabSettingsTap'); QTest.qWait(40)
+assert root.property('showSettings') is True and find(root, 'settingsPage').property('visible')
+assert not find(root, 'tabBar').property('visible') and not find(root, 'homeChipBox').property('visible')
+assert not find(root, 'settingsDisconnect').property('visible')
+root.setProperty('running', 1); root.setProperty('blue', 0); QTest.qWait(20)
+assert find(root, 'settingsDisconnect').property('visible')
+assert find(root, 'audioRoute0').property('routeValue') == 1 and find(root, 'audioRoute1').property('routeValue') == 2
+for name, want in (('audioRoute0', 16), ('audioRoute1', 17)):
+    calls.clear(); press(name); assert calls == [want], (name, calls)
+# how far the music is lowered while navigation speaks: four choices, the default is standard
+assert find(root, 'audioDuckLabel').property('text') == '导航播报时压低媒体音量'
+root.setProperty('audioDuck', 2); QTest.qWait(20)
+assert find(root, 'audioDuck0').property('color') != find(root, 'audioDuck2').property('color')
+for name, want in (('audioDuck0', 25), ('audioDuck1', 26), ('audioDuck2', 27), ('audioDuck3', 28)):
+    calls.clear(); press(name); assert calls == [want], (name, calls)
+view.grabWindow().save(str(base/'out/settings-general.png'))
+for idx in (0, 1, 2):
+    root.setProperty('theme', idx); QTest.qWait(20)
+    calls.clear(); press(f'themeOption{idx}'); assert calls == [19 + idx], (idx, calls)
+for tab, width in (('settingsTab0', None), ('settingsTab1', None)):
+    t = find(root, tab).childItems()[0]
+    assert t.property('text') and t.width() < find(root, tab).width(), tab
+calls.clear(); press('settingsDashEntry'); QTest.qWait(30)
+assert root.property('settingsTab') == 1 and find(root, 'dashTab').property('visible')
+view.grabWindow().save(str(base/'out/settings-dash.png'))
+for idx in (0, 1, 2):
+    root.setProperty('mapView', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapViewOption{idx}'); assert calls == [256 + idx], (idx, calls)
+    b = find(root, f'mapViewOption{idx}'); assert b.childItems()[0].property('paintedWidth') < b.width() - 8, (idx, b.childItems()[0].property('paintedWidth'), b.width())
+root.setProperty('mapView', 0); QTest.qWait(20)
+for idx in (0, 1, 2, 3):
+    root.setProperty('mapSide', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapSideOption{idx}'); assert calls == [256 + 16 + idx], (idx, calls)
+root.setProperty('mapView', 1); QTest.qWait(20)
+calls.clear(); press('mapSideOption1'); assert calls == [], calls
+root.setProperty('mapView', 0)
+for idx in (0, 1, 2):
+    root.setProperty('mapSize', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapSizeOption{idx}'); assert calls == [256 + 48 + idx], (idx, calls)
+for zoom, name, want in ((5, 'mapZoomIn', 256 + 64 + 6), (5, 'mapZoomOut', 256 + 64 + 4)):
+    root.setProperty('mapZoom', zoom); QTest.qWait(20)
+    calls.clear(); press(name); assert calls == [want], (name, calls)
+root.setProperty('mapZoom', 10); QTest.qWait(20)
+calls.clear(); press('mapZoomIn'); assert calls == [], calls
+root.setProperty('mapZoom', 0); QTest.qWait(20)
+calls.clear(); press('mapZoomOut'); assert calls == [], calls
+root.setProperty('mapZoom', 5)
+for eta, want in ((1, 256 + 32), (0, 256 + 32 + 1)):
+    root.setProperty('mapEta', eta); QTest.qWait(20)
+    calls.clear(); press('mapEtaSwitch'); assert calls == [want], (eta, calls)
+calls.clear(); press('settingsReset'); assert calls == [256, 272, 289, 304, 325], calls
+root.setProperty('mapView', 0); root.setProperty('mapSide', 0); root.setProperty('mapEta', 1); root.setProperty('mapSize', 0); root.setProperty('mapZoom', 5); QTest.qWait(20)
+calls.clear(); press('settingsTab0'); QTest.qWait(30)
+assert root.property('settingsTab') == 0
+assert any(c.property('text') == '地图 + 导航 · 640 × 480 · 标准 · 到达时间开' for c in find(root, 'settingsDashEntry').childItems()), [c.property('text') for c in find(root, 'settingsDashEntry').childItems()]
+calls.clear(); press('settingsDone'); QTest.qWait(30)
+assert root.property('showSettings') is False and root.property('settingsTab') == 0
+calls.clear(); press('tabSettingsTap'); QTest.qWait(30)
+calls.clear(); press('settingsTab2'); QTest.qWait(30)
+assert root.property('eng') is True and root.property('showSettings') is False and root.property('settingsTab') == 0
+root.setProperty('eng', False); root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+assert find(root, 'simplePage').property('visible')
+
 # hidden entry: four taps on the version do nothing, the fifth opens the engineering page
 setstate(states['start'])
 for _ in range(4):
@@ -138,9 +204,6 @@ root.setProperty('autoStart', 1); QTest.qWait(20)
 calls.clear(); press('autoSwitch'); assert calls == [8], calls
 root.setProperty('autoStart', 0); QTest.qWait(20)
 calls.clear(); press('button4'); assert calls == [6], calls
-root.setProperty('oldMusic', 0); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [10], calls
-root.setProperty('oldMusic', 1); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [9], calls
-root.setProperty('oldMusic', 0); QTest.qWait(20)
 for af in (1, 2):
     root.setProperty('autoFailed', af); QTest.qWait(20); assert find(root, 'autoNote').property('text')
 root.setProperty('autoFailed', 0); QTest.qWait(20)
@@ -161,6 +224,9 @@ calls.clear(); press('tileSwitch'); assert calls == [23], calls
 root.setProperty('resizeEnabled', 1); QTest.qWait(20)
 calls.clear(); press('tileSwitch'); assert calls == [24], calls
 root.setProperty('resizeEnabled', 0); QTest.qWait(20)
+calls.clear(); press('fpsSwitch'); assert calls == [29], calls
+root.setProperty('fpsBadge', 1); QTest.qWait(20)
+root.setProperty('fpsBadge', 0); QTest.qWait(20)
 calls.clear(); press('aoaButton'); assert calls == [12], calls
 for sts, stg in ((1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 5), (3, 5), (0, 0)):
     root.setProperty('aoaState', sts); root.setProperty('aoaStage', stg); QTest.qWait(20)
@@ -214,9 +280,6 @@ for name, state in states.items():
         continue
     press('button0'); press('button1')
     assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
-    for old in (1, 0):
-        root.setProperty('oldMusic', old); QTest.qWait(20); calls.clear(); press('musicButton'); assert calls == [9 if old else 10], (name, calls)
-    root.setProperty('oldMusic', 0); QTest.qWait(20)
     calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
     press('button2'); assert not first and calls == ([] if state.get('running') == 1 else [4]), (name, first, calls)
     calls.clear(); press('button3'); assert calls == ([] if state.get('running') == 1 else [5]), (name, calls)
@@ -271,4 +334,25 @@ asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(400, 
 root.setProperty('playing', 0)
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not problems, (asked, problems)
+# The open tile with the live picture: a 66-line title in one row, the picture 504 lines from 72 lines below the radio's title top
+for key, value in dict(full=0, placeX=10, placeY=379, placeWidth=748, placeHeight=397, banner=179,
+                       tileVideo=1, videoWidth=748, videoHeight=504, videoY=-107, playing=1, deviceName='', musicTitle='').items():
+    root.setProperty(key, value)
+QTest.qWait(40)
+header = find(root, 'header')
+assert header.isVisible() and (header.x(), header.y(), header.width(), header.height()) == (10, 200, 748, 66), (header.x(), header.y(), header.height())
+assert find(root, 'logoField').width() == 72 and find(root, 'logo').width() == 44
+assert find(root, 'headerText').property('text') == 'CarPlay+' and find(root, 'headerText').property('font').pixelSize() == 32
+root.setProperty('deviceName', 'iPhone 的 CarPlay'); QTest.qWait(20)
+assert find(root, 'headerText').property('text') == 'iPhone 的 CarPlay'
+carplay = find(root, 'carplay')
+at = carplay.mapToItem(root, QPointF(0, 0))
+assert carplay.isVisible() and at.y() == 272 and carplay.height() == 504, (at.y(), carplay.height())
+assert not find(root, 'tileCard').isVisible() and find(root, 'logo').isVisible()
+# In the half-screen tile the picture only shows: fingers stay with the radio, so a sideways swipe turns the car's pages, not CarPlay's
+assert find(root, 'fingers').property('enabled') is False
+root.setProperty('full', 1); QTest.qWait(20)
+assert find(root, 'fingers').property('enabled') is True
+root.setProperty('full', 0); QTest.qWait(20)
+assert view.grabWindow().save(str(base/'out/live-tile-title.png'))
 print('OK')

@@ -16,6 +16,36 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.31-beta-cn — Fix: cold-start silence and directions that could not be heard
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Two field reports from the 1.0.30 test build are fixed.
+
+- **No sound right after start.** The route thread could consume the first play event while the radio's source was not known yet (`quiet::source == 0`); it then never asked for CarPlay, and `mediaReady()` gave up at once when `routed` was still unset. The play event now stays pending until the source is known, and the music waits for CarPlay instead of falling to the directions/short-sound output. If the source is already known to be one we cannot ask for (the driver chose the radio), music still falls back immediately instead of waiting 2 s.
+- **Directions ducked the music but were not heard.** Directions were written to `RG Output` without owning the car's navigation source, so the output stayed silent while our own ducking still lowered the music. They now stay on `RG Output` while music remains on `Compress Audio Output`; before writing, the app briefly asks the car for navigation source 21 as the guidance application 38 (`GetSoundOutStatusWithMute(38, 1, 0, 21, 0)`) and gives it back after the prompt, exactly like the radio's own navigation path. It never claims source 21 as CarPlay (0x23), so CarPlay's media ownership is not disturbed; no Notice is requested and `RG Output2` is not used. `RG Output` is opened at 16 kHz mono (the format of that navigation channel), and the mono prompt is taken from the two-channel mix with a clipped average. The car's navigation volume and icon stay in charge; no software navigation gain is used. If `RG Output` cannot be opened or written, or the guidance source is refused, the directions fall back into our media mix. Music is lowered only while directions content is present and returns about 0.4 s after the last content.
+- Host tests: new cold-start cases in `tests/route.cpp` (a play with unknown source still asks for CarPlay once the source is known) and `tests/voice.cpp` (`voice media`: start with unknown source / `routed=0`, then route to CarPlay, music ends on the media output). `voice-nav` checks that each prompt asks for navigation source 21 as application 38 and gives it back, uses `RG Output` at 16 kHz mono, opens no `RG Output2` and asks no Notice of CarPlay, that a refused source writes nothing to `RG Output` and falls back to the mix, and that ducking follows directions content and recovers on its own.
+- **FPS badge (experimental)**: the engineering page gains a `帧率角标（实验性）` switch (probe 29, persisted as `data/fps-badge`, off by default). When on, a semi-transparent `NN fps` badge is drawn in the top-right corner of the CarPlay picture; the rate is measured from pictures actually drawn each second and logged as `[host] shown frames: N fps` while the badge is on.
+- **Driver display settings (upstream `driver-display-options`)**: the settings page is rebuilt into General / Driver display / Test tabs. Driver display choices cover what is shown (map + directions / map only / directions), direction position (auto / left / right / top), resolution (640 × 480 / 720 × 540 / 800 × 600, scaled back to the 640 × 480 output), map zoom (−5 to +5, applied in steps after about 6 s; Waze ignores it) and arrival time. Settings are saved in `data/map-view`; the old `nav-card-off` / `eta-off` flags are migrated on read. Changing an option while connected asks the phone for the driver display again (if the picture does not change, reconnect once). The General tab also keeps the two CarPlay audio routes and the four ducking levels; option labels fit narrow buttons with `Text.HorizontalFit` / `minimumPixelSize: 14`.
+- Includes every 1.0.30-beta-cn change (tile title bar, half-screen 748×504 CarPlay, device name, adjustable ducking).
+- App version `75` / `1.0.31-beta-cn`; `31667039` software version letter `DL`; no new cold-start package.
+
+## 1.0.30-beta-cn — Test build: tile title bar, half-screen CarPlay height and device name
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** The open tile's title bar now takes only the top 72 lines like the car's own tile titles: a small 44 px icon and the device name on one line, with no second title line or subtitle. The live CarPlay picture in the tile is 748×504 (was 397 lines), the same 1:1 width as full screen, so the phone keeps its 2× UI scale instead of dropping to 1.65; touches map to the 504 picture lines only and the title lines stay with the radio. The big icon and title are drawn only on the collapsed tile; the open tile and full screen clear them.
+
+- The title shows the connected phone's name from the AirPlay SETUP `name` key (UTF-8/UTF-16BE), falling back to `CarPlay+`; the collapsed tile's title prefers the playing song (the receiver has no song source yet, so it falls back to the phone name / `CarPlay+`).
+- Includes every 1.0.29-beta-cn change (car navigation output, CarLife handshake, live tile, UI).
+- Host tests updated: `tests/phone.py` (view area 748×504 with a 107-line safe area, SETUP name not logged), `tests/paint.py`, `tests/decoder.cpp`, `preview.py` (one-line tile title, picture at y=272 height 504); the `tests/run.sh` scenarios pass.
+- App version `73` / `1.0.30-beta-cn`; `31667039` software version letter `DJ`; no new cold-start package.
+
+## 1.0.29-beta-cn — Test build: directions on the car's own navigation output
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Redo navigation audio (issue #28): music stays on `Compress Audio Output` (media knob and media icon), and directions no longer ask for Notice `0x13` nor write `RG Output2`. They go straight to the car's own directions output `RG Output` (navigation knob and navigation icon), and only the music is ducked while directions are heard. The music comes back about 0.4 s after the last directions content, no longer waiting for navigation to end or the phone's `duckAudio` window to expire. If `RG Output` is missing or fails, directions fall back into the media stream.
+
+- The settings page sound output has only Media audio and Voice assistant audio; the software navigation volume slider and the music Old way button are gone; `RouteNav` is treated as `RouteMedia`; old `data/audio-nav` and `data/music-old` are removed at start.
+- Host tests: `voice-nav` rewritten for the car navigation output, no Notice and no `RG Output2`; `voice` checks that only directions content ducks the music and that it comes back while the directions stream is still open.
+- Includes every 1.0.28-beta-cn change (CarLife USB handshake, live CarPlay tile, UI).
+- App version `72` / `1.0.29-beta-cn`; `31667039` software version letter `DI`; no new cold-start package.
+
 ## 1.0.28-beta-cn — Fix: CarLife USB handshake after the AOA switch
 
 **Test build.** The 1.0.26/1.0.27 car logs show the phone did switch to AOA accessory mode (`REGISTER` ok, re-enumerated `18d1:4e11`) but the CarLife app never answered: the `VERSION_REQ` `WriteFile` timed out after 3 s (error 1460). This build follows the verified fython/wheelplay USB path.

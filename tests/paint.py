@@ -31,7 +31,7 @@ def draw(w, h, cut, low, radius, lines=False):
     from PySide6.QtOpenGL import QOpenGLBuffer
     b = QOpenGLBuffer(); b.create(); b.bind(); b.allocate(corners, len(corners)); program.enableAttributeArray(0); program.setAttributeBuffer(0, 0x1406, 0, 2); f.glDrawArrays(5, 0, 4)
     image = box.toImage(); box.release(); return lambda y, x: image.pixelColor(x, y).red()
-for w, h, cut, low, radius in ((748, 856, 748, H, 40), (748, 397, W, TH, 33), (748, 856, W, H, 0)):
+for w, h, cut, low, radius in ((748, 856, 748, H, 40), (748, TH, W, TH, 33), (748, 856, W, H, 0)):
     a = draw(w, h, cut, low, radius); far = int(radius*.29)
     assert all(v > 190 for v in (a(h//2, 0), a(h//2, w-1), a(0, w//2), a(h-1, w//2))), (w, h)      # to the very edge, nothing dark shines in
     for y in (0, h-1):

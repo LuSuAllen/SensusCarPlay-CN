@@ -1,7 +1,35 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.28-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.31-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
+
+## 1.0.31-beta-cn 的改动（测试包）
+
+* **修复冷启动无声（1.0.30 实车反馈）**：车机音源 `quiet::source` 尚未读出时，`route::run()` 之前会消费掉电话开始的播放事件，之后音源已知也不再申请 CarPlay；现在 `quiet::source == 0` 时保留待处理，读出后立即按原逻辑申请 CarPlay（`src/route.h`）。同时 `voice::mediaReady()` 不再因 `area->routed` 尚未置位而立刻返回失败：音源未知时等待 `carPlays()` 直到 `SourceMost` 超时，音源已知且能申请时等到 CarPlay 成为音源；只有音源已知但已不能申请（司机选了收音机、或两次申请被拒）才立即回退到 `RG Output` 等旧路径（`src/shared.h` 新增 `routeKnown`，`src/route.h`、`src/voice.h`），避免音乐被过早交给导航/短音输出，同时不拖慢收音机/短音路径。车机死机重启后先切收音机再切回只是让播放事件重新触发，属于绕行，不是修复。
+* **导航播报走车机导航声道并确保可听**：音乐继续留在 `Compress Audio Output`，`navWorker`/`playNavOverMedia()` 把导航播报写到车机自己的导航输出 `RG Output`（车机导航音量旋钮与导航图标）。根因是 1.0.30 只写了 `RG Output`，却没有拿到车机导航音源 21，输出因音源不属于我们而没有数据；同时 `add()` 的双声道混入单声道设备时仍按双声道长度写入。现在每次播报前以导航应用身份 38 调 `GetSoundOutStatusWithMute(38, 1, 0, 21, 0)` 申请音源 21，播报结束用 `GetSoundOutStatus(38, 0, 0, 21)` 归还；绝不冒用 CarPlay 的 0x23 身份申请或释放音源（1.0.22 的教训，会让 CarPlay 媒体声变“foreign”），也不申请 Notice `0x13`、不写 `RG Output2`。`RG Output` 以 16 kHz 单声道打开，从 `add()` 的双声道混音取平均并限幅为单声道；`navSplit` 期间 `directions()` 不再消耗导航流。`RG Output` 打不开、写入失败或音源被拒时，播报自动回退混入媒体流。导航音量仍由车机导航旋钮控制，不用软件导航增益。导航内容结束后约 0.4 秒恢复音乐，不依赖播报流关闭或手机 `duckAudio` 窗口结束（`src/voice.h`）。
+* **测试**：`tests/route.cpp` 新增冷启动用例（音源未知时开始播放，音源变为已知后必须申请 `0x5d`）；`tests/voice.cpp` 的 `voice media` 新增冷启动用例（音源未知且 `routed=0` 时开始播放，300 ms 后路由为 CarPlay，音乐必须落在 `Compress Audio Output`），收音机路径保留“音源已知但不可申请时立即回退”的用例；`voice-nav` 验证每次播报以应用 38 申请并归还音源 21、`RG Output` 为 16 kHz 单声道、不向 CarPlay 申请 Notice、不开 `RG Output2`、音源被拒时不写 `RG Output` 并回退混音，以及各档压低与按内容恢复。主机测试的假车音频输出改为按设备真实速率并行播放（16 kHz 单声道支持）。
+* **工程模式新增「帧率角标（实验性）」开关**：开关在工程页底部（probe 29，持久化到 `data/fps-badge`，默认关）。打开后在 CarPlay 画面右上角绘制半透明 `NN fps` 角标，按每秒实际绘制的画面数计算帧率，并输出 `[host] shown frames: N fps` 日志；关闭后不绘制不刷日志。`paint.h` 增加叠加层 GL 绘制，`main.cpp` 每秒统计 `hw::motion.drawn`，`qml/main.qml` 与 `preview.py` 增加开关和检查。
+* **移植上游 `driver-display-options` 仪表显示设置**：设置页改为「通用 / 仪表显示 / 测试」三标签页（`qml/main.qml`），新增 `src/cluster.h` 保存并生成仪表显示选项：显示内容（地图 + 导航 / 仅地图 / 仅导航）、导航提示位置（自动 / 左侧 / 右侧 / 顶部）、分辨率（640 × 480 / 720 × 540 / 800 × 600，较高分辨率由 `plane.h` 缩放回 640 × 480 输出）、地图缩放（-5 ~ +5，约 6 秒后分层生效，Waze 不支持）与到达剩余时间开关；设置保存在 `data/map-view`，旧版 `nav-card-off` / `eta-off` 首次读取时自动迁移，`wipe.h` 保留该文件；连接中修改会立即重新请求仪表画面（`session.h` 新增 `changeMapZoomLevel`，`main.cpp` 通过 `showMap` / `askAgain` 刷新）。
+* 设置页通用页保留「CarPlay 声音输出」两路（媒体音频 / 语音助手音频）与四档压低幅度，并增加当前仪表设置摘要入口；仪表页底部提供「恢复默认」与断开连接；选项文字使用 `fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14` 适配窄按钮。新增主机测试 `tests/cluster.cpp`，`preview.py` 增加三标签页与全部仪表选项的检查。
+* 包含 1.0.30 的磁贴标题条与半屏 748×504、设备名称/歌曲名标题、压低幅度四档、1.0.29 导航声音重做等全部改动。
+* 本版为测试包：构建 U 盘 VBF 测试包（`out/vbf`、`out/release-1.0.31-beta-cn`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `75` / `1.0.31-beta-cn`；`31667039` 软件版本字母 `DL`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
+
+## 1.0.30-beta-cn 的改动（测试包）
+
+* **「导航播报时压低媒体音量」可调**：设置页「CarPlay 声音输出」新增四档分段选择：不压低（256/256）/ 轻微（162/256，约 -4 dB）/ 标准（90/256，默认，保持 1.0.29 行为）/ 深度（45/256，约 -15 dB），点击后立即生效；导航播报走原车导航通道（`RG Output`）或回退混入媒体流两种情况都适用，导航音量本身仍由车机导航旋钮控制，不恢复软件导航音量。选择持久化到应用数据目录的 `duck-none` / `duck-light` / `duck-deep` 文件（标准档不写文件，旧数据默认标准档）。`tests/voice.cpp` 的 `voice-nav` 增加各档位与原车/回退两种路径的压低和恢复测试，`preview.py` 增加设置页分段选择检查。
+* **实时磁贴标题条与半屏 CarPlay 高度调整**：磁贴标题条只占车机标题区的 72 行（与车机自己的磁贴标题一致，标题条 66 行）：一行小图标（44）+ 设备名称，不再显示两行标题或副标题；磁贴内 CarPlay 画面改为 748×504（`TileHeight=504`、`TileTop=107`、`Canvas=748`，与全屏同为 748 宽、1:1 显示），手机在磁贴里保持 2 倍缩放（原先 397 行会降到 1.65），半屏画面不再被压缩；磁贴里触摸只映射画面 504 行，标题区仍归车机。大图标+大标题只在磁贴最小化（车机收起的磁贴）时由车机绘制，展开后的标题由本应用画。
+* **磁贴标题显示设备名称 / 歌曲名**：接收端从手机 AirPlay SETUP 的 `name` 键读取设备名称（支持 UTF-8/UTF-16BE），磁贴标题显示已连接的设备名称，未知时回退 `CarPlay+`；最小化磁贴的标题优先显示正在播放的歌曲名（`musicTitle`，接收端暂无歌曲来源，先留空回退设备名称/`CarPlay+`）。
+* 包含 1.0.29-beta-cn 全部改动（导航声音重做、CarLife 握手修复、实时磁贴、界面改版）。
+* 测试：`tests/phone.py`（viewAreas 改为 748×504 + 顶部 107 行安全区、SETUP `name` 不写入日志）、`tests/paint.py`、`tests/decoder.cpp`、`preview.py`（磁贴单行标题、画面 y=272 高 504）已更新并通过；`tests/run.sh` 各场景通过。
+* 本版为测试包：已构建 U 盘 VBF 测试包（`out/vbf`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `73` / `1.0.30-beta-cn`；`31667039` 软件版本字母 `DJ`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
+
+## 1.0.29-beta-cn 的改动（测试包）
+
+* **重做导航声音（issue #28）**：实车反馈选择导航声道后开始导航，整体音量变得很小、媒体音量旋钮也调不大。原因是 1.0.27 的「原车导航音频」会向车机申请短音输出（Notice `0x13`）并在 `RG Output2` 上播报，实车分析显示车机的音源匹配会因此把我们的媒体输出一直压着、媒体音量旋钮随之失效。本版不再申请 Notice，也不在 `RG Output2` 上播报：音乐仍留在车机媒体输出 `Compress Audio Output`（媒体音量旋钮/媒体图标），导航播报由 `navWorker` 直接写到车机自己的导航/短音输出 `RG Output`（导航音量旋钮/导航图标），播报时只把音乐压低（ducking）；`RG Output` 打不开或写入失败时自动回退为把导航混入媒体流。不依赖软件增益调音量。
+* **导航播报结束后立即恢复媒体音量**：压低音乐只以「导航播报内容是否还在」为准（最后一个播报采样后 0.4 秒静音即恢复），不再等导航退出、`voice` 流关闭或手机的 `duckAudio` 窗口（最长 20 秒）结束；收音机路径的 Notice 仍按原逻辑保持到播报/静音窗口结束。
+* **设置页「CarPlay 声音输出」只保留两个选项**：媒体音频 / 语音助手音频；主界面去掉「音乐：媒体 / 旧方式」按钮，设置页不再有「导航播报音量」滑条；`RouteNav` 按媒体音频处理，旧的 `data\audio-nav` 与 `data\music-old` 启动时删除。
+* 测试：`tests/voice.cpp` 的 `voice-nav` 重写（音乐在媒体输出、导航写到 `RG Output`、不申请 Notice、不开 `RG Output2`、播报时压低音乐并恢复、`RouteMedia` 一致、`RG Output` 缺失时回退混入媒体流）；`preview.py` 检查设置页声音选项（不再有导航音量按钮）。
+* 本版为测试包：已构建 U 盘 VBF 测试包（`out/vbf`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `72` / `1.0.29-beta-cn`；`31667039` 软件版本字母 `DI`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
 
 ## 1.0.28-beta-cn 的改动
 

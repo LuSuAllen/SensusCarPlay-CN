@@ -9,12 +9,12 @@ struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,
 // App -> receiver: the place granted by the radio. Receiver -> app: the phone's confirmed area.
 // Hidden in 'confirmed' means the regular, full-only session. Unknown keeps full
 // video available, but we cannot yet tell which rectangle would get a touch.
-// The open tile is 748 x 576. The radio takes the touches in its upper 179 lines, and that cannot be changed: our title covers them (main.qml),
-// and the picture fills the 397 lines below it, where every touch is the phone's.
-// The phone has one scale for all its layouts: the smallest needs 240 points of height. With 397 lines it went from 2 down to 1.65, on the whole
-// screen too: smaller icons and bar (its own log, logi68). So the picture for the tile is made larger, 912 x 484, and drawn smaller, in the same
-// shape. Canvas: the width of the picture that holds both; the whole screen takes the left 748 of it, and is drawn line for line.
-enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=912, TileHeight=484, MainWidth=748, MainHeight=856 };
+// The open tile is 748 x 576. The radio takes the touches in its upper 179 lines, and that cannot be changed: our title
+// bar covers only the upper 72 of them, as the radio's own tile titles do, and the picture fills the 504 lines from there.
+// The phone has one scale for all its layouts: the smallest needs 240 points of height, and 504 lines are 252 of them, so
+// it keeps the whole screen's own scale (its log, logi68: 397 lines had made it 1.65). TileTop: the lines at the top of
+// that picture where the touches still go to the radio, counted from the banner (179). Canvas: the picture's width, line for line.
+enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=748, TileTop=107, TileHeight=504, MainWidth=748, MainHeight=856 };
 // Keep decoding during a visible resize, but present only the agreed rectangle.
 struct MainVideo { bool decode,show; };
 static inline MainVideo mainVideo(unsigned place,unsigned confirmed) {
@@ -33,6 +33,7 @@ struct Area {
     unsigned duckMs; int duckTo;                         // how fast, and to how many decibels, 1: not said
     unsigned soundReady,soundError,source,taken,returned,gaps,cuts;      // source: what the car plays, as its own CarPlay is told (quiet.h). taken: how often another source took the car's sound away; returned: how often it came back on its own
     unsigned routed,asked;                               // route.h: the radio can be asked for CarPlay as its source; when it was, 0 never
+    unsigned routeKnown;                                 // route.h: the radio's present source is known (0: not read yet); routed can be 0 after a refusal
     unsigned window;                                     // the last sign of the app's window: the radio may close it (reopen.h)
     unsigned seen;                                       // it is on the screen
     unsigned wantFull;                                   // goes up when the window shall come on the whole screen (reopen.h)
@@ -51,7 +52,8 @@ struct Area {
     unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
     unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
     unsigned mapAsk;                                     // goes up when the dashboard settings change: ask the driver display again (main.cpp, session.h)
-    unsigned mapCardOff,etaOff;                          // the driver display: turn card and arrival time hidden (0: shown, as before)
+    // the driver display settings live in cluster.h; the old turn-card/ETA flags are migrated on read
+    unsigned device,music; wchar_t deviceName[40],musicTitle[64];   // the phone's name and the song it plays; device/music go up with each change
 };
 static Area *area;
 #ifndef TEST
@@ -106,5 +108,18 @@ static void assist(unsigned v) {
     const unsigned n=area->assistant;
     area->assistantKey[n%16]=(unsigned char)v;
     __atomic_store_n(&area->assistant,n+1,__ATOMIC_RELEASE);
+}
+// The phone's name, and the song it plays: the receiver puts them (session.h), the app reads them (main.cpp). The counter goes up last.
+static void setDevice(const wchar_t *s) {
+    if(!area) return;
+    unsigned i=0; for(;i+1<sizeof area->deviceName/sizeof *area->deviceName && s && s[i];i++) area->deviceName[i]=s[i];
+    area->deviceName[i]=0;
+    __atomic_store_n(&area->device,__atomic_load_n(&area->device,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE);
+}
+static void setMusic(const wchar_t *s) {
+    if(!area) return;
+    unsigned i=0; for(;i+1<sizeof area->musicTitle/sizeof *area->musicTitle && s && s[i];i++) area->musicTitle[i]=s[i];
+    area->musicTitle[i]=0;
+    __atomic_store_n(&area->music,__atomic_load_n(&area->music,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE);
 }
 }

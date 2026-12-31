@@ -4,8 +4,23 @@ namespace hw {
 // texture even between decoder callbacks since Qt clears its framebuffer.
 static Rect where;                                       // of the picture, from the lower left corner
 static Counter broken,tile,across;                       // across: how much of the width is shown (shared.h)
+static volatile int fpsShow,fpsValue;                    // engineering mode: the badge of the shown framerate (main.cpp)
+static const unsigned char *fpsGlyph(char c) {
+    static const unsigned char digits[10][7]={
+        {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},{0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
+        {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F},{0x1F,0x02,0x04,0x02,0x01,0x11,0x0E},
+        {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},{0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
+        {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},{0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
+        {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},{0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}};
+    static const unsigned char f[7]={0x06,0x08,0x08,0x1C,0x08,0x08,0x08};
+    static const unsigned char p[7]={0x00,0x00,0x1E,0x11,0x11,0x1E,0x10};
+    static const unsigned char s[7]={0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E};
+    if(c>='0' && c<='9') return digits[c-'0'];
+    if(c=='f') return f; if(c=='p') return p; if(c=='s') return s;
+    return 0;
+}
 static U paint(bool show) {
-    static U program, tex[2], width, height;
+    static U program, overlay, tex[2], width, height;
     bool playing=motion.active.get() && motion.takes.get() && !broken.get();
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
@@ -47,12 +62,14 @@ static U paint(bool show) {
     SP_GL(EnableVertexAttribArray,void,U);
     SP_GL(DisableVertexAttribArray,void,U);
     SP_GL(DrawArrays,void,U,int,int);
+    SP_GL(BlendFunc,void,U,U);
     SP_GL(GetError,U);
     SP_GL(PixelStorei,void,U,int);
 #undef SP_GL
 #undef SP_WIDE
     if(!playing) {
         DeleteTextures(2,tex); DeleteProgram(program); program=0;
+        if(overlay) { DeleteProgram(overlay); overlay=0; }
         return 0;
     }
     bool init=!program;
@@ -81,6 +98,17 @@ static U paint(bool show) {
         BindAttribLocation(program,0,"p"); LinkProgram(program);
         int linked=0; GetProgramiv(program,0x8B82,&linked);
         if(!linked) { DeleteProgram(program); program=0; return 135; }
+        {
+            const char *src[]={"attribute vec2 p; void main(){gl_Position=vec4(p,0.,1.);}",
+                "precision mediump float; uniform vec4 color; void main(){gl_FragColor=color;}"};
+            overlay=CreateProgram();
+            for(U i=0;i<2 && overlay;i++) {
+                U shader=CreateShader(i?0x8B30:0x8B31);
+                ShaderSource(shader,1,src+i,0); CompileShader(shader);
+                AttachShader(overlay,shader); DeleteShader(shader);
+            }
+            if(overlay) { BindAttribLocation(overlay,0,"p"); LinkProgram(overlay); GetProgramiv(overlay,0x8B82,&linked); if(!linked) { DeleteProgram(overlay); overlay=0; } }
+        }
         GenTextures(2,tex);
     }
     const U texture=0xDE1, array=0x8892, unit=0x84C0;
@@ -124,6 +152,47 @@ static U paint(bool show) {
     // Keep the latest texture while waiting for the phone to match the radio.
     const bool draw=show && where.w>0 && where.h>0;
     if(draw) { Viewport(where.x,where.y,where.w,where.h); DrawArrays(5,0,4); }
+    // The engineering badge: the framerate actually drawn, in the top right corner of the picture. Semi-transparent
+    // black behind, white digits and "fps"; the QML underneath stays visible.
+    if(draw && overlay && fpsShow) {
+        char text[12]; unsigned n=0,v=(unsigned)(fpsValue<0 ? 0 : fpsValue);
+        char digits[10]; unsigned dn=0;
+        if(!v) digits[dn++]='0'; else while(v) { digits[dn++]=(char)('0'+v%10); v/=10; }
+        while(dn) text[n++]=digits[--dn];
+        text[n++]=' '; text[n++]='f'; text[n++]='p'; text[n++]='s';
+        const int scale=where.w>=700 ? 4 : 3, pad=8;
+        const int tw=(int)n*6*scale-scale, th=7*scale;
+        const float W=(float)where.w, H=(float)where.h;
+        const int bx=(int)where.w-pad-tw-pad, by=(int)where.h-pad-th-pad;
+        auto nx=[W](int x) { return -1.f+2.f*x/W; };
+        auto ny=[H](int y) { return -1.f+2.f*y/H; };
+        UseProgram(overlay);
+        const int colorLoc=GetUniformLocation(overlay,"color");
+        float black[]={0.f,0.f,0.f,0.55f};
+        Uniform4fv(colorLoc,1,black);
+        float bg[8]={nx(bx),ny(by),nx(bx+tw+2*pad),ny(by),nx(bx),ny(by+th+2*pad),nx(bx+tw+2*pad),ny(by+th+2*pad)};
+        VertexAttribPointer(0,2,0x1406,0,0,bg);
+        Enable(0xBE2); BlendFunc(0x302,0x303);
+        DrawArrays(5,0,4);
+        static float glyphVerts[6000];
+        float *q=glyphVerts; unsigned col=0;
+        for(unsigned i=0;i<n;i++) {
+            const unsigned char *g=fpsGlyph(text[i]);
+            if(g) for(int row=0;row<7;row++) for(int c=0;c<5;c++) if(g[row] & (0x10>>c)) {
+                const int x0=bx+pad+(int)col*6*scale+c*scale, y0=by+pad+(6-row)*scale, x1=x0+scale, y1=y0+scale;
+                const float ax=nx(x0),ay=ny(y0),bx_=nx(x1),by_=ny(y1);
+                q[0]=ax; q[1]=ay; q[2]=bx_; q[3]=ay; q[4]=ax; q[5]=by_;
+                q[6]=bx_; q[7]=ay; q[8]=bx_; q[9]=by_; q[10]=ax; q[11]=by_;
+                q+=12;
+            }
+            ++col;
+        }
+        float white[]={1.f,1.f,1.f,0.9f};
+        Uniform4fv(colorLoc,1,white);
+        VertexAttribPointer(0,2,0x1406,0,0,glyphVerts);
+        DrawArrays(4,0,(int)((q-glyphVerts)/2));
+        Disable(0xBE2);
+    }
     U error=GetError();
     BindBuffer(array,attr[5]); VertexAttribPointer(0,attr[1],attr[3],attr[4],attr[2],ptr);
     if(!attr[0]) DisableVertexAttribArray(0);

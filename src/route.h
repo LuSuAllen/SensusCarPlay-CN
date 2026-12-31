@@ -56,10 +56,14 @@ static DWORD run(void*) {
         Sleep(50);
         // Without knowing what plays nothing is asked for.
         __atomic_store_n(&shared::area->routed,quiet::source && failed<2 ? 1u : 0u,__ATOMIC_RELEASE);
+        // Published after routed: a reader that sees a known source must also see whether we may ask for CarPlay.
+        __atomic_store_n(&shared::area->routeKnown,quiet::source ? 1u : 0u,__ATOMIC_RELEASE);
         const unsigned now=session::played;
-        if(seen!=now) {
+        // While the radio has not said what plays, a new play is not yet ours to act on: keep it pending, or the
+        // music that begins with the app finds the source still unknown and no one ever asks for CarPlay.
+        if(seen!=now && quiet::source) {
             seen=now;
-            if(quiet::source && failed<2 && number()!=CarPlay) {
+            if(failed<2 && number()!=CarPlay) {
                 const unsigned old=number();
                 __atomic_store_n(&shared::area->asked,GetTickCount()|1,__ATOMIC_RELEASE);
                 if(ask(CarPlay) && reached(CarPlay,Patience)) { before=old; failed=0; } else ++failed;

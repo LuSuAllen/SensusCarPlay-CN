@@ -41,9 +41,9 @@ of two displays:
 | | Size | |
 |---|---|---|
 | centre | 748 × 856 | with a touch screen |
-| driver display | 640 × 480, of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+| driver display | 640 × 480 (or 720 × 540 / 800 × 600, scaled back), of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster…`; the address is built by `cluster::url()` and defaults to `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
 
-With that address the phone chooses the driver display's content itself. Google Maps brings its own picture there, with its information.
+The address is built from the driver display settings (section 5). With the default address the phone chooses the driver display's content itself; Google Maps brings its own picture there, with its information.
 
 ## 4. The pictures
 
@@ -65,6 +65,16 @@ its own buffers, unseen. This way is aaayd's, from SensusAndroidAutoPlus.
 
 According to aaayd, the radio once restarted a few seconds after such a map was switched on, for an unknown reason. We have not seen it.
 
+The settings page has a **Driver display** tab, ported from upstream's `driver-display-options` ([cluster.h](../src/cluster.h)):
+
+* what is shown: `Map + directions`, `Map only` or `Directions` — changes the path of the driver display address (`/car/instrumentcluster`, `/map` or `/instructioncard`);
+* where the directions go: `Auto`, `Left`, `Right` or `Top` — adds `maneuverLayout=leftAligned`, `rightAligned` or `topAligned` when the map is shown;
+* resolution: 640 × 480, 720 × 540 or 800 × 600 — the phone draws more detail and the picture is scaled back; the driver output stays 640 × 480;
+* map zoom: −5 to +5, changed in steps after about 6 seconds; Waze ignores it;
+* arrival time: `showETA=yes` or `no`.
+
+The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected asks the phone for the map again (if the phone's picture does not change, reconnect once). The General tab shows a summary of the current choice, and the Driver display tab has **Reset to defaults**.
+
 ## 6. The sound
 
 [voice.h](../src/voice.h)
@@ -80,7 +90,11 @@ the car refuses us its media sound, so since 0.15.1 music went the same way as s
 
 Since 1.0.23 the phone's own ducking messages are followed (upstream PR #29): `duckAudio` carries how many milliseconds and decibels the rest is to be lowered, `unduckAudio` says it is over; our music output is ramped to that level while navigation speaks. While the car plays a source of its own, a prompt is a notice to the car ([lent.h](../src/lent.h)): `GetSoundOutStatus` is called with kind `0x13`, the milliseconds and the decibels, and the prompt is written to "RG Output2" at 44.1 or 48 kHz, so the car's own ducking and volume control stay in charge. After two refusals the second-output fallback is used. The experimental source-21 switch of 1.0.19–1.0.22 was removed for this: on the test car it left the overall volume low and the volume knob ineffective after prompts.
 
-Since the navigation-channel setting was fixed (`fix/nav-audio-channel`), choosing "原车导航音频" no longer sends our music to "RG Output". Music always plays on "Compress Audio Output" when CarPlay is the car source, so the media volume stays independently adjustable. With `RouteNav`, directions are taken out of the media mix and a worker asks for a Notice `0x13` and writes them to "RG Output2" (the car navigation level). If the radio refuses, or the output fails, directions fall back into the media stream; music is never sent to "RG Output". `RouteMedia` keeps directions mixed into the media stream, and `RouteVoice` keeps using "Voice Output" for music.
+Since 1.0.29-beta-cn (issue #28), the sound route no longer asks the radio for a Notice while our music plays on the media output: the music stays on "Compress Audio Output" (media volume knob), while directions are written by `navWorker` straight to the car's own directions output "RG Output" (navigation volume knob), and the music is ducked while they speak and brought back afterwards. Since 1.0.31, before writing a prompt the app briefly owns navigation source 21 as the guidance application 38 (`GetSoundOutStatusWithMute(38, 1, 0, 21, 0)`) and releases it afterwards (`GetSoundOutStatus(38, 0, 0, 21)`); without that source the car sends no audio to "RG Output", which was why 1.0.30 ducked the music but stayed silent. The app never asks for or releases source 21 as CarPlay 0x23 (1.0.22 left CarPlay's media sound foreign). If "RG Output" cannot be opened, takes nothing, or the guidance source is refused, the directions fall back to being mixed into the stream we play ourselves. The Notice path ([lent.h](../src/lent.h)) is only used while the car plays a source of its own and refuses us its sound. The 1.0.27 route (`RouteNav`: Notice `0x13` to "RG Output2" while music stays on "Compress Audio Output") was removed because on the test car the radio's audio-state match kept the media output ducked after the first prompt: the overall volume was very low and the media volume knob no longer helped. The 1.0.29 software 「导航播报音量」 gain was dropped again in favour of the car's own navigation volume. `RouteNav` is kept in the settings enum for old files and behaves as `RouteMedia`; `RouteVoice` keeps using "Voice Output" for music.
+
+Since 1.0.30-beta-cn the depth of that ducking is adjustable in the settings (「导航播报时压低媒体音量」: 不压低 / 轻微 / 标准 / 深度 = 256, 162, 90, 45 of 256; 90 is the default and the old fixed value). The choice is held in `voice::duckLow` and used for both "RG Output" and the mixed-in fallback; the non-default choices are saved in the app data folder as `data\duck-none`, `data\duck-light` and `data\duck-deep`. The car's navigation volume knob stays in charge of the directions volume.
+
+Since 1.0.31-beta-cn the cold-start race is fixed (field report on 1.0.30: no sound at first start; sound only after the radio was selected and CarPlay selected again). `route::run()` no longer consumes a new `session::played` while `quiet::source` is still 0: the play stays pending and CarPlay is asked for as soon as the radio has reported its source. `route::run()` also publishes `area->routeKnown` (the source has been read) next to `routed` (CarPlay can be asked for). `mediaReady()` no longer returns false while the source is merely unknown: it waits for `carPlays()` within `SourceMost` while the source is unknown or CarPlay can be asked for, and returns false at once only when the source is known and we cannot ask for it (radio chosen, or two refusals); so the first music stays on "Compress Audio Output" instead of falling to "RG Output", and the radio/short-sound path does not lose its immediate fallback. `playNavOverMedia()` opens "RG Output" as 16 kHz mono (the car's navigation channel format), averages the two-channel mix into one channel with clipping, and leaves the navigation stream to the worker while `navSplit` is set so `directions()` does not drain it. Host tests fake per-device audio output at each format's real rate (including 16 kHz mono) so music and directions play in parallel.
 
 Since 1.0.23 the steering wheel assistant button also reaches the phone: the radio's own queue ([wheel.h](../src/wheel.h)) reports it as button 5; held for 800 ms it becomes `requestSiri` with `siriAction=2` through `session.h`, and on release `siriAction=3`. A short press is not sent and stays with the car's own Bluetooth assistant. The logs are `[wheel] assistant` and `[events] requestSiri`.
 

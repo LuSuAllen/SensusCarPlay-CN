@@ -79,6 +79,7 @@ static const u8 *mapPeek(unsigned &n,unsigned &w,unsigned &h,bool) {
 static void mapPop() { session::flow.pop(); }
 static void mapWant() { session::wantMap=1; }
 static bool leave;                                        // an update of this app waits
+static volatile unsigned ending;                          // the radio has ended the service
 static unsigned openWall() {
     unsigned e=wall::open();
     if(e) return e;
@@ -113,7 +114,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-        ihu_log(L"[receiver] SensusCarPlay 1.0.28-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] SensusCarPlay 1.0.31-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     static const wchar_t *const reports[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"};
     live::begin(base,reports,4,0);
     source::repair(base);                                 // a wireless test cut short may have left the car's internet switched; put it back
@@ -130,10 +131,11 @@ static int work(bool byRadio) {
     else {
         // The radio has only just started: what it does not give yet is asked for again.
         bool open=session::openDoors();
-        for(int i=0;i<20 && !open && early() && !shared::area->stop;i++) { Sleep(3000); open=session::openDoors(); }
+        for(int i=0;i<20 && !open && early() && !shared::area->stop && !ending;i++) { Sleep(3000); open=session::openDoors(); }
         if(!open) status.problem=3;
     }
     plane::begin(base);
+    cluster::home=base;
     release::begin(base);
     fourth::begin(base); reopen::opens=fourth::opened; reopen::reload=fourth::reload; present::fourthTile=fourth::step; present::mediaTile=&fourth::media; present::ourNumber=&fourth::mine; present::list=[](bool here,unsigned window,bool seen) { field::step(); choice::step(here,window,seen); }; wheel::also=choice::listen; choice::begin(base);
     HANDLE thread[4]={};
@@ -141,7 +143,7 @@ static int work(bool byRadio) {
         const u8 *at=0;
         pairing::certificate(at);
         unsigned e=openWall();
-        for(int i=0;i<20 && e && !wall::engine && early() && !shared::area->stop;i++) { ihu_log(L"[receiver] the firewall is not there yet: %x",e); Sleep(3000); e=openWall(); }
+        for(int i=0;i<20 && e && !wall::engine && early() && !shared::area->stop && !ending;i++) { ihu_log(L"[receiver] the firewall is not there yet: %x",e); Sleep(3000); e=openWall(); }
         status.wall=e ? e : 1;
         session::begin(status,boot::there(boot::in(base,L"tile-video")));
         hw::source={mapOver,mapPaused,mapPeek,mapPop,mapWant};
@@ -158,7 +160,7 @@ static int work(bool byRadio) {
         for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         HANDLE way=CreateThread(0,0,route::run,0,0,0),listen=CreateThread(0,0,wheel::run,0,0,0),told=CreateThread(0,0,present::run,0,0,0);
         bool had=false; unsigned goneAt=0;            // a live session was seen, and when the phone went
-        while(!shared::area->stop) {
+        while(!shared::area->stop && !ending) {
             if(GetTickCount()-looked>1000) {
                 looked=GetTickCount();
                 // Never while CarPlay is on: Homebrew may bring an update while somebody drives.
@@ -189,7 +191,7 @@ static int work(bool byRadio) {
                 else if(t-goneAt>3000) { ihu_log(L"[receiver] the phone has gone: stopping"); shared::area->stop=1; }
             }
         }
-        if(!leave) ihu_log(L"[receiver] stopped by the app");
+        if(!leave) ihu_log(L"[receiver] stopped by the %s",ending ? L"radio" : L"app");
         finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();
         if(!dim::finished) dim::finished=1;
@@ -224,8 +226,8 @@ static int work(bool byRadio) {
 static wchar_t app[260];
 static bool may; static volatile unsigned worked;
 static DWORD serve(void*) {
-    for(int i=0;i<100 && !service::state;i++) Sleep(100);
-    if(may) work(true);
+    for(int i=0;i<100 && !service::state && !ending;i++) Sleep(100);
+    if(may && !ending) work(true);
     ihu_log_end();                                        // the next receiver puts the report aside
     worked=1;
     return 0;
@@ -234,6 +236,7 @@ static DWORD keep(void*) {
     const bool old=boot::update(); bool off=false;
     for(;;) {
         Sleep(1000);
+        if(ending) break;
         if(worked && may) shared::open();
         if(may && shared::area) { shared::area->serving=GetTickCount()|1; if(!off) boot::watch(base,app,shared::area->window,reopen::missing); reopen::missing=0; }
         if(!off && (worked || !status.now) && boot::stick()) {
@@ -242,9 +245,10 @@ static DWORD keep(void*) {
             boot::set(base,app,false);
             stick::run(base);
         }
-        // The radio may take the end of a service for a crash: we stay until an update comes.
+        // An update waits for us to make room; a service ended by the radio ends this program.
         if(worked && (leave || (!old && boot::update()))) TerminateProcess((HANDLE)(size_t)66,0);      // 66: this program
     }
+    return 0;
 }
 // The app starts us with a word, the radio does not.
 static bool byApp() {
@@ -263,7 +267,15 @@ extern "C" int ihu_main(void) {
     ihu_log(L"[service] started by the radio: %s",ihu_cmdline);
     may=boot::begin(base,app);                            // before anything else
     DWORD (*const both[2])(void*)={serve,keep};
-    for(auto f:both) { HANDLE h=CreateThread(0,0,f,0,0,0); if(h) CloseHandle(h); else ihu_log(L"[service] no thread, error %u",GetLastError()); }
+    HANDLE thread[2]={};
+    for(int i=0;i<2;i++) if(!(thread[i]=CreateThread(0,0,both[i],0,0,0))) ihu_log(L"[service] no thread, error %u",GetLastError());
     if(service::byRadio()) service::run(); else { ihu_log(L"[service] not the words that were expected: nothing is reported"); service::state=2; }
-    for(;;) Sleep(60000);
+    // The radio has ended its Qt service (the car is going off): stop the receiver with it.
+    ending=1;
+    if(may && shared::area) { shared::area->serving=0; shared::area->stop=1; }
+    ihu_log(L"[service] the radio has ended the service: the receiver goes");
+    for(int i=0;i<2;i++) if(thread[i]) { if(WaitForSingleObject(thread[i],30000)) ihu_log(L"[service] thread %d does not end",i); CloseHandle(thread[i]); }
+    if(may && shared::area) shared::area->serving=0;
+    ihu_log_end();
+    return 0;
 }
