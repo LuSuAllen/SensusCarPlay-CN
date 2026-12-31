@@ -150,7 +150,7 @@ try:
         assert len(screen['viewAreas']) == (2 if live else 1)
         assert all(v['viewAreaTransitionControl'] == live for v in screen['viewAreas'])
     if tile:
-        for i, (height, top) in enumerate(((856, 0), (504, 107))):
+        for i, (height, top) in enumerate(((856, 0), (504, 0))):
             area = d[110]['viewAreas'][i]
             assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
             for rect, y in ((area, 0), (area['safeArea'], top)):

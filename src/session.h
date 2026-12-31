@@ -232,8 +232,9 @@ static void display(Node *to,bool map) {
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
         const unsigned h=i ? (unsigned)shared::TileHeight : high;
         Node *v=w.add(areas,area(0,0,wide,h));
-        // The tile picture begins below the radio's title bar; the radio keeps the touches in its top TileTop lines
-        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : i ? area(0,shared::TileTop,wide,h-shared::TileTop) : area(0,0,wide,h));
+        // The tile picture fills the 748 x 504 view area, so the phone draws the whole UI and keeps the whole screen's own scale;
+        // the radio still takes the touches in the upper TileTop lines, where the picture has no controls anyway.
+        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : area(0,0,wide,h));
         // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
         w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
@@ -490,7 +491,9 @@ static void fingers() {
         finger(v);
     }
 }
-static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2];
+static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2],zoomSeen,urlSeen;
+static char mapUrlSeen[160];
+static bool mapJustAsked;
 static void askMap() {
     w.clear();
     Node *p=w.dict();
@@ -907,6 +910,9 @@ void Line::read() {
 static void begin(check::Status &s,bool tile=false) {
     offerTile=tile; shared::area->across=0;
     resize.reset();
+    cluster::read(); zoomSeen=cluster::now[cluster::Zoom];
+    { const char *u=cluster::url(); unsigned n=0; while(u[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=u[n]; ++n; } mapUrlSeen[n]=0; urlSeen=1; }
+    cluster::restart();
     status=&s;
     for(Line &l:lines) l.line=None;
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
@@ -931,16 +937,31 @@ static void step(unsigned ms) {
     if(events.line!=None && status->now && __atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE)!=mapAskSeen) {
         mapAskSeen=__atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE);
         ihu_log(L"[events] the dashboard settings changed: asking again");
-        mapTries=0; mapAsked=0; cluster::restart(); askMap();
+        mapTries=0; mapAsked=0;
+        cluster::read();
+        if(cluster::now[cluster::Zoom]!=zoomSeen || !urlSeen || strcmp(cluster::url(),mapUrlSeen)) {
+            zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
+            const char *u=cluster::url(); unsigned n=0; while(u[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=u[n]; ++n; } mapUrlSeen[n]=0;
+            cluster::restart();
+        }
+        askMap();
+        mapJustAsked=1;
     }
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
         cluster::read();
+        const char *u=cluster::url();
+        if(cluster::now[cluster::Zoom]!=zoomSeen || strcmp(u,mapUrlSeen)) {
+            zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
+            unsigned n=0; const char *from=u; while(from[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=from[n]; ++n; } mapUrlSeen[n]=0;
+            cluster::restart();
+        }
         switch(const unsigned what=cluster::due(screen[1].count,t)) {
             case 0: break;
-            case 1: askMap(); break;
-            default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3));
+            case 1: if(!mapJustAsked) askMap(); break;
+            default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3)); break;
         }
+        mapJustAsked=0;
     }
     if(events.line!=None && status->now) {
         if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;

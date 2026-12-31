@@ -73,7 +73,7 @@ The settings page has a **Driver display** tab, ported from upstream's `driver-d
 * map zoom: −5 to +5, changed in steps after about 6 seconds, with both the 11-dot scale (each dot can be clicked to pick a step) and the − / text / + buttons; Waze ignores it;
 * arrival time: `showETA=yes` or `no`.
 
-The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected asks the phone for the map again (if the phone's picture does not change, reconnect once). The General tab shows a summary of the current choice; **Reset to defaults** is at the bottom of the Driver display tab beside the note; the Test tab opens the engineering page and keeps the existing CarLife AOA, wireless test and log/storage functions.
+The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected makes the receiver read the new values first and ask the phone for the map again; the zoom step state is only reset when the map address or zoom level changes, so zoom steps start about 6 seconds after the first map pictures arrive (if the phone's picture does not change, reconnect once). The resolution is announced in `/info`, so a new resolution takes effect on the next connection. The General tab shows a summary of the current choice; **Reset to defaults** is at the bottom of the Driver display tab beside the note; the Test tab stays inside the settings page with the tab bar visible and keeps the existing CarLife AOA, wireless test, log/storage and start-with-car functions.
 
 ## 6. The sound
 

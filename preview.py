@@ -193,11 +193,23 @@ calls.clear(); press('settingsDone'); QTest.qWait(30)
 assert root.property('showSettings') is False and root.property('settingsTab') == 0
 calls.clear(); press('tabSettingsTap'); QTest.qWait(30)
 calls.clear(); press('settingsTab2'); QTest.qWait(30)
-assert root.property('eng') is True and root.property('showSettings') is False and root.property('settingsTab') == 0
+assert root.property('settingsTab') == 2 and root.property('showSettings') is True and root.property('eng') is False
+assert find(root, 'engPage').property('visible') and find(root, 'settingsTabBar').property('visible'), 'test tab must keep the tab bar'
 for name in ('aoaButton', 'carlifeButton', 'button3', 'engLogButton'):
     assert find(root, name) is not None, name
 assert find(root, 'button3').childItems()[0].property('text') == '无线测试', find(root, 'button3').childItems()[0].property('text')
-root.setProperty('eng', False); root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+# the test tab stays inside settings: switching tabs works from it and comes back to it
+calls.clear(); press('settingsTab0'); QTest.qWait(20)
+assert root.property('settingsTab') == 0 and find(root, 'generalSettings').property('visible') and not find(root, 'engPage').property('visible')
+calls.clear(); press('settingsTab2'); QTest.qWait(20)
+assert root.property('settingsTab') == 2 and find(root, 'engPage').property('visible') and find(root, 'settingsTabBar').property('visible')
+# the live log covers only the test tab; the tab bar stays reachable and the log comes back
+calls.clear(); press('engLogButton'); QTest.qWait(20)
+assert find(root, 'engLogPage').property('visible') and find(root, 'settingsTabBar').property('visible')
+calls.clear(); press('engLogBack'); QTest.qWait(20)
+assert not find(root, 'engLogPage').property('visible')
+calls.clear(); press('settingsDone'); QTest.qWait(30)
+assert root.property('showSettings') is False and root.property('settingsTab') == 0 and root.property('eng') is False
 assert find(root, 'simplePage').property('visible')
 
 # hidden entry: four taps on the version do nothing, the fifth opens the engineering page
@@ -207,6 +219,7 @@ for _ in range(4):
 assert root.property('eng') is False
 press('engEntry'); QTest.qWait(40)
 assert root.property('eng') is True, 'hidden engineering entry did not open'
+assert root.property('settingsTab') == 2 and find(root, 'settingsTabBar').property('visible')
 assert find(root, 'engPage').property('visible') and not find(root, 'simplePage').property('visible')
 assert view.grabWindow().save(str(base/'out/eng-enter.png'))
 
@@ -287,10 +300,12 @@ for name, state in states.items():
     assert view.grabWindow().save(str(base/f'out/{name}-full.png'))
     calls.clear()
     if name == 'play':
+        root.setProperty('showSettings', False); QTest.qWait(20)
         a, b = QPoint(10+100, 56+200), QPoint(10+300, 56+500)
         QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(view, b); QTest.qWait(30); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, b)
         told = [((c & 1023), c >> 10 & 1023, c >> 20) for c in calls]
         assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
+        root.setProperty('showSettings', True); QTest.qWait(20)
         continue
     press('button0'); press('button1')
     assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
@@ -315,9 +330,9 @@ for name, state in states.items():
         row = find(root, f'row{i}')
         assert row.property('text') and row.width() < 470, (name, i, row.property('text'), row.width())
 
-# back to the simple page from engineering mode
+# back to the simple page from the test tab
 setstate(states['start'])
-calls.clear(); press('engBack'); QTest.qWait(40)
+calls.clear(); press('settingsDone'); QTest.qWait(40)
 assert root.property('eng') is False and find(root, 'simplePage').property('visible') and not find(root, 'engPage').property('visible')
 assert not calls
 view.grabWindow().save(str(base/'out/eng-back.png'))
@@ -355,7 +370,7 @@ for key, value in dict(full=0, placeX=10, placeY=379, placeWidth=748, placeHeigh
     root.setProperty(key, value)
 QTest.qWait(40)
 header = find(root, 'header')
-assert header.isVisible() and (header.x(), header.y(), header.width(), header.height()) == (10, 200, 748, 66), (header.x(), header.y(), header.height())
+assert header.isVisible() and (header.x(), header.y(), header.width(), header.height()) == (10, 200, 748, 72), (header.x(), header.y(), header.height())
 assert find(root, 'logoField').width() == 72 and find(root, 'logo').width() == 44
 assert find(root, 'headerText').property('text') == 'CarPlay+' and find(root, 'headerText').property('font').pixelSize() == 32
 root.setProperty('deviceName', 'iPhone 的 CarPlay'); QTest.qWait(20)
