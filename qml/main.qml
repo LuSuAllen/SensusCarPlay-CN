@@ -854,7 +854,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 Flickable {
                     id: testScroll
                     objectName: "testScroll"
-                    anchors.top: parent.top; width: parent.width; height: parent.height - 78
+                    anchors.top: parent.top; width: parent.width; height: parent.height - 76
                     contentWidth: width; contentHeight: testContent.height
                     flickableDirection: Flickable.VerticalFlick
                     clip: true; interactive: contentHeight > height
@@ -865,26 +865,29 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 Text {
                     id: help
                     x: 0; y: 0; width: parent.width
-                    wrapMode: Text.WordWrap; font.pixelSize: 15; lineHeight: 1.25; color: running===3 || running===4 ? root.cAmber : root.cText
+                    wrapMode: Text.WordWrap; font.pixelSize: 16; lineHeight: 1.3; color: running===3 || running===4 ? root.cAmber : root.cText
                     text: blue ? blueGuide : guide
                 }
                 Item {
                     id: statusGrid
-                    anchors.top: help.bottom; anchors.topMargin: 8
-                    width: parent.width; height: 5 * 40
+                    objectName: "statusGrid"
+                    anchors.top: help.bottom; anchors.topMargin: 10
+                    width: parent.width; height: 3 * 52 + 2 * 6
                     Repeater {
                         model: 9
                         Rectangle {
-                            x: (index % 2) * ((statusGrid.width + 10) / 2)
-                            y: Math.floor(index / 2) * 40
-                            width: (statusGrid.width - 10) / 2; height: 36; radius: 12
+                            x: (index % 3) * 228
+                            y: Math.floor(index / 3) * 58
+                            width: 220; height: 52; radius: 16
                             color: root.cCard; border.color: root.cBorder; border.width: 1
-                            Text { x: 14; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; color: root.cText; text: rows[index][0] }
+                            Text {
+                                x: 14; y: 6; width: parent.width - 28; elide: Text.ElideRight
+                                font.pixelSize: 13; color: root.cSub; text: rows[index][0]
+                            }
                             Text {
                                 objectName: "row" + index
-                                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width * 0.58; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                                font.pixelSize: 14
+                                x: 14; y: 24; width: parent.width - 28; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight
+                                font.pixelSize: 16; font.bold: true
                                 color: [root.cTert, root.cAccent, root.cAmber][rows[index][2]]; text: rows[index][1]
                             }
                         }
@@ -894,19 +897,19 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     id: autoNote
                     objectName: "autoNote"
                     x: 0; anchors.top: statusGrid.bottom; anchors.topMargin: 8; width: parent.width
-                    wrapMode: Text.WordWrap; font.pixelSize: 12; lineHeight: 1.3; color: autoFailed ? root.cAmber : root.cTert
+                    wrapMode: Text.WordWrap; font.pixelSize: 13; lineHeight: 1.3; color: autoFailed ? root.cAmber : root.cTert
                     elide: Text.ElideRight; maximumLineCount: 2
                     text: root.autoNoteText
                 }
                 Row {
                     id: extras
-                    x: 0; anchors.top: autoNote.bottom; anchors.topMargin: 10; width: parent.width; spacing: 10
+                    x: 0; anchors.top: autoNote.bottom; anchors.topMargin: 10; width: parent.width; spacing: 12
                     Rectangle {
                         objectName: "autoSwitch"
-                        width: 204; height: 52; radius: 16; color: root.cRowSel; border.color: root.cBorder; border.width: 1
-                        Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 17; color: root.cText; text: "随车启动" }
+                        width: 224; height: 54; radius: 16; color: root.cRowSel; border.color: root.cBorder; border.width: 1
+                        Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 18; color: root.cText; text: "随车启动" }
                         Rectangle {
-                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                             width: 56; height: 32; radius: 16; color: autoStart ? root.cAccent : root.cSwitchOff
                             Rectangle { x: autoStart ? 27 : 3; y: 3; width: 26; height: 26; radius: 13; color: "white" }
                         }
@@ -914,10 +917,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     }
                     Rectangle {
                         objectName: "button4"
-                        width: parent.width - 214; height: 52; radius: 16; color: copyTap.enabled ? (root.darkMode ? "#c9b8ff" : root.cFill) : root.cSwitchOff
+                        width: parent.width - 236; height: 54; radius: 16; color: copyTap.enabled ? (root.darkMode ? "#c9b8ff" : root.cFill) : root.cSwitchOff
                         Text {
-                            anchors.centerIn: parent; width: parent.width - 20; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                            font.pixelSize: 16; color: copyTap.enabled ? (root.darkMode ? "#000000" : "#FFFFFF") : root.cTert
+                            anchors.centerIn: parent; width: parent.width - 24; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                            font.pixelSize: 17; color: copyTap.enabled ? (root.darkMode ? "#000000" : "#FFFFFF") : root.cTert
                             text: root.libraryButtonText
                         }
                         MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1 && stickReady===1; onClicked: root.probe(6) }
@@ -925,62 +928,62 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Row {
                     id: extras2
-                    x: 0; anchors.top: extras.bottom; anchors.topMargin: 10; width: parent.width; spacing: 10
+                    x: 0; anchors.top: extras.bottom; anchors.topMargin: 10; width: parent.width; spacing: 12
                     Rectangle {
                         objectName: "carNormal"
-                        width: Math.floor((parent.width - 30) / 4); height: 48; radius: 16
+                        width: (parent.width - 36) / 4; height: 54; radius: 16
                         color: carTap.pressed ? root.cSwitchOff : (root.carKnown ? root.cRowSel : root.cCard)
                         border.color: root.carKnown ? root.cAccent : root.cBorder; border.width: 1
                         Text {
-                            anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: 14; color: root.cText; elide: Text.ElideRight
+                            anchors.centerIn: parent; width: parent.width - 14; horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 15; color: root.cText; elide: Text.ElideRight
                             text: root.carKnown ? "已记录正常状态" : (root.carRecorded===2 ? "记录失败，重试" : "记录车况正常状态")
                         }
                         MouseArea { id: carTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(11) }
                     }
                     Rectangle {
                         objectName: "aoaButton"
-                        width: Math.floor((parent.width - 30) / 4); height: 48; radius: 16
+                        width: (parent.width - 36) / 4; height: 54; radius: 16
                         color: !aoaTap.enabled ? root.cSwitchOff : aoaTap.pressed ? root.cSwitchOff : (aoaState===1 ? root.cRowSel : root.cCard)
                         border.color: aoaState===1 ? root.cAccent : root.cBorder; border.width: 1
                         Text {
-                            anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: 14; color: !aoaTap.enabled ? root.cTert : root.cText; elide: Text.ElideRight
+                            anchors.centerIn: parent; width: parent.width - 14; horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 15; color: !aoaTap.enabled ? root.cTert : root.cText; elide: Text.ElideRight
                             text: aoaState===1 ? (root.aoaCarLife ? "CarLife 中…" : "AOA 中…") : "AOA 探测"
                         }
                         MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: { root.aoaCarLife = false; root.probe(12) } }
                     }
                     Rectangle {
                         objectName: "carlifeButton"
-                        width: Math.floor((parent.width - 30) / 4); height: 48; radius: 16
+                        width: (parent.width - 36) / 4; height: 54; radius: 16
                         color: !clTap.enabled ? root.cSwitchOff : clTap.pressed ? root.cSwitchOff : (aoaState===1 && root.aoaCarLife ? root.cRowSel : root.cCard)
                         border.color: aoaState===1 && root.aoaCarLife ? root.cAccent : root.cBorder; border.width: 1
                         Text {
-                            anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: 14; color: !clTap.enabled ? root.cTert : root.cText; elide: Text.ElideRight
+                            anchors.centerIn: parent; width: parent.width - 14; horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 15; color: !clTap.enabled ? root.cTert : root.cText; elide: Text.ElideRight
                             text: aoaState===1 && root.aoaCarLife ? "CarLife 中…" : "CarLife 测试"
                         }
                         MouseArea { id: clTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: { root.aoaCarLife = true; root.probe(22) } }
                     }
                     Rectangle {
                         objectName: "engLogButton"
-                        width: Math.floor((parent.width - 30) / 4); height: 48; radius: 16
+                        width: (parent.width - 36) / 4; height: 54; radius: 16
                         color: logTap.pressed ? root.cSwitchOff : root.cRowSel
                         border.color: root.cAccent; border.width: 1
-                        Text { anchors.centerIn: parent; font.pixelSize: 14; color: root.cText; text: "实时日志 ›" }
+                        Text { anchors.centerIn: parent; font.pixelSize: 15; color: root.cText; text: "实时日志 ›" }
                         MouseArea { id: logTap; anchors.fill: parent; onClicked: root.engLogOpen = true }
                     }
                 }
                 Row {
                     id: extras3
-                    x: 0; anchors.top: extras2.bottom; anchors.topMargin: 10; width: parent.width; spacing: 10
+                    x: 0; anchors.top: extras2.bottom; anchors.topMargin: 10; width: parent.width; spacing: 12
                     Rectangle {
                         objectName: "tileSwitch"
-                        width: (parent.width - 10) / 2; height: 50; radius: 16; color: root.cRowSel; border.color: resizeEnabled ? root.cAccent : root.cBorder; border.width: 1
+                        width: (parent.width - 12) / 2; height: 56; radius: 16; color: root.cRowSel; border.color: resizeEnabled ? root.cAccent : root.cBorder; border.width: 1
                         opacity: tileTap.enabled ? 1 : 0.5
-                        Text { x: 14; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: root.cText; text: "实时磁贴（实验性）" }
+                        Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 17; color: root.cText; text: "实时磁贴（实验性）" }
                         Rectangle {
-                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                             width: 56; height: 32; radius: 16; color: resizeEnabled ? root.cAccent : root.cSwitchOff
                             Rectangle { x: resizeEnabled ? 27 : 3; y: 3; width: 26; height: 26; radius: 13; color: "white" }
                         }
@@ -988,11 +991,11 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     }
                     Rectangle {
                         objectName: "fpsSwitch"
-                        width: (parent.width - 10) / 2; height: 50; radius: 16; color: root.cRowSel; border.color: fpsBadge ? root.cAccent : root.cBorder; border.width: 1
+                        width: (parent.width - 12) / 2; height: 56; radius: 16; color: root.cRowSel; border.color: fpsBadge ? root.cAccent : root.cBorder; border.width: 1
                         opacity: libraries!==1 ? 1 : 0.5
-                        Text { x: 14; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 16; color: root.cText; text: "帧率角标（实验性）" }
+                        Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 17; color: root.cText; text: "帧率角标（实验性）" }
                         Rectangle {
-                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                             width: 56; height: 32; radius: 16; color: fpsBadge ? root.cAccent : root.cSwitchOff
                             Rectangle { x: fpsBadge ? 27 : 3; y: 3; width: 26; height: 26; radius: 13; color: "white" }
                         }
@@ -1003,43 +1006,51 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     id: carNormalNote
                     objectName: "carNormalNote"
                     x: 0; anchors.top: extras3.bottom; anchors.topMargin: 12; width: parent.width
-                    wrapMode: Text.WordWrap; font.pixelSize: 12; lineHeight: 1.3; color: root.cSub
+                    wrapMode: Text.WordWrap; font.pixelSize: 14; lineHeight: 1.3; color: root.cSub
                     text: root.carKnown ? "车况正常状态：已记录；之后门窗或胎压偏离时会标出。" : "车况正常状态：未记录。车辆通电、门窗全关且胎压正常时，点上方按钮记录一次。"
                 }
                 Text {
                     id: aoaNote
                     objectName: "aoaNote"
-                    x: 0; anchors.top: carNormalNote.bottom; anchors.topMargin: 4; width: parent.width
-                    wrapMode: Text.WordWrap; font.pixelSize: 12; lineHeight: 1.3; color: aoaState===3 ? root.cAmber : root.cSub
+                    x: 0; anchors.top: carNormalNote.bottom; anchors.topMargin: 6; width: parent.width
+                    wrapMode: Text.WordWrap; font.pixelSize: 14; lineHeight: 1.3; color: aoaState===3 ? root.cAmber : root.cSub
                     text: root.aoaNoteText
                 }
                 Text {
                     id: stickNote
                     objectName: "stickNote"
-                    x: 0; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width
-                    wrapMode: Text.WordWrap; font.pixelSize: 12; lineHeight: 1.3; color: stickReady ? root.cText : root.cSub
+                    x: 0; anchors.top: aoaNote.bottom; anchors.topMargin: 6; width: parent.width
+                    wrapMode: Text.WordWrap; font.pixelSize: 14; lineHeight: 1.3; color: stickReady ? root.cText : root.cSub
                     text: "存储：" + (stickReady ? ("已连 " + root.stickCount + " 个位置，保存时全部写入") : "无 U盘/MTP手机（切文件传输模式可直存手机）")
                 }
                 Text {
                     id: license
-                    x: 0; anchors.top: stickNote.bottom; anchors.topMargin: 4; width: parent.width
+                    objectName: "licenseNote"
+                    x: 0; anchors.top: stickNote.bottom; anchors.topMargin: 6; width: parent.width
                     wrapMode: Text.WordWrap; font.pixelSize: 12; lineHeight: 1.3; color: root.cSub
                     text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
                 }
+                Item { anchors.top: license.bottom; width: parent.width; height: 10 }
                     }
+                }
+                Rectangle {
+                    objectName: "testBarDivider"
+                    anchors.bottom: engButtons.top; anchors.bottomMargin: 6
+                    x: 0; width: parent.width; height: 1; color: root.cDivider
                 }
                 Row {
                     id: engButtons
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 10; x: 0; width: parent.width; spacing: 8
+                    objectName: "engButtons"
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 10; x: 0; width: parent.width; spacing: 12
                     Repeater {
                         model: 4
                         Rectangle {
                             objectName: "button"+index
-                            width: (parent.width - 24) / 4; height: 56; radius: 16
+                            width: (parent.width - 36) / 4; height: 56; radius: 18
                             color: !tap.enabled ? root.cSwitchOff : index===3 ? (root.darkMode ? "#8fc7ff" : "#B9E0FF") : index===2 ? (sure ? "#ff9b8a" : root.cTert) : index ? (root.darkMode ? "#ffe494" : "#FFE08A") : root.cAccent
                             Text {
-                                anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight; font.pixelSize: index===1 ? 15 : 18; color: tap.enabled ? "#1C1C1E" : root.cTert
+                                anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight; font.pixelSize: index===1 ? 16 : 18; color: tap.enabled ? "#1C1C1E" : root.cTert
                                 text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                             }
                             MouseArea {

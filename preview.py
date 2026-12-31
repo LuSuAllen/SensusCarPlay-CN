@@ -237,6 +237,47 @@ assert root.property('settingsTab') == 2 and find(root, 'settingsTabBar').proper
 assert find(root, 'engPage').property('visible') and not find(root, 'simplePage').property('visible')
 assert view.grabWindow().save(str(base/'out/eng-enter.png'))
 
+# ---- widened test tab: 3-column status grid, full-width controls, fixed bottom bar ----
+root.setProperty('aoaState', 0); root.setProperty('aoaStage', 0); root.setProperty('stickReady', 1); root.setProperty('exported', 0)
+root.setProperty('running', 0); root.setProperty('blue', 0); QTest.qWait(20)
+page = find(root, 'engPage'); scroll = find(root, 'testScroll'); grid = find(root, 'statusGrid'); bar = find(root, 'engButtons')
+assert (page.x(), page.y(), page.width(), page.height()) == (36, 164, 676, 692), (page.x(), page.y(), page.width(), page.height())
+assert (scroll.x(), scroll.y(), scroll.width(), scroll.height()) == (0, 0, 676, 616), (scroll.width(), scroll.height())
+assert (grid.width(), grid.height()) == (676, 168), (grid.width(), grid.height())
+for i in range(9):
+    cell = find(root, f'row{i}').parentItem()
+    assert (cell.width(), cell.height(), cell.x(), cell.y()) == (220, 52, (i % 3) * 228, (i // 3) * 58), (i, cell.width(), cell.height(), cell.x(), cell.y())
+    assert find(root, f'row{i}').width() == 192, i
+assert (find(root, 'autoSwitch').width(), find(root, 'autoSwitch').height()) == (224, 54)
+assert (find(root, 'button4').x(), find(root, 'button4').width(), find(root, 'button4').height()) == (236, 440, 54)
+for j, name in enumerate(('carNormal', 'aoaButton', 'carlifeButton', 'engLogButton')):
+    b = find(root, name)
+    assert (b.x(), b.width(), b.height()) == (j * 172, 160, 54), (name, b.x(), b.width(), b.height())
+for j, name in enumerate(('tileSwitch', 'fpsSwitch')):
+    b = find(root, name)
+    assert (b.x(), b.width(), b.height()) == (j * 344, 332, 56), (name, b.x(), b.width(), b.height())
+assert (bar.y(), bar.width(), bar.height()) == (626, 676, 56), (bar.y(), bar.width(), bar.height())
+for j in range(4):
+    b = find(root, f'button{j}')
+    assert (b.x(), b.width(), b.height()) == (j * 172, 160, 56), (j, b.x(), b.width(), b.height())
+# worst-case text grows the body only: the bar stays put, the body scrolls, and all controls sit above the fold
+root.setProperty('autoStart', 1); root.setProperty('stickReady', 0); root.setProperty('aoaState', 0); QTest.qWait(30)
+bar_y = bar.mapToItem(root, 0, 0).y(); scroll_y = scroll.mapToItem(root, 0, 0).y()
+for name in ('autoSwitch', 'button4', 'carNormal', 'aoaButton', 'carlifeButton', 'engLogButton', 'tileSwitch', 'fpsSwitch'):
+    b = find(root, name); top = b.mapToItem(root, 0, 0).y()
+    assert top >= scroll_y and top + b.height() <= scroll_y + scroll.height(), (name, top, b.height())
+assert scroll.property('clip') is True and scroll.property('contentWidth') == 676
+assert scroll.property('interactive') == (scroll.property('contentHeight') > scroll.height())
+assert scroll.property('contentHeight') >= 560, scroll.property('contentHeight')
+max_y = max(0, scroll.property('contentHeight') - scroll.height())
+scroll.setProperty('contentY', max_y); QTest.qWait(30)
+assert bar.mapToItem(root, 0, 0).y() == bar_y, 'bottom bar must not scroll'
+assert abs(scroll.property('contentY') - max_y) < 0.5, (scroll.property('contentY'), max_y)
+lic = find(root, 'licenseNote')
+assert lic.mapToItem(root, 0, 0).y() + lic.height() <= scroll_y + scroll.height() + 0.5, 'license must be reachable by scrolling'
+scroll.setProperty('contentY', 0); QTest.qWait(30)
+root.setProperty('autoStart', 0); root.setProperty('stickReady', 1); root.setProperty('aoaState', 0); QTest.qWait(20)
+
 # ---- 1.0.0 features in engineering mode: start with the car, copy screen programs ----
 root.setProperty('autoStart', 0); root.setProperty('autoFailed', 0); root.setProperty('libraries', 0); QTest.qWait(20)
 assert find(root, 'autoNote').property('text')
