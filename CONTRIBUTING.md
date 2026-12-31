@@ -23,8 +23,9 @@ They say nothing about the car. Please write in the pull request what was tried 
 
 1. Raise `Version` and `VersionName` in `app.conf`, and the name in `src/receiver.cpp`, `src/bluetooth.cpp` and `qml/main.qml`.
 2. Write a section `## <version> • <title>` in `README.homebrew.md`, in English. `python3 tools/release.py check` looks at both; so does the check **Build**.
-3. Merge. When the tests have passed on `main`, the workflow [release.yml](.github/workflows/release.yml) opens a pull request there with the package that was tested.
-4. Merge that one. Homebrew finds the version a few minutes later, and a GitHub release is made.
+3. Before packaging or pushing, look for other worktrees and branches near the working copy (`git worktree list`, `git branch -vv`). A branch that belongs in this release is merged into `main`, then its worktree and branch are removed; leave no feature worktrees behind for the release.
+4. Merge. When the tests have passed on `main`, the workflow [release.yml](.github/workflows/release.yml) opens a pull request there with the package that was tested.
+5. Merge that one. Homebrew finds the version a few minutes later, and a GitHub release is made.
 
 A merge that leaves the version as it is releases nothing.
 
