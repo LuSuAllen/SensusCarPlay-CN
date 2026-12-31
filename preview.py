@@ -73,6 +73,64 @@ for name, state in states.items():
     calls.clear(); press('homeButton'); assert calls == home_calls[name], (name, calls)
     calls.clear(); press('homeSave'); assert calls == [2], (name, calls)
 
+# ---- settings page: sound route, theme and driver display ----
+setstate(states['good'])
+root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+calls.clear(); press('tabSettingsTap'); QTest.qWait(40)
+assert root.property('showSettings') is True and find(root, 'settingsPage').property('visible')
+assert not find(root, 'tabBar').property('visible') and not find(root, 'homeChipBox').property('visible')
+assert not find(root, 'settingsDisconnect').property('visible')
+root.setProperty('running', 1); root.setProperty('blue', 0); QTest.qWait(20)
+assert find(root, 'settingsDisconnect').property('visible')
+view.grabWindow().save(str(base/'out/settings-general.png'))
+for idx in (0, 1, 2):
+    root.setProperty('audioRoute', idx); QTest.qWait(20)
+    calls.clear(); press(f'audioRoute{idx}'); assert calls == [15 + idx], (idx, calls)
+for idx in (0, 1, 2):
+    root.setProperty('theme', idx); QTest.qWait(20)
+    calls.clear(); press(f'themeOption{idx}'); assert calls == [19 + idx], (idx, calls)
+calls.clear(); press('settingsDashEntry'); QTest.qWait(30)
+assert root.property('settingsTab') == 1 and find(root, 'dashTab').property('visible')
+view.grabWindow().save(str(base/'out/settings-dash.png'))
+for idx in (0, 1, 2):
+    root.setProperty('mapView', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapViewOption{idx}'); assert calls == [256 + idx], (idx, calls)
+root.setProperty('mapView', 0); QTest.qWait(20)
+for idx in (0, 1, 2, 3):
+    root.setProperty('mapSide', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapSideOption{idx}'); assert calls == [256 + 16 + idx], (idx, calls)
+root.setProperty('mapView', 1); QTest.qWait(20)
+calls.clear(); press('mapSideOption1'); assert calls == [], calls
+root.setProperty('mapView', 0)
+for idx in (0, 1, 2):
+    root.setProperty('mapSize', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapSizeOption{idx}'); assert calls == [256 + 48 + idx], (idx, calls)
+for zoom, name, want in ((5, 'mapZoomIn', 256 + 64 + 6), (5, 'mapZoomOut', 256 + 64 + 4)):
+    root.setProperty('mapZoom', zoom); QTest.qWait(20)
+    calls.clear(); press(name); assert calls == [want], (name, calls)
+root.setProperty('mapZoom', 10); QTest.qWait(20)
+calls.clear(); press('mapZoomIn'); assert calls == [], calls
+root.setProperty('mapZoom', 0); QTest.qWait(20)
+calls.clear(); press('mapZoomOut'); assert calls == [], calls
+root.setProperty('mapZoom', 5)
+for eta, want in ((1, 256 + 32), (0, 256 + 32 + 1)):
+    root.setProperty('mapEta', eta); QTest.qWait(20)
+    calls.clear(); press('mapEtaSwitch'); assert calls == [want], (eta, calls)
+calls.clear(); press('settingsReset'); assert calls == [256, 272, 289, 304, 325], calls
+root.setProperty('mapView', 0); root.setProperty('mapSide', 0); root.setProperty('mapEta', 1); root.setProperty('mapSize', 0); root.setProperty('mapZoom', 5); QTest.qWait(20)
+calls.clear(); press('settingsTab0'); QTest.qWait(30)
+assert root.property('settingsTab') == 0
+assert any(c.property('text') == '地图 + 导航 · 640 × 480 · 标准 · 到达时间开' for c in find(root, 'settingsDashEntry').childItems()), [c.property('text') for c in find(root, 'settingsDashEntry').childItems()]
+calls.clear(); press('settingsDone'); QTest.qWait(30)
+assert root.property('showSettings') is False and root.property('settingsTab') == 0
+assert find(root, 'simplePage').property('visible') and find(root, 'tabBar').property('visible')
+calls.clear(); press('tabSettingsTap'); QTest.qWait(30)
+calls.clear(); press('settingsTab2'); QTest.qWait(30)
+assert root.property('eng') is True and root.property('showSettings') is False and root.property('settingsTab') == 0
+assert find(root, 'engPage').property('visible')
+root.setProperty('eng', False); root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+assert find(root, 'simplePage').property('visible')
+
 # car card: values from the car, and the difference from the recorded normal state
 setstate(states['good'])
 assert find(root, 'carCard').isVisible()

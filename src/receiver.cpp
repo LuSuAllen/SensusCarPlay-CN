@@ -113,7 +113,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-        ihu_log(L"[receiver] SensusCarPlay 1.0.28-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+        ihu_log(L"[receiver] SensusCarPlay 1.0.29-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     static const wchar_t *const reports[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"};
     live::begin(base,reports,4,0);
     source::repair(base);                                 // a wireless test cut short may have left the car's internet switched; put it back
@@ -134,6 +134,7 @@ static int work(bool byRadio) {
         if(!open) status.problem=3;
     }
     plane::begin(base);
+    cluster::home=base;
     release::begin(base);
     fourth::begin(base); reopen::opens=fourth::opened; reopen::reload=fourth::reload; present::fourthTile=fourth::step; present::mediaTile=&fourth::media; present::ourNumber=&fourth::mine; present::list=[](bool here,unsigned window,bool seen) { field::step(); choice::step(here,window,seen); }; wheel::also=choice::listen; choice::begin(base);
     HANDLE thread[4]={};

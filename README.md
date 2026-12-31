@@ -7,13 +7,13 @@
 它不是放大或复制原车 CarPlay，而是一个与车机自带 CarPlay 并行运行的第二个接收器：自己与 iPhone 配对，并向手机请求两块屏幕。
 
 * **中控画面：** 748 × 856 像素（原来 748 × 480），支持触摸。回到桌面时磁贴显示一张状态卡片（不再是压扁的画面），点整张卡片打开全屏。
-* **仪表地图：** 独立的 640 × 480 地图，无闪烁；中控显示别的应用时仪表仍保留。由手机决定画什么，Apple 地图与 Google 地图都会带导航指示。本版给 Apple 地图请求加上 `maneuverLayout=topAligned`，让导航指示尽量靠上，减少遮挡（效果待实车确认）。
+* **仪表地图：** 独立的 640 × 480 仪表地图（默认地图 + 导航提示），无闪烁；中控显示别的应用时仪表仍保留。由手机决定画什么，Apple 地图与 Google 地图都会带导航指示。设置页的「仪表显示」可调显示内容（地图 + 导航 / 仅地图 / 仅导航）、导航提示位置（自动 / 左侧 / 右侧 / 顶部）、分辨率（640 × 480 / 720 × 540 / 800 × 600）、地图缩放（-5 ~ +5）与到达剩余时间开关；设置在连接中修改后会立即重新请求仪表画面（Waze 不支持缩放）。
 * **车况卡片：** 主界面读取原车数据（`QtVictoriaIF.dll` 与 `AppSettingLib.dll`）：续航里程、平均油耗、瞬时油耗，以及车门/尾门/车窗/天窗和胎压是否与记录的“正常状态”不一致。工程模式可记录一次车辆正常状态。原车不提供当前车速；平均车速字段在部分车机上跳动，只记录到日志，不显示。
 * **声音：** 音乐、导航播报、电话与 Siri 走车机扬声器和麦克风；导航播报时音乐按手机 `duckAudio` 与车机 Notice 自动压低，不暂停。
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.28-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.29-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`）与上游 `driver-display-options`（仪表显示设置），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -29,7 +29,7 @@
 |---|---|
 | [docs/how-it-works.md](docs/how-it-works.md) | 工作原理与协议细节 |
 | [docs/status.md](docs/status.md) | 实车验证状态逐项说明 |
-| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.28-beta-cn → 0.14.5） |
+| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.29-beta-cn → 0.14.5） |
 | [docs/known-issues.md](docs/known-issues.md) | 已知问题与后续计划 |
 | [docs/versioning.md](docs/versioning.md) | 版本号与发布字母完整台账 |
 | [docs/building.md](docs/building.md) | 商店仓库产物、U 盘 VBF 打包、冷启动封装与发布同步 |
@@ -42,7 +42,7 @@
 |---|---|
 | 有线 CarPlay、中控画面与触摸、仪表地图与导航指示、音乐与 Siri | 可用 |
 | 电话、收音机互切、方向盘按键、车机“CarPlay”磁贴打开本应用、随车启动 | 上游版本起可用；本分支未逐项实车复测 |
-| CarPlay 车机图标、车况卡片、仪表导航指示遮挡、AOA/CarLife 有线探测 | 实验性或**待实车验证** |
+| CarPlay 车机图标、仪表显示设置（显示内容/提示位置/分辨率/缩放/到达时间）、车况卡片、AOA/CarLife 有线探测 | 实验性或**待实车验证** |
 | 无线 CarPlay（iPhone） | 实验性，目前不成功 |
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用 |
 | 无 Homebrew 冷启动封装 | 1.0.16 起不再提供新的（外壳字母 `ZZ` 已用尽） |
@@ -81,7 +81,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 方式二：U 盘手动安装（VBF）
 
-1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.28-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
+1. 从 [Releases](https://github.com/LuSuAllen/SensusCarPlay-CN/releases) 下载 `SensusCarPlay_v1.0.29-beta-cn.vbf`，放到 U 盘任意文件夹（例如 `03_SensusCarPlay\`）。
 2. 把 U 盘插到车上，等几秒。
 3. 打开 **Homebrew → Repositories（仓库） → Install from USB（从 U 盘安装）**，进入对应文件夹，点该 VBF → **Install**。
 4. 安装由车机应用管理器接手，通常当场生效；若提示重启，则重启车机后生效。桌面会多出 CarPlay+ 图标。
@@ -117,7 +117,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `71` / `1.0.28-beta-cn`）；`31667039` 这一 part 上本版使用 `DH`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `72` / `1.0.29-beta-cn`）；`31667039` 这一 part 上本版使用 `DI`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
 * 冷启动封装外壳版本字母：1.0.16 起不再提供新的冷启动封装（最后为 1.0.15 的 `ZZ`，外壳字母已用尽）；台账同样见 [docs/versioning.md](docs/versioning.md)。
 * **请勿随意修改 `PackageID`**（本分支已改为 `0x000000EA`，上游为 `0x000000E9`），它是应用在车机上的身份和目录；修改后会使用新的数据目录（`\HDD3\Qt\0x000000EA\data\`）。
 

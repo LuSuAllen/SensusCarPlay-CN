@@ -1,6 +1,6 @@
 # 实车验证状态
 
-> 本文档由 [README](../README.md) 迁出，逐项记录各功能在实车上的验证情况（截至 1.0.28-beta-cn）。
+> 本文档由 [README](../README.md) 迁出，逐项记录各功能在实车上的验证情况（截至 1.0.29-beta-cn）。
 > 已知限制与后续计划见 [known-issues.md](known-issues.md)；版本改动见 [changelog.md](changelog.md)。
 
 ## 实车情况
@@ -23,7 +23,7 @@
 | 无线 CarPlay（iPhone） | **实验性，目前不成功**：iPhone 会打开我们的蓝牙服务、完成 iAP2 与芯片认证并拿到热点与连接地址，但至今没有向接收器 52100 端口发起 TCP 连接（0.11.1 / 0.14.4 / 0.14.6 日志均已确认） |
 | 无线 CarPlay（安卓 HyperCar / CarWith） | 可用：需在安卓 HyperCar 中允许蓝牙访问热点共享，几轮后车机会拿到手机共享的 172.20.10.x 地址并连上（测试机 小米 17 Pro / HyperOS 4，CarWith 模式） |
 | 车况卡片（原车续航/油耗/门窗/胎压） | **待实车验证**：通过车机自带 `QtVictoriaIF.dll` 与 `AppSettingLib.dll` 读取；无总里程表、无油量百分比、无机油；车机不提供当前车速，平均车速字段在实车跳动，仅写入日志；门窗/胎压需先在工程模式记录一次“正常状态”才能比较 |
-| 仪表地图导航指示遮挡 | **待实车验证**：本版对 Apple 地图 URL 加 `maneuverLayout=topAligned`；高德/Google 等自绘地图不受影响 |
+| 仪表显示设置（显示内容 / 导航提示位置 / 分辨率 / 地图缩放 / 到达时间） | **待实车验证**：移植上游 `driver-display-options`，详见 [how-it-works.md](how-it-works.md) 第 5 节；提示位置对 Apple 地图生效（`maneuverLayout=leftAligned/rightAligned/topAligned`），高德/Google 等自绘地图可能自行决定；地图缩放对 Apple/Google 地图生效，Waze 不支持 |
 | AOA 探测（有线 CarLife+ / CarWith 路线验证） | **实验性，待实车验证**：1.0.28 起 CarLife 探测按 fython/wheelplay 实测路径设置 `Baidu` / `CarLife` 配件身份、外层头与内层消息分两次写入、独立读线程、4.1 被明确拒绝时自动降级 3.0；工程模式「AOA 探测」按钮通过车机自带 Android Auto 驱动（`aoap.dll` 的 `AOA1:` 与 `UsbDummyClient.dll` 的 `DUM0:` 系列设备）尝试把安卓手机切换为 USB 配件模式，并把手机随后发来的原始数据记录到 `aoaprobe.txt`；目前只读不写，不发送 CarLife 握手。**探测不需要 U 盘**：日志先存在车机内（每次探测前的上一份保留为 `aoaprobe_prev.txt`），探测结束后若检测到 U 盘会自动导出，否则插上 U 盘后再点底部「保存日志到 U 盘」导出；未检测到 U 盘时该按钮禁用并显示“未检测到 U 盘”。手机在配件模式下不能当 U 盘存日志。1.0.17 修复了日志写入 0 字节的问题 |
 | 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **1.0.16 起不再提供新的冷启动封装**：外壳版本字母两位已用尽（`ZZ` 为上限，最后发布的是 1.0.15 的封装）；请用方式一/二安装，或使用 1.0.15 的冷启动封装 |
 | 其它车型 / IHU 版本 | 未验证 |

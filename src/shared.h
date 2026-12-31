@@ -51,7 +51,7 @@ struct Area {
     unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
     unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
     unsigned mapAsk;                                     // goes up when the dashboard settings change: ask the driver display again (main.cpp, session.h)
-    unsigned mapCardOff,etaOff;                          // the driver display: turn card and arrival time hidden (0: shown, as before)
+    // the driver display settings live in cluster.h; the old turn-card/ETA flags are migrated on read
 };
 static Area *area;
 #ifndef TEST

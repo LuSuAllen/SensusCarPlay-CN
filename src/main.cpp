@@ -20,6 +20,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "live.h"
 #include "wipe.h"
 #include "boot.h"
+#include "cluster.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 extern "C" int cr_random(void *out,unsigned n) {
     static BOOL (*make)(DWORD,BYTE*);
@@ -297,6 +298,7 @@ public:
   }
   void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); set("carNight",car::s.night==1 ? 1 : 0); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
+  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
   void setStr(const char *name,const wchar_t *v) {
     QObject *root = reinterpret_cast<QObject *>(view->rootObject());
     if (root) root->setProperty(name, QVariant(text(v)));
@@ -329,6 +331,15 @@ public:
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working) return;
+    if(what>=0x100 && what<0x200) {
+      // What the driver display shows (cluster.h): 256, 16 for each setting, and what was chosen
+      const unsigned k=(what-0x100)>>4,v=what&15;
+      const bool kept=cluster::set(k,v);
+      ihu_log(L"[host] driver display, setting %u: %u, %s",k,v,kept ? L"kept" : L"NOT kept");
+      showMap();
+      askAgain();
+      return;
+    }
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
@@ -357,18 +368,11 @@ if(what==22) {
     if(what==9 || what==10) { setRoute(what==10 ? voice::RouteMedia : voice::RouteNav); return; }
     if(what==13 || what==14) {
       // The dashboard's turn card (13) and arrival time (14): the driver chooses whether they are shown
-      const wchar_t *name=what==13 ? L"nav-card-off" : L"eta-off";
-      const wchar_t *file=boot::in(g_base,name);
-      const bool wasOff=boot::there(file);
-      const bool done=wasOff ? !boot::there(file) || DeleteFileW(file)!=0 : boot::put(file,4);
-      const bool on=!wasOff;
-      ihu_log(L"[host] dashboard %s: %s%s",what==13 ? L"turn card" : L"arrival time",on ? L"shown" : L"hidden",done ? L"" : L", it could not be changed");
-      set(what==13 ? "navCard" : "showEta",on ? 1 : 0);
-      if(shared::area) {
-        const unsigned off=on ? 0 : 1;
-        if(what==13) __atomic_store_n(&shared::area->mapCardOff,off,__ATOMIC_RELEASE);
-        else __atomic_store_n(&shared::area->etaOff,off,__ATOMIC_RELEASE);
-      }
+      const unsigned k=what==13 ? cluster::View : cluster::Eta;
+      const unsigned v=cluster::now[k] ? 0u : 1u;
+      const bool done=cluster::set(k,v);
+      ihu_log(L"[host] dashboard %s: %s%s",what==13 ? L"turn card" : L"arrival time",v ? L"shown" : L"hidden",done ? L"" : L", it could not be changed");
+      showMap();
       askAgain();
       return;
     }
@@ -451,10 +455,7 @@ if(what==22) {
       voice::route=voiceRoute ? voice::RouteVoice : old ? voice::RouteNav : voice::RouteMedia;
       set("audioRoute",(int)voice::route); set("oldMusic",old ? 1 : 0);
     }
-    const bool navCardOn=!boot::there(boot::in(g_base,L"nav-card-off"));
-    const bool showEtaOn=!boot::there(boot::in(g_base,L"eta-off"));
-    set("navCard",navCardOn ? 1 : 0);
-    set("showEta",showEtaOn ? 1 : 0);
+    cluster::home=g_base; cluster::read(); showMap();
     {
       const bool themeLight=boot::there(boot::in(g_base,L"theme-light"));
       const bool themeAuto=boot::there(boot::in(g_base,L"theme-auto"));
@@ -465,8 +466,6 @@ if(what==22) {
     readStatus();
     if(shared::area) {
       fullSeen=shared::area->wantFull; homeSeen=shared::area->wentHome;
-      __atomic_store_n(&shared::area->mapCardOff,navCardOn ? 0 : 1,__ATOMIC_RELEASE);
-      __atomic_store_n(&shared::area->etaOff,showEtaOn ? 0 : 1,__ATOMIC_RELEASE);
     }
     set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
     { const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }
