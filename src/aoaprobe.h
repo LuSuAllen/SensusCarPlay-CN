@@ -79,6 +79,7 @@ static void clLog(void *, const char *line) {
   w[i] = 0;
   AOA(L"[cl] %s", w);
 }
+static int connected();
 static void clSend(void *, unsigned port, unsigned type, const carlife::u8 *body, carlife::u32 len) {
   if(aoa == INVALID_HANDLE_VALUE) return;
   static carlife::u8 frame[16384 + 32];
@@ -86,18 +87,32 @@ static void clSend(void *, unsigned port, unsigned type, const carlife::u8 *body
   carlife::u32 n = carlife::packInner(port, type, body, len, frame + 8, sizeof frame - 8);
   if(!n) { AOA(L"[cl] packInner failed port=%u type=0x%x len=%u", port, type, len); cl.fail("packInner failed"); return; }
   carlife::packOuter(carlife::channelOf(port), n, frame);
-  DWORD wr = 0;
-  BOOL ok = WriteFile(aoa, frame, 8, &wr, 0) && wr == 8;
-  carlife::u32 off = 0;
-  while(ok && off < n) {
-    carlife::u32 piece = n - off; if(piece > 16384) piece = 16384;
-    DWORD w = 0;
-    ok = WriteFile(aoa, frame + 8 + off, piece, &w, 0) && w == piece;
-    off += piece;
+  /* One contiguous frame, at most 16 kB per call. Right after the switch the
+     phone is often not listening yet, so a write can time out (3 s) and the
+     same bytes have to be offered again: give the handshake ~20 s, later
+     messages ~4 s (the same rule AA+ uses for its opening messages). */
+  carlife::u32 total = n + 8, off = 0;
+  DWORD t0 = GetTickCount(); int retries = 0; bool ok = true;
+  while(off < total && !cl.failed) {
+    carlife::u32 piece = total - off; if(piece > 16384) piece = 16384;
+    DWORD w = 0; SetLastError(0);
+    BOOL r = WriteFile(aoa, frame + off, piece, &w, 0);
+    DWORD e = GetLastError();
+    if(r && w == piece) { off += piece; continue; }
+    if(w > 0 && w < piece) { off += w; continue; }
+    retries++;
+    DWORD el = (DWORD)(GetTickCount() - t0);
+    if(retries <= 5 || (retries % 20) == 0)
+      AOA(L"[cl] write port=%u type=0x%x %u/%u failed ok=%d wrote=%u err=%u after %u ms", port, type, off, total, r ? 1 : 0, (unsigned)w, e, el);
+    if(!connected()) { ok = false; break; }
+    if(el > (!cl.matched ? 20000u : 4000u)) { ok = false; break; }
+    Sleep(50);
   }
+  ok = ok && off == total && !cl.failed;
   clTxCmd++;
   if(clTxCmd < 400) AOA(L"[cl] tx port=%u type=0x%x len=%u ok=%d", port, type, len, ok ? 1 : 0);
-  if(!ok) cl.fail("AOA write failed");
+  if(ok && retries) AOA(L"[cl] write recovered after %d retries (%u ms)", retries, (unsigned)(GetTickCount() - t0));
+  if(!ok && !cl.failed) cl.fail("AOA write failed");
 }
 static void clOnFrame(void *, unsigned port, unsigned type, carlife::u32, const carlife::u8 *body, carlife::u32 blen) {
   unsigned long now = (unsigned long)(GetTickCount() - clStart);

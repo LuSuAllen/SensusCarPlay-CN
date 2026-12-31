@@ -8,11 +8,11 @@
       "name": "CarPlay+",
       "version": "1.0.27-beta-cn",
       "versionCode": 70,
-      "summary": "1.0.27-beta-cn：移植上游实时磁贴（Live CarPlay tile，上游 1.0.18-beta：CarPlay 画面在车机打开的应用磁贴内实时显示、全屏时保持全屏、磁贴标题条由本应用绘制图标与名称、磁贴内画面放大到 912×856、磁贴尺寸调整时主解码器保持运行）；包含 1.0.26-beta-cn 的 CarLife 有线协议探测（工程模式 AOA 探测 / CarLife 探测，实验性未实车）与 1.0.25 界面/设置/主题改版；保留中控全屏 CarPlay、仪表地图与车况卡片、方向盘按键与音乐输出切换、基于 LIVI；中文界面。",
+      "summary": "1.0.27-beta-cn：移植上游实时磁贴（Live CarPlay tile，上游 1.0.18-beta：CarPlay 画面在车机打开的应用磁贴内实时显示、全屏时保持全屏、磁贴标题条由本应用绘制图标与名称、磁贴内画面放大到 912×856、磁贴尺寸调整时主解码器保持运行）；包含 1.0.26-beta-cn 的 CarLife 有线协议探测（工程模式 AOA 探测 / CarLife 探测，实验性未实车）与 1.0.25 界面/设置/主题改版；保留中控全屏 CarPlay、仪表地图与车况卡片、方向盘按键与音乐输出切换、基于 LIVI；中文界面。；CarLife 握手首帧写入超时重试修复（首次实车日志：VERSION_REQ 3 秒写超时，现整帧写入并在握手阶段重试最多 20 秒，记录错误码/写入字节/耗时）",
       "author": "SensusPlay",
       "url": "packages/0x000000EA-1.0.27-beta-cn.zip",
-      "size": 521743,
-      "sha256": "fc8d9f6ea5ae2f11d077a51180ddcc2fbf6b02e19c47b89c8b7d27557e573263",
+      "size": 522033,
+      "sha256": "bd4ecf38b2c821233ca57b73c4b953d3961333fda4ff55852bd1774c3292dbb4",
       "ihu": [
         "3.2"
       ],

@@ -22,6 +22,7 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 - Ports upstream 1.0.18-beta's Live CarPlay tile (commits `7c4ef1e`, `721e25a`, `9bcdd52`, `4e5a14d`, `2b4604f`): the picture follows the open tile and full screen, the tile gets the title strip with our icon and `CarPlay+`, the tile picture is 912×856, and the main decoder keeps running while the tile is resized.
 - Includes every 1.0.26-beta-cn change (CarLife USB probe, still experimental, untested in a car) and the 1.0.25-beta-cn-fix UI (Home / Settings tabs, settings page, light/dark/auto theme).
+- CarLife handshake fix from the first in-car log: the opening VERSION_REQ was sent as soon as the phone switched to accessory mode and timed out after 3 s; writes are now sent as one contiguous frame and retried for up to 20 s during the handshake (4 s later), with error/wrote/elapsed diagnostic lines in `aoaprobe.txt`.
 - App version `70` / `1.0.27-beta-cn`; `31667039` software version letter `DG`; no new cold-start package.
 
 ## 1.0.26-beta-cn — Experimental: CarLife over USB for Android phones
