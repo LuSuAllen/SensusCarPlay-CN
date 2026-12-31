@@ -16,6 +16,16 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.33-beta-cn — Fix: directions not heard and the volume knob showing Voice Assistant
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Field report on 1.0.32: direction prompts were still silent, and the volume knob showed the Voice Assistant channel instead of the navigation one.
+
+- **Root cause.** Since 1.0.31 the app asks the car for navigation source 21 as guidance application 38 (`GetSoundOutStatusWithMute(38, 1, 0, 21, 0)`) before writing a prompt to "RG Output", but it never listened for the car's answer: the HMI reply event (kind 21, result 0) is what actually hands source 21 over, and the older working code logged it as `source 21 is ours (0)`. The 1.0.32 log shows `ask` returning 0 and "RG Output" opening, never the confirmation, so the prompts went to an output that was not ours (silent), and the source stayed owned by another application, which the car shows as the Voice Assistant channel.
+- **Fix.** `navsource` in `src/voice.h` now ports the complete IPI endpoint from the working 1.0.22-era code: an event-dispatch thread, an `IPI_Navi` connection, and an `IPI_HMIReplyEventReceiver` whose `on_sound_out` reads the event's kind and result and acknowledges it. After asking for source 21 the app waits up to 800 ms for the confirmation: only a confirmed `0` lets the prompt be written to "RG Output" (16 kHz mono, navigation volume knob). A refusal or no answer closes that output and mixes the prompt into our own media stream instead, and the app does not ask again for 30 seconds. Source 21 is still released with `GetSoundOutStatus(38, 0, 0, 21)` after the prompt; the CarPlay 0x23 identity is never used, the media path ("Compress Audio Output") and the Voice Assistant path ("Voice Output") are untouched, and no software navigation gain is applied. If the IPI endpoint cannot be created (another endpoint already owns the port, or the library does not match the IHU 3.2 layout that was read), nothing is touched and the prompts stay in our own mix. A leftover `data\nav.try` from an interrupted start-up keeps "RG Output" off for that run; choosing an audio channel in the settings clears the marker and retries once.
+- Host tests: `tests/voice.cpp` `voice-nav` gained four outcome cases (confirmed grant uses "RG Output"; no answer within 800 ms falls back to the mix; the 30 s cooldown does not ask again; a refusal falls back at once) and all host tests pass under ASan/UBSan.
+- Includes every 1.0.32-beta-cn change (display path work, live tile fix, settings page, driver display options, second visual pass).
+- App version `77` / `1.0.33-beta-cn`; `31667039` software version letter `DN`; no new cold-start package.
+
 ## 1.0.32-beta-cn — Test build: display path work for the low frame rate
 
 **Test build, not in the Homebrew repository or on GitHub Releases yet.** Car logs show the phone delivering about 40+ frames per second while only 15–20 frames per second are drawn: the bottleneck is the Qt Quick / GL display path, not decoding or the phone. This build reduces that path's per-frame overhead.

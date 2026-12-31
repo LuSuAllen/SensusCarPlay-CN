@@ -350,6 +350,7 @@ public:
     if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
     else { DeleteFileW(oldFile); DeleteFileW(voiceFile); }
     voice::route=r;
+    voice::retryNav();
     ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
     set("audioRoute",r);
   }

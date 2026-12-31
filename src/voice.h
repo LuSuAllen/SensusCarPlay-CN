@@ -430,25 +430,200 @@ static bool directions() {
 // (guidance) for application 38 (Android Auto), asked through IPILib's HMI manager. The native CarPlay asks under its
 // own application id (0x23); doing that here and giving the source back left the radio's CarPlay sound foreign (the
 // music stayed silent, issue 28 / 1.0.22). Asking as the other application keeps CarPlay's own media ownership out
-// of it. Only the request is used; the background IPI end and answer queue are lent.h's.
+// of it.
+//
+// 1.0.32 asked with GetSoundOutStatusWithMute alone: the call returned 0, the samples went to RG Output, and the car
+// never said that the source was ours - the prompt stayed silent and the car's assistant / volume channel stayed in
+// view. The HMI manager answers an IPI_ExternalInterface with an IPI_HMIReplyEventReceiver hung on it, as the radio's
+// own CarPlay and the old guide (out/old-guide-1.0.22.h) do it. So the end is made here, before lent::library() makes
+// its own: the source is asked for, awaited for Most ms (an event "source 21, state 0" means ours), and given back
+// afterwards. A refusal or silence keeps the prompt in our mix and saves asking again for RefusedFor ms.
 namespace navsource {
-enum : unsigned { AppGuidance=38, KindGuidance=21 };
-static int (*withMute)(long,unsigned char,unsigned short,unsigned short,unsigned char);
-static bool looked,usable;
+enum : unsigned { AppGuidance=38, KindGuidance=21, RefusedFor=30000, Most=800 };
+typedef void *(*instance_fn)();
+typedef void *(*ctor_int_fn)(void*,int);
+typedef void *(*ctor_ints_fn)(void*,int,int);
+typedef void (*method_fn)(void*);
+typedef void (*attach_fn)(void*,void*);
+typedef int (*query_fn)(void*);
+typedef int (*with_mute_fn)(long,unsigned char,unsigned short,unsigned short,unsigned char);
+typedef int (*status_fn)(long,unsigned char,unsigned short,unsigned short);
+static with_mute_fn withMute;
+static status_fn status;
+static bool looked;
 static volatile int held;
+static unsigned refused_at;
+static volatile int reply_;
+static bool cooling() { const unsigned r=__atomic_load_n(&refused_at,__ATOMIC_ACQUIRE); return r && (int)(GetTickCount()-r)<(int)RefusedFor; }
+static void heard(unsigned kind,unsigned stat) {
+    ihu_log(L"[nav] the car: source %u is %s (%u)",kind,stat ? L"refused" : L"ours",stat);
+    if(kind==KindGuidance) __atomic_store_n(&reply_,stat ? 2 : 1,__ATOMIC_RELEASE);
+}
+static int answer() { return __atomic_load_n(&reply_,__ATOMIC_ACQUIRE); }
+static void refused() { __atomic_store_n(&refused_at,GetTickCount()|1u,__ATOMIC_RELEASE); }
+#ifdef TEST
+static void check() {}
+static void start() {}
+static void settle(unsigned) {}
+static void retry() {}
+static bool endpointReady() { return true; }
+static void testReset() {
+    __atomic_store_n(&refused_at,0u,__ATOMIC_RELEASE);
+    __atomic_store_n(&reply_,0,__ATOMIC_RELEASE);
+    __atomic_store_n(&held,0,__ATOMIC_RELEASE);
+}
+#else
+static unsigned int iface[256], dispatcher[256], receiver[16], receiver_calls[128];
+static method_fn loop, event_loop, quit, stop;
+static ctor_int_fn event_ctor;
+static instance_fn owner;
+static query_fn connected;
+static void *nav;
+static HANDLE rx, dispatch, made;
+static volatile int state;                             // 0 not begun, 1 starting, 2 ready, 3 not used, 4 closed
+static volatile int hold;                              // the last run ended while the end was being made
+static void mark(bool on) {
+    const wchar_t *f=boot::in(g_base,L"nav.try");
+    if(on) boot::put(f,1); else DeleteFileW(f);
+}
+static void check() {
+    if(!boot::there(boot::in(g_base,L"nav.try"))) return;
+    hold=1;
+    ihu_log(L"[nav] the last run ended while the car's source for directions was starting: it is left alone this run (choosing an audio channel in the settings tries again)");
+}
+template<class F> static void take(F &f,HANDLE dll,const wchar_t *name) {
+    void *p=dll ? (void*)GetProcAddressW(dll,name) : 0;
+    if(!p) ihu_log(L"[nav] missing %s",name);
+    memcpy(&f,&p,sizeof p);
+}
+static HANDLE spawn(const wchar_t *name,DWORD (*fn)(void*),DWORD stack,int priority) {
+    HANDLE h=CreateThread(0,stack,fn,0,0,0);
+    if(!h) { ihu_log(L"[nav] no thread for %s, error %u",name,GetLastError()); return 0; }
+    static BOOL (*setPriority)(HANDLE,int);
+    static bool known;
+    if(!known) { known=true; take(setPriority,LoadLibraryW(L"coredll.dll"),L"CeSetThreadPriority"); }
+    if(setPriority) setPriority(h,priority);
+    return h;
+}
+// The car's answer, on the library's thread: an event with the state at +28 (0: permitted) and the kind at +36.
+static void on_sound_out(void *self,const unsigned char *event) {
+    (void)self;
+    heard((unsigned)event[36]|(unsigned)event[37]<<8,event[28]);
+}
+static DWORD events(void*) {
+    event_ctor(dispatcher,0);
+    if(dispatcher[116]) { __atomic_store_n(&state,3,__ATOMIC_RELEASE); SetEvent(made); return 0; }
+    SetEvent(made);
+    event_loop(dispatcher);
+    if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=4) __atomic_store_n(&state,3,__ATOMIC_RELEASE);
+    return 0;
+}
+static DWORD receive(void*) {
+    loop(iface);
+    if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=4) __atomic_store_n(&state,3,__ATOMIC_RELEASE);
+    return 0;
+}
+static int begin() {
+    HANDLE ipi=LoadLibraryW(L"IPILib.dll"), ne=LoadLibraryW(L"NEventBaseLib.dll");
+    if(!ipi || !ne) { ihu_log(L"[nav] the car's library for it is not there"); return 0; }
+    ctor_ints_fn ctor; method_fn init, receiver_ctor; attach_fn attach; instance_fn nav_instance; query_fn connect;
+    void **receiver_now;
+    take(owner,ipi,L"?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ");
+    take(ctor,ipi,L"??0IPI_ExternalInterface@@QAA@HH@Z");
+    take(init,ipi,L"?Initialize@IPI_ExternalInterface@@UAAXXZ");
+    take(receiver_ctor,ipi,L"??0IPI_HMIReplyEventReceiver@@QAA@XZ");
+    take(attach,ipi,L"?NotifyEventHandler@IPI_ExternalInterface@@UAAXPAVNEventHandler@@@Z");
+    take(loop,ipi,L"?MsgWaitLoop@IPI_ExternalInterface@@MAAXXZ");
+    take(quit,ipi,L"?QuitWait@IPI_ExternalInterface@@UAAXXZ");
+    take(nav_instance,ipi,L"?GetInstance@IPI_Navi@@CAPAV1@XZ");
+    take(connect,ipi,L"?ConnectProc@IPI_Core@@MAA?AW4IPI_RESULT@@XZ");
+    take(connected,ipi,L"?IsConnected@IPI_Core@@MAAHXZ");
+    take(withMute,ipi,L"?GetSoundOutStatusWithMute@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGGE@Z");
+    take(status,ipi,L"?GetSoundOutStatus@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGG@Z");
+    take(receiver_now,ipi,L"?receiver@IPI_HMIReplyEvent@@0PAVIPI_HMIReplyEventReceiver@@A");
+    take(event_ctor,ne,L"??0NEventHandler@@QAA@H@Z");
+    take(event_loop,ne,L"?EventWaitLoop@NEventHandler@@QAAXXZ");
+    take(stop,ne,L"?Stop@NEventHandler@@QAAXXZ");
+    size_t o=(size_t)owner;
+    if(!owner || !ctor || !init || !attach || !loop || !quit || !nav_instance || !connect || !connected || !withMute || !status || !receiver_ctor || !receiver_now || !event_ctor || !event_loop || !stop ||
+       (size_t)ctor-o!=0x32FE8 || (size_t)init-o!=0x31678 || (size_t)attach-o!=0x316FC || (size_t)loop-o!=0x31AB4 || (size_t)quit-o!=0x31A10 || (size_t)nav_instance-o!=0x62958 ||
+       (size_t)connect-o!=0x327F4 || (size_t)connected-o!=0x32854 || (size_t)event_loop-(size_t)event_ctor!=0xED4 || (size_t)event_ctor-(size_t)stop!=0x3B4) {
+        ihu_log(L"[nav] the car's library is another than the one that was read (an IHU 3.2's): nothing of it is touched");
+        return 0;
+    }
+    if(owner()) { ihu_log(L"[nav] the program has an end in the car's library already: it is not replaced"); return 0; }
+    if(*receiver_now) { ihu_log(L"[nav] somebody in the program hears the HMI manager's answers already: left alone"); return 0; }
+    made=CreateEventW(0,1,0,0);
+    dispatch=made ? spawn(L"nav events",events,65536,251) : 0;
+    if(!dispatch || WaitForSingleObject(made,5000)!=0 || __atomic_load_n(&state,__ATOMIC_ACQUIRE)==3) { ihu_log(L"[nav] the event handler does not start"); return 0; }
+    ctor(iface,8192,8192); attach(iface,dispatcher); init(iface);
+    if(owner()!=(void*)iface || !iface[33] || iface[32]!=8192) { ihu_log(L"[nav] the end in the car's library is not as it was read: %x %x",iface[32],iface[33]); return 0; }
+    if(!(nav=nav_instance())) { ihu_log(L"[nav] no way to the car's programs"); return 0; }
+    const int r=connect(nav),is=connected(nav);
+    ihu_log(L"[nav] connected to the car's programs: %d, %d",r,is);
+    if(is!=1) return 0;
+    if(!(rx=spawn(L"nav answers",receive,65536,251))) return 0;
+    receiver_ctor(receiver);
+    memcpy(receiver_calls,(void*)(size_t)receiver[0],sizeof receiver_calls);
+    receiver_calls[2]=(unsigned int)(size_t)on_sound_out;
+    receiver[0]=(unsigned int)(size_t)receiver_calls;
+    if(*receiver_now!=(void*)receiver) { ihu_log(L"[nav] the HMI manager's answers do not come to us"); return 0; }
+    return 1;
+}
+static DWORD starting(void*) {
+    const int ok=begin();
+    mark(false);
+    if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)==1) __atomic_store_n(&state,ok ? 2 : 3,__ATOMIC_RELEASE);
+    ihu_log(L"[nav] the car's own source for directions %s",__atomic_load_n(&state,__ATOMIC_ACQUIRE)==2 ? L"can be asked for" : L"is not used: prompts stay in our sound");
+    return 0;
+}
+static void start() {
+    check();
+    if(hold) return;
+    int none=0;
+    if(!__atomic_compare_exchange_n(&state,&none,1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
+    mark(true);
+    if(!spawn(L"nav start",starting,65536,251)) __atomic_store_n(&state,3,__ATOMIC_RELEASE);
+}
+static bool starting() { return __atomic_load_n(&state,__ATOMIC_ACQUIRE)==1; }
+static void settle(unsigned ms) { for(unsigned i=0;i<ms/25 && starting();i++) Sleep(25); }
+static bool endpointReady() {
+    if(__atomic_load_n(&state,__ATOMIC_ACQUIRE)!=2) return false;
+    return owner && owner()==(void*)iface && nav && connected && connected(nav)==1;
+}
+// A run that ended while the end was being made is left alone once (hold above); the driver's own choice of an
+// audio channel in the settings asks for it again (main.cpp: setRoute -> voice::retryNav).
+static void retry() {
+    if(!hold) return;
+    hold=0;
+    mark(false);
+    __atomic_store_n(&state,0,__ATOMIC_RELEASE);
+    ihu_log(L"[nav] the car's source for directions is tried once more");
+    start();
+}
+#endif
+static bool usable() { return withMute && status && endpointReady(); }
 static void look() {
     if(looked) return;
     looked=true;
     HANDLE i=LoadLibraryW(L"IPILib.dll");
     void *p=i ? (void*)GetProcAddressW(i,L"?GetSoundOutStatusWithMute@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGGE@Z") : 0;
     memcpy(&withMute,&p,sizeof p);
-    usable=withMute && lent::ready();
-    ihu_log(L"[nav] the car's source for directions can be asked for: %d",usable ? 1 : 0);
+    p=i ? (void*)GetProcAddressW(i,L"?GetSoundOutStatus@IPI_HMIManager@@SA?AW4IPI_RESULT@@JEGG@Z") : 0;
+    memcpy(&status,&p,sizeof p);
+#ifndef TEST
+    start();
+    settle(4000);
+#endif
+    ihu_log(L"[nav] the car's source for directions can be asked for: %d",usable() ? 1 : 0);
 }
 static bool ask() {
     look();
-    if(!usable) return false;
+    if(!usable()) return false;
     if(__atomic_load_n(&held,__ATOMIC_ACQUIRE)) return true;
+    if(cooling()) { ihu_log(L"[nav] the car has refused the source for directions; it is not asked again for now"); return false; }
+    __atomic_store_n(&refused_at,0u,__ATOMIC_RELEASE);
+    __atomic_store_n(&reply_,0,__ATOMIC_RELEASE);
     const int r=withMute(AppGuidance,1,0,KindGuidance,0);
     ihu_log(L"[nav] asked the car for its source for directions: %d (0 is good)",r);
     if(r) return false;
@@ -457,8 +632,8 @@ static bool ask() {
 }
 static void give() {
     if(!__atomic_exchange_n(&held,0,__ATOMIC_ACQ_REL)) return;
-    if(!lent::status) return;
-    const int r=lent::status(AppGuidance,0,0,KindGuidance);
+    if(!status) return;
+    const int r=status(AppGuidance,0,0,KindGuidance);
     ihu_log(L"[nav] the source for directions is given back: %d (0 is good)",r);
 }
 }
@@ -481,8 +656,18 @@ static bool playNavOverMedia(unsigned turn) {
     if(e) return false;
     if(!navsource::ask()) { wReset(out); wClose(out); ihu_log(L"[nav] the radio's source for directions was not given; they stay in our sound"); return false; }
     struct Hold { ~Hold() { navsource::give(); } } hold;
-    Sleep(120);                                            // the HMI needs a moment to give the source to RG Output
+    // The source is ours only when the HMI manager says so (source 21, state 0). Without that word RG Output stays
+    // silent; then the prompt goes back into our mix.
+    const unsigned asked=GetTickCount(); int r=0;
+    while(!(r=navsource::answer()) && (int)(GetTickCount()-asked)<(int)navsource::Most && __atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)==turn) Sleep(10);
+    if(r!=1) {
+        ihu_log(L"[nav] the car's source for directions: %s; this prompt stays in our sound",r==2 ? L"refused" : L"no answer in 800 ms");
+        navsource::refused();
+        wReset(out); wClose(out);
+        return false;
+    }
     if(__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE)!=turn || !__atomic_load_n(&navSplit,__ATOMIC_ACQUIRE) || area->sound[0].kind!=1 || !area->sound[0].on) { wReset(out); wClose(out); return true; }
+    ihu_log(L"[nav] the car's source for directions is ours after %u ms: the prompt is played there",(unsigned)(GetTickCount()-asked));
     for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[nav] buffer: %d",e); good=false; } header[i].flags|=Done; }
     for(unsigned i=0;good;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
@@ -686,7 +871,10 @@ static DWORD listen(void*) {
         fed=GetTickCount();
     }
 }
+static void retryNav() { navsource::retry(); }
 static void begin() {
+    navsource::start();
+    navsource::settle(4000);                               // the IPI end is made before lent::library() makes its own
     DWORD (*const work[])(void*)={run,listen,navWorker};
     for(auto f:work) {
         HANDLE h=CreateThread(0,0,f,0,0,0);

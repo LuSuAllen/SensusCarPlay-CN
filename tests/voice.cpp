@@ -33,9 +33,17 @@ static std::vector<Header*> empty_; static int r_open(HANDLE *h,unsigned d,const
 static void recorder() { int at=0; for(;;) { Sleep(20); std::lock_guard<std::mutex> l(hm); if(empty_.empty()) continue; auto h=empty_[0]; empty_.erase(empty_.begin()); for(unsigned i=0;i<h->length/2;i++) ((short*)h->data)[i]=(short)(8000*sin(2*M_PI*400*at++/micRate_)*micLoud/8000); h->recorded=h->length; __atomic_fetch_or(&h->flags,Done,__ATOMIC_RELEASE); } }
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
 // The radio's way for a call and the assistant: what was asked for, in words. Its answer is a message.
-static std::atomic<bool> radio{false}; static std::atomic<int> refuses,messages,guideRefuses; static std::string lentTo,navTo; static unsigned process[64]={0,0x77};
+static std::atomic<bool> radio{false}; static std::atomic<int> refuses,messages,guideRefuses,guideReply{1}; static std::string lentTo,navTo; static unsigned process[64]={0,0x77};
 static int i_status(int who,unsigned char on,unsigned short z,unsigned short kind) { char b[20]; snprintf(b,20,"%d:%x ",on,kind); if(who==38) { assert(!on && !z && kind==21); std::lock_guard<std::mutex> l(m); navTo+=b; return 0; } assert(who==0x23 && !z); std::lock_guard<std::mutex> l(m); lentTo+=b; if(on && !refuses) ++messages; return on ? refuses.load() : 0; }
-static int i_guide(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned char mute) { assert(who==38 && on && !z && kind==21 && !mute); { std::lock_guard<std::mutex> l(m); navTo+="1:15 "; } return guideRefuses ? 1 : 0; }
+// The HMI manager's answer to the request comes as an event: source 21, state 0 (ours) or not. 0 in guideReply: none.
+static int i_guide(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned char mute) {
+    assert(who==38 && on && !z && kind==21 && !mute);
+    { std::lock_guard<std::mutex> l(m); navTo+="1:15 "; }
+    if(guideRefuses) return 1;
+    const int r=guideReply.load();
+    if(r) std::thread([r]{ Sleep(60); navsource::heard(21,r==1 ? 0u : 1u); }).detach();
+    return 0;
+}
 static std::string levels; static int i_statusTo(int who,unsigned char on,unsigned short z,unsigned short kind,unsigned short ms,short db) { assert(kind==0x13); char b[30]; snprintf(b,30,"%d:%d ",ms,db); { std::lock_guard<std::mutex> l(m); levels+=b; } return i_status(who,on,z,kind); }
 static void *i_me() { return process; } static void i_make(void*) { assert(0); } static void *i_queue(void *q) { return q; } static int i_create(void*,const wchar_t*,unsigned size,unsigned) { assert(size==0x2000); return 1; }
 static int i_receive(void*,unsigned char *to,unsigned,unsigned *got,unsigned ms) { if(messages) { --messages; memset(to,7,60); *got=60; return 0; } Sleep(ms); return 3; }
@@ -234,6 +242,41 @@ static void navTest() {
     std::thread d5([]{ feed(1,1400,1000,9000); });
     feed(0,400,400,10000); const size_t f0=mark(); feed(0,800,400,10000); auto y=since(f0); d5.join(); guideRefuses=0;
     assert(named_[1]==rgf && named_[3]==rg2f && said_().empty() && navTo=="1:15 " && power(y,1000,0)>3000 && power(y,400,0)>1000 && power(y,400,0)<6000);
+    // The HMI manager's event decides: no event ("no answer"), or an event that says refused, keeps the prompt in our
+    // mix and gives the source back; within the cooldown it is not asked again. A permitted event plays on RG Output.
+    auto prompt=[&](const wchar_t *what) {
+        area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); clear_(); { std::lock_guard<std::mutex> l(::m); navTo.clear(); }
+        open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+        std::thread q([]{ feed(1,2200,1000,9000); });
+        feed(0,400,400,10000); feed(0,800,400,10000); const size_t p=mark(); feed(0,600,400,10000); auto m=since(p); q.join();
+        for(int i=0;i<150 && navTo!="1:15 0:15 ";i++) Sleep(20);
+        const double music=power(m,400,0),dir=power(m,1000,0),wrong=power(m,500,0);
+        fwprintf(stderr,L"nav: %ls -> navTo '%s', music %.0f, directions %.0f, 500Hz %.0f, said '%s'\n",what,navTo.c_str(),music,dir,wrong,said_().c_str());
+        assert(said_().empty() && navTo=="1:15 0:15 " && wrong<500 && music>1000 && music<6000 && dir>3000);
+    };
+    // No answer in 800 ms: given back, prompt in our mix (music lowered).
+    navsource::testReset(); guideReply=0;
+    { std::lock_guard<std::mutex> l(::m); said.clear(); }
+    prompt(L"no answer");
+    assert(said.find(L"[nav] the car's source for directions: no answer in 800 ms; this prompt stays in our sound")!=said.npos && said.find(L"is ours after")==said.npos);
+    // Not asked again while the refusal is fresh: no new request to the car, prompt still in our mix.
+    { std::lock_guard<std::mutex> l(::m); navTo.clear(); }
+    { area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); open(0,1,44100,2); feed(0,700,400,10000); open(1,3,44100,1); feed(1,250,1000,20);
+      std::thread q([]{ feed(1,1800,1000,9000); });
+      feed(0,400,400,10000); feed(0,800,400,10000); const size_t p=mark(); feed(0,600,400,10000); auto m=since(p); q.join();
+      assert(navTo.empty() && power(m,1000,0)>3000 && said.find(L"not asked again for now")!=said.npos);
+      area->sound[1].on=0; area->sound[0].on=0; Sleep(700); while(lent::have) Sleep(20); }
+    // An event that says refused: the same, with the source given back.
+    navsource::testReset(); guideReply=2;
+    { std::lock_guard<std::mutex> l(::m); said.clear(); }
+    prompt(L"refused by event");
+    assert(said.find(L"[nav] the car: source 21 is refused (1)")!=said.npos && said.find(L"this prompt stays in our sound")!=said.npos && said.find(L"is ours after")==said.npos);
+    // Permitted event: the prompt is played on RG Output, not in our mix.
+    navsource::testReset(); guideReply=1;
+    { std::lock_guard<std::mutex> l(::m); said.clear(); }
+    prompt(L"permitted");
+    assert(said.find(L"is ours after")!=said.npos && said.find(L"this prompt stays in our sound")==said.npos);
+    navsource::testReset(); guideReply=1;
     fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }
 // The fourth part, a run of its own (voice notice): directions while the car plays something else.
