@@ -19,6 +19,7 @@ for n in voice plane quiet route wheel decoder bluetooth names dns full fourth c
 run voice-lent "$T/voice" lent
 run voice-media "$T/voice" media
 run voice-notice "$T/voice" notice
+run voice-nav "$T/voice" nav
 for way in programs yes no silent; do run receiver-$way "$T/receiver" $way; done
 run phone "$P" tests/phone.py "$T/host" "$T"
 run preview "$P" preview.py --test
