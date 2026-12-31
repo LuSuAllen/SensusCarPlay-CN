@@ -72,6 +72,8 @@ static void hexdump(const unsigned char *p, unsigned n) {
 static carlife::Session cl;
 static carlife::Assembler clAs;
 static unsigned clStart, clTxCmd, clRxCmd, clVideo, clAudio, clBytesIn;
+static volatile int clReadStop, clReadDone, clReadErrs;
+static HANDLE clReaderThread;
 
 static void clLog(void *, const char *line) {
   wchar_t w[260]; unsigned i = 0;
@@ -87,28 +89,34 @@ static void clSend(void *, unsigned port, unsigned type, const carlife::u8 *body
   carlife::u32 n = carlife::packInner(port, type, body, len, frame + 8, sizeof frame - 8);
   if(!n) { AOA(L"[cl] packInner failed port=%u type=0x%x len=%u", port, type, len); cl.fail("packInner failed"); return; }
   carlife::packOuter(carlife::channelOf(port), n, frame);
-  /* One contiguous frame, at most 16 kB per call. Right after the switch the
-     phone is often not listening yet, so a write can time out (3 s) and the
-     same bytes have to be offered again: give the handshake ~20 s, later
-     messages ~4 s (the same rule AA+ uses for its opening messages). */
-  carlife::u32 total = n + 8, off = 0;
+  /* The verified CarLife phone path sends the 8-byte outer header and the
+     inner message as two separate Bulk OUT transfers (fython/wheelplay,
+     docs/CARLIFE_USB.md reports a combined write got no answer). Keep them
+     apart. Right after the switch the phone may not be listening yet, so a
+     write can time out (3 s) and the same bytes have to be offered again:
+     give the handshake ~20 s, later messages ~4 s (the same rule AA+ uses). */
+  const carlife::u8 *part[2] = { frame, frame + 8 };
+  carlife::u32 size[2] = { 8, n };
   DWORD t0 = GetTickCount(); int retries = 0; bool ok = true;
-  while(off < total && !cl.failed) {
-    carlife::u32 piece = total - off; if(piece > 16384) piece = 16384;
-    DWORD w = 0; SetLastError(0);
-    BOOL r = WriteFile(aoa, frame + off, piece, &w, 0);
-    DWORD e = GetLastError();
-    if(r && w == piece) { off += piece; continue; }
-    if(w > 0 && w < piece) { off += w; continue; }
-    retries++;
-    DWORD el = (DWORD)(GetTickCount() - t0);
-    if(retries <= 5 || (retries % 20) == 0)
-      AOA(L"[cl] write port=%u type=0x%x %u/%u failed ok=%d wrote=%u err=%u after %u ms", port, type, off, total, r ? 1 : 0, (unsigned)w, e, el);
-    if(!connected()) { ok = false; break; }
-    if(el > (!cl.matched ? 20000u : 4000u)) { ok = false; break; }
-    Sleep(50);
+  for(int k = 0; k < 2 && ok; k++) {
+    carlife::u32 off = 0;
+    while(off < size[k] && !cl.failed) {
+      carlife::u32 piece = size[k] - off; if(piece > 16384) piece = 16384;
+      DWORD w = 0; SetLastError(0);
+      BOOL r = WriteFile(aoa, part[k] + off, piece, &w, 0);
+      DWORD e = GetLastError();
+      if(r && w == piece) { off += piece; continue; }
+      if(w > 0 && w < piece) { off += w; continue; }
+      retries++;
+      DWORD el = (DWORD)(GetTickCount() - t0);
+      if(retries <= 5 || (retries % 20) == 0)
+        AOA(L"[cl] write %s port=%u type=0x%x %u/%u failed ok=%d wrote=%u err=%u after %u ms", k ? L"body" : L"header", port, type, off, size[k], r ? 1 : 0, (unsigned)w, e, el);
+      if(!connected()) { ok = false; break; }
+      if(el > (!cl.matched ? 20000u : 4000u)) { ok = false; break; }
+      Sleep(50);
+    }
+    ok = ok && off == size[k] && !cl.failed;
   }
-  ok = ok && off == total && !cl.failed;
   clTxCmd++;
   if(clTxCmd < 400) AOA(L"[cl] tx port=%u type=0x%x len=%u ok=%d", port, type, len, ok ? 1 : 0);
   if(ok && retries) AOA(L"[cl] write recovered after %d retries (%u ms)", retries, (unsigned)(GetTickCount() - t0));
@@ -127,6 +135,26 @@ static void clOnFrame(void *, unsigned port, unsigned type, carlife::u32, const 
     clAudio++;
     if(clAudio == 1 || (clAudio % 200) == 0) AOA(L"[cl] audio frame #%u port=%u type=0x%x len=%u", clAudio, port, type, blen);
   }
+}
+/* The verified AA+ / CarLife flow keeps a ReadFile pending while a write is in
+   flight; this thread also feeds and advances the protocol state machine, so
+   a write's 3 s timeout cannot starve incoming frames of the handshake. */
+static DWORD __stdcall clReader(void *) {
+  static unsigned char rb[16384];
+  while(!clReadStop) {
+    DWORD got = 0; SetLastError(0);
+    BOOL ok = ReadFile(aoa, rb, sizeof rb, &got, 0);
+    DWORD e = GetLastError();
+    if(ok && got > 0) { clBytesIn += got; clAs.feed(rb, got, &clOnFrame, 0); }
+    else {
+      if(e && clReadErrs < 5) { clReadErrs++; AOA(L"[cl] ReadFile err=%u", e); }
+      if(!connected()) break;
+      Sleep(5);
+    }
+    cl.tick((unsigned long)(GetTickCount() - clStart));
+  }
+  clReadDone = 1;
+  return 0;
 }
 
 static int aoa_ctl(DWORD code, void *in, unsigned inSize, void *out, unsigned outSize, DWORD *gotOut = 0) {
@@ -336,7 +364,7 @@ static int awaitAccessory(DWORD ms, const found *p) {
 
 static DWORD __stdcall work(void *) {
   stage = 0;
-    AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.27-beta-cn) ====");
+    AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.28-beta-cn) ====");
   open_aoa();
   listDevices();
   if(aoa == INVALID_HANDLE_VALUE) {
@@ -381,7 +409,14 @@ static DWORD __stdcall work(void *) {
     if(p.vendor == 0x05AC) AOA(L"[aoa] NOTE: this is an Apple device (vendor 05ac), not an Android phone");
     memset(&g_phone, 0, sizeof g_phone);
     g_phone.type = 0x100; g_phone.flags = 0x11; g_phone.vendor = p.vendor; g_phone.language = 0x409;
+    /* AOA identity the CarLife apps match: manufacturer "Baidu", model
+       "CarLife" (and the driver's version "1.0.0"). Android Auto accepted
+       empty fields, CarLife/CarWith does not register the accessory entry
+       without them. */
+    wsprintfW(g_phone.maker, L"Baidu");
+    wsprintfW(g_phone.name, L"CarLife");
     memcpy(g_phone.serial, p.serial, sizeof g_phone.serial);
+    AOA(L"[aoa] accessory identity: maker=%s name=%s serial=%s", g_phone.maker, g_phone.name, g_phone.serial);
     stage = 2;
     int ok = aoa_ctl(REGISTER, &g_phone, sizeof g_phone, 0, 0, 0);
     AOA(L"[aoa] REGISTER(phone as generic accessory) ok=%d err=%u (driver list %d)", ok, ok ? 0 : GetLastError(), listedNow());
@@ -422,6 +457,15 @@ static DWORD __stdcall work(void *) {
     aoa_ctl(READ_RETURN, &one, 4, 0, 0, 0);
     aoa_ctl(WRITE_TIMEOUT, &wms, 4, 0, 0, 0);
   }
+  {
+    unsigned char info[INFO_SIZE]; DWORD ig = 0; memset(info, 0, sizeof info);
+    if(aoa_ctl(DEVICE_INFO, 0, 0, info, INFO_SIZE, &ig)) {
+      AOA(L"[aoa] accessory info: %u bytes", ig);
+      unsigned show = ig < sizeof info ? ig : (unsigned)sizeof info;
+      if(show > 160) show = 160;
+      hexdump(info, show);
+    } else AOA(L"[aoa] DEVICE_INFO failed err=%u", GetLastError());
+  }
   if(mode == 1) {
     /* CarLife 4.1 active session: we play the head unit and drive the handshake. */
     AOA(L"[aoa] phone is an accessory; starting CarLife 4.1 session (active)");
@@ -429,16 +473,27 @@ static DWORD __stdcall work(void *) {
     cl.send = &clSend; cl.sendCtx = 0; cl.log = &clLog; cl.logCtx = 0;
     clAs.reset();
     clStart = GetTickCount(); clTxCmd = clRxCmd = clVideo = clAudio = clBytesIn = 0;
+    clReadStop = clReadDone = clReadErrs = 0;
+    clReaderThread = CreateThread(0, 0, clReader, 0, 0, 0);
+    if(!clReaderThread) AOA(L"[cl] reader thread did not start, err=%u", GetLastError());
     cl.begin(0);
-    static unsigned char rbuf[8192];
-    DWORD t0 = GetTickCount(); int errs = 0;
-    while((DWORD)(GetTickCount() - t0) < 120000 && connected() && !cl.failed) {
-      DWORD got = 0;
-      BOOL ok = ReadFile(aoa, rbuf, sizeof rbuf, &got, 0);
-      if(ok && got > 0) { clBytesIn += got; clAs.feed(rbuf, got, &clOnFrame, 0); }
-      else { DWORD e = GetLastError(); if(e && errs < 5) { errs++; AOA(L"[cl] ReadFile err=%u", e); } }
-      cl.tick((unsigned long)(GetTickCount() - clStart));
-      Sleep(10);
+    DWORD t0 = GetTickCount();
+    if(clReaderThread) {
+      while((DWORD)(GetTickCount() - t0) < 120000 && connected() && !cl.failed) Sleep(10);
+      clReadStop = 1;
+      for(int i = 0; i < 300 && !clReadDone; i++) Sleep(10);
+      if(!clReadDone) AOA(L"[cl] reader thread still in ReadFile after 3 s; it will return on the next 100 ms timeout");
+      CloseHandle(clReaderThread); clReaderThread = 0;
+    } else {
+      static unsigned char rbuf[8192]; DWORD t0b = GetTickCount();
+      while((DWORD)(GetTickCount() - t0b) < 120000 && connected() && !cl.failed) {
+        DWORD got = 0;
+        BOOL ok = ReadFile(aoa, rbuf, sizeof rbuf, &got, 0);
+        if(ok && got > 0) { clBytesIn += got; clAs.feed(rbuf, got, &clOnFrame, 0); }
+        else { DWORD e = GetLastError(); if(e && clReadErrs < 5) { clReadErrs++; AOA(L"[cl] ReadFile err=%u", e); } }
+        cl.tick((unsigned long)(GetTickCount() - clStart));
+        Sleep(10);
+      }
     }
     {
       wchar_t ew[120]; unsigned i = 0;

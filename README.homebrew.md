@@ -16,6 +16,15 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.28-beta-cn — Fix: CarLife USB handshake after the AOA switch
+
+**Test build.** The 1.0.26/1.0.27 car logs show the phone did switch to AOA accessory mode (`REGISTER` ok, re-enumerated `18d1:4e11`) but the CarLife app never answered: the `VERSION_REQ` `WriteFile` timed out after 3 s (error 1460). This build follows the verified fython/wheelplay USB path.
+
+- AOA accessory identity is now `Baidu` / `CarLife` / `1.0.0` (the driver supplies the version), and the CarLife 8-byte outer header and inner message are sent as two separate Bulk OUT transfers, as in the verified phone path.
+- An independent `ReadFile` thread keeps a read pending during handshake writes; if the phone answers the 4.1 handshake with an explicit rejection (result 0), the probe automatically retries with the 3.0 plaintext handshake; `aoaprobe.txt` also records the accessory `DEVICE_INFO` bytes.
+- Includes every 1.0.27-beta-cn change (live CarPlay tile, navigation-audio fix, CarLife probe).
+- App version `71` / `1.0.28-beta-cn`; `31667039` software version letter `DH`; no new cold-start package. The online Homebrew catalogue (`spappstore.json` and `packages/`) is updated to this version.
+
 ## 1.0.27-beta-cn — Test build: the upstream live CarPlay tile
 
 **Test build, not in the Homebrew repository or on GitHub Releases yet.** CarPlay can now show live inside the car's app tile; full screen stays as before.

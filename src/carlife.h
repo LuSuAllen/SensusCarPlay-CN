@@ -599,7 +599,18 @@ struct Session {
     void onXiaomi(unsigned type, const u8 *body, u32 len, unsigned long now) {
         if (type == MSG_VERSION_ACK) {
             long long result = firstInt(body, len, 1, -1);
-            if (result == 0) { fail("VERSION_REJECTED_41"); return; }
+            if (result == 0) {
+                /* Some phones (vivo X300 with com.baidu.carlife.vivo) only
+                   accept the plaintext 3.0 handshake; retry with it instead of
+                   ending the probe. Auto mode only falls back on this explicit
+                   rejection, never on authentication/decryption errors. */
+                if (mode == Mode41) {
+                    say("[4.1] VERSION_REJECTED_41 -> retrying with CarLife 3.0");
+                    mode = Mode30; reset(); begin(now);
+                    return;
+                }
+                fail("VERSION_REJECTED_41"); return;
+            }
             if (result != 1) { say("[4.1] unexpected version ack result"); return; }
             if (!matched) {
                 matched = true; say("[4.1] VERSION_MATCHED 4.1");

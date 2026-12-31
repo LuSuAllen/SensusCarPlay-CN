@@ -6,17 +6,27 @@
     {
       "id": "0x000000EA",
       "name": "CarPlay+",
-      "version": "1.0.27-beta-cn",
-      "versionCode": 70,
-      "summary": "1.0.27-beta-cn：移植上游实时磁贴（Live CarPlay tile，上游 1.0.18-beta：CarPlay 画面在车机打开的应用磁贴内实时显示、全屏时保持全屏、磁贴标题条由本应用绘制图标与名称、磁贴内画面放大到 912×856、磁贴尺寸调整时主解码器保持运行）；包含 1.0.26-beta-cn 的 CarLife 有线协议探测（工程模式 AOA 探测 / CarLife 探测，实验性未实车）与 1.0.25 界面/设置/主题改版；保留中控全屏 CarPlay、仪表地图与车况卡片、方向盘按键与音乐输出切换、基于 LIVI；中文界面。；CarLife 握手首帧写入超时重试修复（首次实车日志：VERSION_REQ 3 秒写超时，现整帧写入并在握手阶段重试最多 20 秒，记录错误码/写入字节/耗时）；合并原车导航音频修复：选择「原车导航音频」时音乐留在媒体输出以保留媒体音量控制，导航播报通过车机 Notice 0x13 输出到 RG Output2，被拒则回退混入媒体流（声音输出设置与通话/语音助手/麦克风路径不变）",
+      "version": "1.0.28-beta-cn",
+      "versionCode": 71,
+      "summary": "1.0.28-beta-cn：修复有线 CarLife 探测握手（AOA 配件身份 Baidu/CarLife，外层头与内层消息分两次 Bulk OUT，独立读线程，4.1 被明确拒绝时自动降级 3.0，DEVICE_INFO 诊断）；包含 1.0.27 的实时磁贴（Live CarPlay tile）、原车导航音频修复（Notice 0x13 / RG Output2）、CarLife 4.1/3.0 探测与 1.0.25 界面/设置/主题改版；保留中控全屏 CarPlay、仪表地图与车况卡片、方向盘按键与音乐输出切换、基于 LIVI；中文界面。",
       "author": "SensusPlay",
-      "url": "packages/0x000000EA-1.0.27-beta-cn.zip",
-      "size": 522033,
-      "sha256": "bd4ecf38b2c821233ca57b73c4b953d3961333fda4ff55852bd1774c3292dbb4",
+      "url": "packages/0x000000EA-1.0.28-beta-cn.zip",
+      "size": 524896,
+      "sha256": "423f9a5532fdfec70c802246e7ca7d338659872c0cfc54988a0936f4a866a84a",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "1.0.27-beta-cn",
+          "versionCode": 70,
+          "url": "packages/0x000000EA-1.0.27-beta-cn.zip",
+          "size": 522033,
+          "sha256": "bd4ecf38b2c821233ca57b73c4b953d3961333fda4ff55852bd1774c3292dbb4",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "1.0.26-beta-cn",
           "versionCode": 69,

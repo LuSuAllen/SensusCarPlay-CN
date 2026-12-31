@@ -347,10 +347,13 @@ static void testLegacy() {
     Session s2; s2.mode = Mode30; s2.send = &onSend;
     s2.onCommand(LEGACY_ENCRYPTION_REQUIRED, 0, 0, 0);
     check(s2.failed && strstr(s2.error, "ENCRYPTION_REQUIRED") != 0, "3.0 encryption required reported");
-    /* 4.1 rejection */
-    Session s3; s3.mode = Mode41; s3.send = &onSend;
+    /* 4.1 rejection falls back to the 3.0 plaintext handshake */
+    Session s3; s3.mode = Mode41; s3.send = &onSend; sent.clear();
     s3.onCommand(MSG_VERSION_ACK, pNumB(1, 0).data(), (u32)pNumB(1, 0).size(), 0);
-    check(s3.failed && strstr(s3.error, "VERSION_REJECTED_41") != 0, "4.1 version rejected reported");
+    check(!s3.failed && s3.mode == Mode30 && !sent.empty() && sent.back().type == MSG_VERSION_REQ,
+          "4.1 rejection falls back to 3.0 VERSION_REQ");
+    s3.onCommand(MSG_VERSION_ACK, pNumB(1, 1).data(), (u32)pNumB(1, 1).size(), 0);
+    check(s3.matched && findSent(MSG_HU_STATS) >= 0, "3.0 fallback matches after rejection");
 }
 
 int main() {
