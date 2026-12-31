@@ -1148,7 +1148,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
             // so all of them are let in and the third is left out here.
             MultiPointTouchArea {
                 id: finger; objectName: "fingers"
-                anchors.fill: parent; enabled: !!full
+                anchors.fill: parent; enabled: !!full || !!tileVideo
                 minimumTouchPoints: 1; maximumTouchPoints: 10
                 property var slots: ({})                 // which of the two a touch is
                 // One number for one finger: x, y, 1 down and 3 moves, and which of the two it is.
@@ -1173,8 +1173,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 onCanceled: tell(touchPoints,0)
             }
         }
-        // In the tile the picture is only to be seen: a touch opens the whole screen, nothing else.
-        MouseArea { anchors.fill: parent; z: tileVideo ? 0 : 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+        // Without a live picture in the tile, a touch opens the whole screen; the live picture above takes the touches itself.
+        MouseArea { anchors.fill: parent; z: tileVideo ? 0 : 3; enabled: !full && !tileVideo && !!nativeHost; onClicked: root.wantsFullScreen() }
     }
     // 磁贴：不画手机画面，改为一张说明卡片，点整张卡片打开全屏。
     Rectangle {

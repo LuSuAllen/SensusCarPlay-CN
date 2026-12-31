@@ -4,7 +4,7 @@ from pathlib import Path
 testing = '--test' in sys.argv
 if testing:
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-from PySide6.QtCore import QUrl, QPoint, Qt, QPointF
+from PySide6.QtCore import QUrl, QPoint, Qt, QPointF, Q_ARG, QMetaObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView, QQuickItem
 from PySide6.QtTest import QTest
@@ -341,13 +341,14 @@ root.setProperty('banner', 0); root.setProperty('placeY', 200); root.setProperty
 assert find(root, 'tileIcon').property('visible')
 asked = []
 root.wantsFullScreen.connect(lambda: asked.append(1))
-# The tile: a touch opens the whole screen, with a picture and without. The phone hears nothing of it.
+# The tile without a live picture: a touch opens the whole screen. The phone hears nothing of it.
 calls.clear(); assert root.property('playing') == 1; QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not calls, (asked, calls)
 asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(400, 398)); assert asked == [1] and not calls; asked.clear()
 root.setProperty('playing', 0)
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not problems, (asked, problems)
+assert find(root, 'fingers').property('enabled') is False
 # The open tile with the live picture: a 66-line title in one row, the picture 504 lines from 72 lines below the radio's title top
 for key, value in dict(full=0, placeX=10, placeY=379, placeWidth=748, placeHeight=397, banner=179,
                        tileVideo=1, videoWidth=748, videoHeight=504, videoY=-107, playing=1, deviceName='', musicTitle='').items():
@@ -363,10 +364,19 @@ carplay = find(root, 'carplay')
 at = carplay.mapToItem(root, QPointF(0, 0))
 assert carplay.isVisible() and at.y() == 272 and carplay.height() == 504, (at.y(), carplay.height())
 assert not find(root, 'tileCard').isVisible() and find(root, 'logo').isVisible()
-# In the half-screen tile the picture only shows: fingers stay with the radio, so a sideways swipe turns the car's pages, not CarPlay's
-assert find(root, 'fingers').property('enabled') is False
+# In the open tile the live picture takes the touches and maps them to its 504 lines: a swipe scrolls CarPlay, not the car's pages
+assert find(root, 'fingers').property('enabled') is True
+calls.clear()
+assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnection,
+                                Q_ARG('QVariant', [{'pointId': 2, 'x': 374.0, 'y': 252.0}]), Q_ARG('QVariant', 1))
+assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnection,
+                                Q_ARG('QVariant', [{'pointId': 2, 'x': 374.0, 'y': 252.0}]), Q_ARG('QVariant', 0))
+assert calls == [0x1000000 + 374 + 252 * 1024 + 0x100000, 0x1000000 + 374 + 252 * 1024], calls
+asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
+assert not asked, asked
 root.setProperty('full', 1); QTest.qWait(20)
 assert find(root, 'fingers').property('enabled') is True
 root.setProperty('full', 0); QTest.qWait(20)
+assert find(root, 'fingers').property('enabled') is True
 assert view.grabWindow().save(str(base/'out/live-tile-title.png'))
 print('OK')
