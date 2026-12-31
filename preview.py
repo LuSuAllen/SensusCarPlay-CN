@@ -157,9 +157,9 @@ root.setProperty('carKnown', 0); QTest.qWait(20)
 assert find(root, 'carNormalNote').property('text')
 assert find(root, 'tileSwitch').isVisible()
 root.setProperty('resizeEnabled', 0); QTest.qWait(20)
-calls.clear(); press('tileSwitch'); assert calls == [13], calls
+calls.clear(); press('tileSwitch'); assert calls == [23], calls
 root.setProperty('resizeEnabled', 1); QTest.qWait(20)
-calls.clear(); press('tileSwitch'); assert calls == [14], calls
+calls.clear(); press('tileSwitch'); assert calls == [24], calls
 root.setProperty('resizeEnabled', 0); QTest.qWait(20)
 calls.clear(); press('aoaButton'); assert calls == [12], calls
 for sts, stg in ((1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 5), (3, 5), (0, 0)):

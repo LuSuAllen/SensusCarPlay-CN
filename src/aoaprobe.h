@@ -9,6 +9,7 @@
  * logs the same lines to view.log. The device names, ioctls and the way the
  * phone is put on the driver's list follow the SensusAndroidAutoPlus project by
  * aaayd (GPL-3.0), src/usb.c; the driver itself is the car's own aoap.dll. */
+#include "carlife.h"
 namespace aoaprobe {
 enum { Idle, Running, Done, Failed };
 enum {
@@ -24,6 +25,7 @@ struct found { int there, at; WORD vendor, product; wchar_t serial[128]; };
 
 static volatile unsigned state = Idle;   // Idle / Running / Done / Failed
 static volatile unsigned stage;          // 0 wait phone 1 found 2 switching 3 accessory 4 reading 5 finishing
+static volatile unsigned mode;           // 0 passive probe, 1 CarLife 4.1 session
 static wchar_t logPath[330];
 static HANDLE aoa = INVALID_HANDLE_VALUE;
 static HANDLE evt[3] = {0,0,0};
@@ -63,6 +65,52 @@ static void hexdump(const unsigned char *p, unsigned n) {
     }
     line[o] = 0;
     AOA(L"[aoa]   +%u: %s", off, line);
+  }
+}
+
+/* ---- CarLife 4.1 active session (mode 1) ---------------------------------- */
+static carlife::Session cl;
+static carlife::Assembler clAs;
+static unsigned clStart, clTxCmd, clRxCmd, clVideo, clAudio, clBytesIn;
+
+static void clLog(void *, const char *line) {
+  wchar_t w[260]; unsigned i = 0;
+  for(; line && line[i] && i < 250; i++) w[i] = (wchar_t)(unsigned char)line[i];
+  w[i] = 0;
+  AOA(L"[cl] %s", w);
+}
+static void clSend(void *, unsigned port, unsigned type, const carlife::u8 *body, carlife::u32 len) {
+  if(aoa == INVALID_HANDLE_VALUE) return;
+  static carlife::u8 frame[16384 + 32];
+  if(len > 16000) { AOA(L"[cl] tx too large port=%u type=0x%x len=%u", port, type, len); cl.fail("tx frame too large"); return; }
+  carlife::u32 n = carlife::packInner(port, type, body, len, frame + 8, sizeof frame - 8);
+  if(!n) { AOA(L"[cl] packInner failed port=%u type=0x%x len=%u", port, type, len); cl.fail("packInner failed"); return; }
+  carlife::packOuter(carlife::channelOf(port), n, frame);
+  DWORD wr = 0;
+  BOOL ok = WriteFile(aoa, frame, 8, &wr, 0) && wr == 8;
+  carlife::u32 off = 0;
+  while(ok && off < n) {
+    carlife::u32 piece = n - off; if(piece > 16384) piece = 16384;
+    DWORD w = 0;
+    ok = WriteFile(aoa, frame + 8 + off, piece, &w, 0) && w == piece;
+    off += piece;
+  }
+  clTxCmd++;
+  if(clTxCmd < 400) AOA(L"[cl] tx port=%u type=0x%x len=%u ok=%d", port, type, len, ok ? 1 : 0);
+  if(!ok) cl.fail("AOA write failed");
+}
+static void clOnFrame(void *, unsigned port, unsigned type, carlife::u32, const carlife::u8 *body, carlife::u32 blen) {
+  unsigned long now = (unsigned long)(GetTickCount() - clStart);
+  if(port == carlife::PORT_CMD) {
+    clRxCmd++;
+    if(clRxCmd < 400) AOA(L"[cl] rx cmd type=0x%x len=%u", type, blen);
+    cl.onCommand(type, body, blen, now);
+  } else if(port == carlife::PORT_VIDEO) {
+    clVideo++;
+    if(clVideo == 1 || (clVideo % 300) == 0) AOA(L"[cl] video frame #%u type=0x%x len=%u", clVideo, type, blen);
+  } else if(port == carlife::PORT_MEDIA || port == carlife::PORT_TTS) {
+    clAudio++;
+    if(clAudio == 1 || (clAudio % 200) == 0) AOA(L"[cl] audio frame #%u port=%u type=0x%x len=%u", clAudio, port, type, blen);
   }
 }
 
@@ -273,7 +321,7 @@ static int awaitAccessory(DWORD ms, const found *p) {
 
 static DWORD __stdcall work(void *) {
   stage = 0;
-  AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.24-beta-cn-logtest) ====");
+    AOA(L"[aoa] ==== probe start (CarPlay+ 1.0.26-beta-cn) ====");
   open_aoa();
   listDevices();
   if(aoa == INVALID_HANDLE_VALUE) {
@@ -352,15 +400,50 @@ static DWORD __stdcall work(void *) {
     return 0;
   }
 
-  /* connected: passive read for 30 s, no handshake is sent */
   stage = 4;
-  AOA(L"[aoa] phone is an accessory; reading passively for 30 s (no protocol handshake will be sent)");
   {
     DWORD ms = 100, one = 1, wms = 3000;
     aoa_ctl(READ_TIMEOUT, &ms, 4, 0, 0, 0);
     aoa_ctl(READ_RETURN, &one, 4, 0, 0, 0);
     aoa_ctl(WRITE_TIMEOUT, &wms, 4, 0, 0, 0);
   }
+  if(mode == 1) {
+    /* CarLife 4.1 active session: we play the head unit and drive the handshake. */
+    AOA(L"[aoa] phone is an accessory; starting CarLife 4.1 session (active)");
+    cl.reset(); cl.mode = carlife::Mode41; cl.w = 1280; cl.h = 720;
+    cl.send = &clSend; cl.sendCtx = 0; cl.log = &clLog; cl.logCtx = 0;
+    clAs.reset();
+    clStart = GetTickCount(); clTxCmd = clRxCmd = clVideo = clAudio = clBytesIn = 0;
+    cl.begin(0);
+    static unsigned char rbuf[8192];
+    DWORD t0 = GetTickCount(); int errs = 0;
+    while((DWORD)(GetTickCount() - t0) < 120000 && connected() && !cl.failed) {
+      DWORD got = 0;
+      BOOL ok = ReadFile(aoa, rbuf, sizeof rbuf, &got, 0);
+      if(ok && got > 0) { clBytesIn += got; clAs.feed(rbuf, got, &clOnFrame, 0); }
+      else { DWORD e = GetLastError(); if(e && errs < 5) { errs++; AOA(L"[cl] ReadFile err=%u", e); } }
+      cl.tick((unsigned long)(GetTickCount() - clStart));
+      Sleep(10);
+    }
+    {
+      wchar_t ew[120]; unsigned i = 0;
+      for(; cl.error[i] && i < 110; i++) ew[i] = (wchar_t)(unsigned char)cl.error[i];
+      ew[i] = 0;
+      AOA(L"[cl] end failed=%d err=%s matched=%d admitted=%d seed=%d ready=%d streaming=%d tx=%u rx=%u video=%u audio=%u bytes=%u resync=%u bad=%u",
+          cl.failed ? 1 : 0, ew, cl.matched ? 1 : 0, cl.admitted ? 1 : 0, cl.aes_seed_accepted ? 1 : 0,
+          cl.ready ? 1 : 0, cl.streaming ? 1 : 0, clTxCmd, clRxCmd, clVideo, clAudio, clBytesIn, clAs.resyncs, clAs.badFrames);
+      if(cl.failed) {
+        stage = 5; state = Failed;
+        AOA(L"[aoa] RESULT: FAILED: CarLife session: %s", ew);
+        return 0;
+      }
+    }
+    stage = 5; state = Done;
+    AOA(L"[aoa] RESULT: %s", cl.streaming ? L"SUCCESS: CarLife handshake complete, video streaming started" : L"PARTIAL: CarLife handshake did not reach video (phone must have CarLife mode/permissions and stay in foreground)");
+    return 0;
+  }
+  /* connected: passive read for 30 s, no handshake is sent */
+  AOA(L"[aoa] phone is an accessory; reading passively for 30 s (no protocol handshake will be sent)");
   static unsigned char buf[4096];
   DWORD t0 = GetTickCount();
   unsigned total = 0, reads = 0, shown = 0;
@@ -400,8 +483,9 @@ static DWORD __stdcall work(void *) {
   return 0;
 }
 
-static void start(const wchar_t *base) {
+static void start(const wchar_t *base, int carlifeMode = 0) {
   if(state == Running) return;
+  mode = carlifeMode ? 1 : 0;
   wsprintfW(logPath, L"%sdata\\aoaprobe.txt", base);
   {                                                  // keep the last report until it can be carried to the stick
     wchar_t prev[340];

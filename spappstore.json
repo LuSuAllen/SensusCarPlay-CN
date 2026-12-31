@@ -4,170 +4,19 @@
   "discoverable": true,
   "apps": [
     {
-      "id": "0x000000E9",
+      "id": "0x000000EA",
       "name": "CarPlay+",
-      "version": "1.0.23-beta-cn",
-      "versionCode": 65,
-      "summary": "中控全屏 CarPlay、仪表地图与车况卡片，基于 LIVI；中文界面。支持有线/无线 CarPlay、随车启动、方向盘按键与音乐输出切换，CarPlay 内的车机图标可返回车机桌面；工程模式含 AOA 探测与日志导出（未检测到 U 盘时保存按钮禁用）；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），导航流改为 44.1 kHz 以提高音质；1.0.22 修复油耗显示，车况卡片第三格改为瞬时油耗（平均车速读数不可靠，仅写日志）；1.0.23 移除自研原车导航声道开关，按上游 PR #29 移植导航播报 duckAudio/unduckAudio 与车机 Notice 0x13（RG Output2），修复媒体音量与整体音量异常；方向盘语音助手长按唤醒 Siri（requestSiri）。",
+      "version": "1.0.26-beta-cn",
+      "versionCode": 69,
+      "summary": "1.0.26-beta-cn：新增 Android 手机 CarLife 有线协议探测（工程模式 CarLife 探测，实验性未实车）；修复 1.0.25 中文界面字体方框；包含现代简约界面改版（首页/设置分栏）、设置页（仪表导航卡片块、到达剩余时间、CarPlay 声音输出、外观浅色/深色/自适应随车灯）、工程模式实时日志与日志导出；保留中控全屏 CarPlay、仪表地图与车况卡片、方向盘按键与音乐输出切换。",
       "author": "SensusPlay",
-      "url": "packages/0x000000E9-1.0.23-beta-cn.zip",
-      "size": 360494,
-      "sha256": "e11010757a4fc83f66d3c88e56a5b0154c767df332a4394b5fdb449e37a2f828",
+      "url": "packages/0x000000EA-1.0.26-beta-cn.zip",
+      "size": 513581,
+      "sha256": "9fcd82d1100fd7ad67915f2d4a285a8c5d5ce41c510599020f34ea95ceacc6a5",
       "ihu": [
         "3.2"
       ],
-      "versions": [
-        {
-          "version": "1.0.22-beta-cn",
-          "versionCode": 63,
-          "url": "packages/0x000000E9-1.0.22-beta-cn.zip",
-          "size": 363974,
-          "sha256": "86295b7d194fcab7a95730b3c52ec384a78c8d32683a8e894720714d62ecf8ba",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.21-beta-cn",
-          "versionCode": 62,
-          "url": "packages/0x000000E9-1.0.21-beta-cn.zip",
-          "size": 362884,
-          "sha256": "d723e70b13203c310f19d6b5c343f7d2192cb1426be733e374d3d37cb485473d",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.20-beta-cn",
-          "versionCode": 61,
-          "url": "packages/0x000000E9-1.0.20-beta-cn.zip",
-          "size": 362655,
-          "sha256": "8b527c15c7aa7c2b53b4224d56b906da3c1c2373607e61fdc349e910d41a34b9",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.19-beta-cn",
-          "versionCode": 60,
-          "url": "packages/0x000000E9-1.0.19-beta-cn.zip",
-          "size": 361238,
-          "sha256": "3d7fc07b7f9f231e502fa4d227ed882289783495328ee1c6782e026c2e5cce79",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.18-beta-cn",
-          "versionCode": 59,
-          "url": "packages/0x000000E9-1.0.18-beta-cn.zip",
-          "size": 356531,
-          "sha256": "51cc822f2585c6ea44f76ace12425f0e311dffcef102e916e7fb5d35228aa334",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.17-beta-cn",
-          "versionCode": 58,
-          "url": "packages/0x000000E9-1.0.17-beta-cn.zip",
-          "size": 349755,
-          "sha256": "a923ca77e5ede12d51b8926a7dc21afc2aac0a0ae8eb705ed4b772e83f7aa9a3",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.16-beta-cn",
-          "versionCode": 57,
-          "url": "packages/0x000000E9-1.0.16-beta-cn.zip",
-          "size": 348898,
-          "sha256": "3c16b9a4eecc9d0e5f6afc71c0c1aaf91c4f2e9f390dd26fc8c228c924c7cb00",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.15-beta-cn",
-          "versionCode": 56,
-          "url": "packages/0x000000E9-1.0.15-beta-cn.zip",
-          "size": 348748,
-          "sha256": "232a72dfdb24bb47efeb9fc54dd0b4fdaffc7a6c9177b88aaac86501474b0aa4",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.14-beta-cn",
-          "versionCode": 55,
-          "url": "packages/0x000000E9-1.0.14-beta-cn.zip",
-          "size": 347642,
-          "sha256": "bc7010cc28be1c2bce9a35bdb71e5bb67117eec120e8aaf28bc8566bcd78d80b",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.13-beta-cn",
-          "versionCode": 53,
-          "url": "packages/0x000000E9-1.0.13-beta-cn.zip",
-          "size": 340911,
-          "sha256": "e710df9f95ea55361082b1f89bde8de148f919406c1ed6a10daea4f3c0eb6226",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.12-beta-cn",
-          "versionCode": 52,
-          "url": "packages/0x000000E9-1.0.12-beta-cn.zip",
-          "size": 334668,
-          "sha256": "5287f6421133873b129e973bcaba3146606a30eefb1d2623a8ed3baf52649079",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.11-beta-cn",
-          "versionCode": 51,
-          "url": "packages/0x000000E9-1.0.11-beta-cn.zip",
-          "size": 331974,
-          "sha256": "522738e29d5824805e4a3ca96130a52250d76fae6aa11ca3415bd2be19fb4277",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.1-beta-cn",
-          "versionCode": 41,
-          "url": "packages/0x000000E9-1.0.1-beta-cn.zip",
-          "size": 297930,
-          "sha256": "7fb8d800c7843fe24b3197e373c325597a127277cd768304280fb468ba3877a0",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "1.0.0-beta-cn",
-          "versionCode": 40,
-          "url": "packages/0x000000E9-1.0.0-beta-cn.zip",
-          "size": 298138,
-          "sha256": "8390419befb23fd47848d4ec93cdea08b00cb2b5e8b49d5b14741f2009cefe9d",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.14.6-alpha",
-          "versionCode": 30,
-          "url": "packages/0x000000E9-0.14.6-alpha.zip",
-          "size": 278261,
-          "sha256": "b9814ca4db6dd796c1b3b40308303c068038d00539304d05020069dc3be6df68",
-          "ihu": [
-            "3.2"
-          ]
-        }
-      ]
+      "versions": []
     }
   ]
 }

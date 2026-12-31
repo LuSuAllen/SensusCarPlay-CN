@@ -199,7 +199,7 @@ def main():
         sys.exit("template should name 4 files: %r" % names)
     ziptext = open(a.zip, "rb").read()
     new_payloads = [payloads[0], ziptext, payloads[2], payloads[3]]
-    zipname = "0x%08X.zip" % 0x000000E9
+    zipname = "0x%08X.zip" % 0x000000EA
     # ---- build descriptor
     m = re.match(r"(M=04,Z=[0-9A-F]{8},W=001,V=[0-9A-F]{12})", fields)
     if not m:

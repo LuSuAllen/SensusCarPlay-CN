@@ -24,8 +24,23 @@ static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1
 // picture there, Apple Maps the map with the route (both seen in the car).
 // Apple Maps' whole driver-display view carries its own turn card, which hides half of this small map. The plain
 // view has the map only; if the phone draws nothing for it, askMap() falls back to the whole view on the later tries.
-static const char MapUrl[]="maps:/car/instrumentcluster/map?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned",
-                  MapUrlWhole[]="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user&maneuverLayout=topAligned";
+// The settings page of the app (main.cpp) keeps what the driver chose in data\nav-card-off, eta-off: the plain view
+// (map only, without Apple Maps' turn card) is asked first, as before; with the turn card taken away the whole view is
+// never asked, otherwise it is the fallback when the phone draws nothing for the plain one. The arrival time follows eta-off.
+static char mapUrlText[256];
+static const char *mapUrl(bool plain) {
+    const bool etaOff=shared::area && shared::area->etaOff;
+    const char *head=plain ? "maps:/car/instrumentcluster/map?showCompass=no&showETA=" : "maps:/car/instrumentcluster?showCompass=no&showETA=";
+    const char *eta=etaOff ? "no" : "yes";
+    const char *rest="&showSpeedLimit=user&maneuverLayout=topAligned";
+    unsigned n=0;
+    for(const char *s=head;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
+    for(const char *s=eta;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
+    for(const char *s=rest;*s && n+1<sizeof mapUrlText;s++) mapUrlText[n++]=*s;
+    mapUrlText[n]=0;
+    return mapUrlText;
+}
+static bool mapCardOff() { return shared::area && __atomic_load_n(&shared::area->mapCardOff,__ATOMIC_ACQUIRE); }
 static const char ListType[]="application/x-apple-binary-plist";
 enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight, MapWidth=640, MapHeight=480 };
 static bool openDoors() {
@@ -242,7 +257,7 @@ static void display(Node *to,bool map) {
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
     w.set(d,"initialViewArea",0u);
-    if(map) w.set(d,"initialURL",MapUrl);
+    if(map) w.set(d,"initialURL",mapUrl(true));
 }
 #define FINGER(Across) 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
     0x05,0x01,0x26,(Across)&255,(Across)>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
@@ -493,15 +508,16 @@ static void fingers() {
         finger(v);
     }
 }
-static unsigned mapAsked,mapTries,keyAt[2];
+static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2];
 static void askMap() {
     w.clear();
     Node *p=w.dict();
-    const bool plain=mapTries<2;
-    w.set(p,"uuid",MapId); w.set(p,"url",plain ? MapUrl : MapUrlWhole);
+    const bool cardOff=mapCardOff(),plain=cardOff || mapTries<2;
+    const bool etaOff=shared::area && shared::area->etaOff;
+    w.set(p,"uuid",MapId); w.set(p,"url",mapUrl(plain));
     const bool shown=command("showUI",p);
     const bool key=wholePicture(MapId);
-    ihu_log(L"[events] asked for the driver display: %u %u, %s",shown,key,plain ? L"map only" : L"whole view");
+    ihu_log(L"[events] asked for the driver display: %u %u, %s, turn card %s, arrival time %s",shown,key,plain ? L"map only" : L"whole view",cardOff ? L"away" : L"on",etaOff ? L"not shown" : L"shown");
     mapAsked=GetTickCount(); ++mapTries;
 }
 // A dock press asks the radio to move. Only an actual change of layout, by the radio or
@@ -908,6 +924,7 @@ static void begin(check::Status &s,bool tile=false) {
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
     for(Stream &t:screen) t.line=None;
     events.line=None;
+    mapAskSeen=shared::area->mapAsk;
     assistantDone=shared::area->assistant;
     screen[0].pictures=&s.main; screen[0].w=&s.mainWidth; screen[0].h=&s.mainHeight;
     screen[1].pictures=&s.map; screen[1].w=&s.mapWidth; screen[1].h=&s.mapHeight; screen[1].map=true;
@@ -923,6 +940,11 @@ static void step(unsigned ms) {
     if(n<0) { ihu_log(L"[net] waiting: %d",sock::fault()); Sleep(200); }
     const unsigned t=GetTickCount();
     if(clock_.phone.b[0] && t-clock_.last>=1000) askTime();
+    if(events.line!=None && status->now && __atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE)!=mapAskSeen) {
+        mapAskSeen=__atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE);
+        ihu_log(L"[events] the dashboard settings changed: asking again");
+        mapTries=0; mapAsked=0; askMap();
+    }
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
         if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;

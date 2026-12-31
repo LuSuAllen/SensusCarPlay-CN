@@ -26,6 +26,23 @@ static unsigned run(const wchar_t *base) {
         stay=L"tile-video"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i] && !entry.cFileName[i]) continue;
+        // The driver's choices on the settings page: where the sound goes, the turn card, the arrival time
+        stay=L"audio-voice"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
+        stay=L"nav-card-off"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
+        stay=L"eta-off"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
+        // The appearance theme (light / dark / auto): theme-light, theme-auto; dark is the default and kept in no file
+        stay=L"theme-light"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
+        stay=L"theme-auto"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i]) continue;
         wsprintfW(path,L"%sdata\\%s",base,entry.cFileName);
         if(!DeleteFileW(path)) ++left;
     } while(FindNextFileW(h,&entry));

@@ -75,7 +75,7 @@ def lzss_decompress(d):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("vbf")
-    ap.add_argument("--package-id", default="0x000000E9")
+    ap.add_argument("--package-id", default="0x000000EA")
     ap.add_argument("--app-version", default="58")
     a = ap.parse_args()
     b = open(a.vbf, "rb").read()

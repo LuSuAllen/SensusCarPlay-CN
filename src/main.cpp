@@ -21,6 +21,13 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "wipe.h"
 #include "boot.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
+extern "C" int cr_random(void *out,unsigned n) {
+    static BOOL (*make)(DWORD,BYTE*);
+    if(!make) { HANDLE core=LoadLibraryW(L"coredll.dll"); if(core) *(void**)&make=GetProcAddressW(core,L"CeGenRandom"); }
+    return make && make(n,(BYTE*)out);
+}
+extern "C" void *cl_alloc(unsigned n) { return ihu_alloc(n); }
+extern "C" void cl_free(void *p) { ihu_free(p); }
 #include "voice.h"
 #include "libraries.h"
 #include "full.h"
@@ -234,7 +241,7 @@ public:
     const unsigned confirmed=currentArea();
     const bool tile=last.state==TILE && confirmed==shared::Tile;
     const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
-    const auto video=shared::mainVideo(!live ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
+    const auto video=shared::mainVideo((!live || appHome) ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
     // How much of the picture is shown, and what a touch at the right edge stands for. A phone without areas uses all of it
     const int across=tile || (shared::area && shared::area->status.mainWidth==shared::Canvas && shared::area->across==shared::Canvas) ? shared::Canvas : shared::MainWidth;
     if(across!=touchWide) { touchWide=across; hw::across.put(across); set("touchWide",across); }
@@ -252,6 +259,7 @@ public:
   int mainError=0,touchWide=0;
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; bool phone=false;
+  int appHome=0; unsigned homeSeen=0;                    // the driver touched the car's icon on the phone: show the app's page over CarPlay
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
   // that works already is seen within a second.
   DWORD autoAt=0;
@@ -272,6 +280,14 @@ public:
     }
     if(__atomic_exchange_n(&shared::area->expand,0u,__ATOMIC_ACQ_REL) && dynamic() && shown && last.state==TILE) onFull();
     phone=with;
+    if(running==1 && with) {
+      const unsigned home=__atomic_load_n(&shared::area->wentHome,__ATOMIC_ACQUIRE);
+      if(home!=homeSeen) {
+        homeSeen=home;
+        if(!appHome) { appHome=1; leftAlone=false; set("appHome",1); ihu_log(L"[host] the car's icon was touched: back to the app's page"); }
+      }
+    }
+    if(appHome && (running!=1 || !shared::area->status.now)) { appHome=0; set("appHome",0); }
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
@@ -279,13 +295,37 @@ public:
       if(last.state==TILE && !leftAlone) whole.touched(now);
     }
   }
-  void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); }
+  void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); set("carNight",car::s.night==1 ? 1 : 0); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void setStr(const char *name,const wchar_t *v) {
     QObject *root = reinterpret_cast<QObject *>(view->rootObject());
     if (root) root->setProperty(name, QVariant(text(v)));
   }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
+  // Which of the radio's outputs the CarPlay sound goes to (voice.h), kept for the next start
+  void setRoute(int r) {
+    if(r<voice::RouteNav || r>voice::RouteVoice) return;
+    const wchar_t *oldFile=boot::in(g_base,L"music-old"),*voiceFile=boot::in(g_base,L"audio-voice");
+    bool done=true;
+    if(r==voice::RouteNav) { done=boot::put(oldFile,4); DeleteFileW(voiceFile); }
+    else if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
+    else { DeleteFileW(oldFile); DeleteFileW(voiceFile); }
+    voice::route=r;
+    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteNav ? L"the original navigation output" : r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
+    set("audioRoute",r); set("oldMusic",r==voice::RouteNav ? 1 : 0);
+  }
+  void askAgain() { if(shared::area) __atomic_store_n(&shared::area->mapAsk,__atomic_load_n(&shared::area->mapAsk,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE); }
+  // Which look the app uses (0 浅色, 1 深色, 2 自适应/跟车灯), kept for the next start. Dark is the default: no file.
+  void setTheme(int t) {
+    if(t<0 || t>2) return;
+    const wchar_t *light=boot::in(g_base,L"theme-light"),*car=boot::in(g_base,L"theme-auto");
+    bool done=true;
+    if(t==0) { DeleteFileW(car); done=boot::put(light,4); }
+    else if(t==2) { DeleteFileW(light); done=boot::put(car,4); }
+    else { DeleteFileW(light); DeleteFileW(car); }
+    ihu_log(L"[host] theme: %s%s",t==0 ? L"light" : t==2 ? L"auto with the car lights" : L"dark",done ? L"" : L", it could not be kept");
+    set("theme",t);
+  }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working) return;
@@ -304,28 +344,45 @@ public:
       showCar(); set("carRecorded",done ? 1 : 2);
       return;
     }
-    if(what==12) {
-      if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base); showAoa(); }
-      else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
+if(what==12) {
+    if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base); showAoa(); }
+    else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
+    return;
+}
+if(what==22) {
+    if(running!=1 && blue!=1 && aoaprobe::state!=aoaprobe::Running) { set("exported",0); aoaprobe::start(g_base, 1); showAoa(); }
+    else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
+    return;
+}
+    if(what==9 || what==10) { setRoute(what==10 ? voice::RouteMedia : voice::RouteNav); return; }
+    if(what==13 || what==14) {
+      // The dashboard's turn card (13) and arrival time (14): the driver chooses whether they are shown
+      const wchar_t *name=what==13 ? L"nav-card-off" : L"eta-off";
+      const wchar_t *file=boot::in(g_base,name);
+      const bool wasOff=boot::there(file);
+      const bool done=wasOff ? !boot::there(file) || DeleteFileW(file)!=0 : boot::put(file,4);
+      const bool on=!wasOff;
+      ihu_log(L"[host] dashboard %s: %s%s",what==13 ? L"turn card" : L"arrival time",on ? L"shown" : L"hidden",done ? L"" : L", it could not be changed");
+      set(what==13 ? "navCard" : "showEta",on ? 1 : 0);
+      if(shared::area) {
+        const unsigned off=on ? 0 : 1;
+        if(what==13) __atomic_store_n(&shared::area->mapCardOff,off,__ATOMIC_RELEASE);
+        else __atomic_store_n(&shared::area->etaOff,off,__ATOMIC_RELEASE);
+      }
+      askAgain();
       return;
     }
-    if(what==13 || what==14) {
-      // "Live CarPlay tile" (upstream): the phone is offered two view areas. Local branch uses 13/14 (11/12 are taken).
+    if(what==23 || what==24) {
+      // "Live CarPlay tile" (upstream): the phone is offered two view areas. Local branch uses 23/24 (the 1.0.25 UI took 13/14 for the turn card and the arrival time).
       if(running==1 || blue==1) return;
       const wchar_t *file=boot::in(g_base,L"tile-video");
-      if(what==13) boot::put(file,1); else DeleteFileW(file);
+      if(what==23) boot::put(file,1); else DeleteFileW(file);
       set("resizeEnabled",boot::there(file));
       return;
     }
-    if(what==9 || what==10) {
-      // The way music is played (voice.h), kept for the next start
-      const wchar_t *file=boot::in(g_base,L"music-old");
-      if(what==10) boot::put(file,4); else DeleteFileW(file);
-      voice::old=boot::there(file);
-      ihu_log(L"[host] music goes %s",voice::old ? L"the old way" : L"to the output for media");
-      set("oldMusic",voice::old);
-      return;
-    }
+    if(what>=15 && what<=17) { setRoute(what-15); return; }
+    if(what>=19 && what<=21) { setTheme(what-19); return; }
+    if(what==18) { if(appHome) { appHome=0; set("appHome",0); } return; }
     if(what==2) {
       unsigned okN=0;
       const int res=(int)stick::runAll(g_base,&okN);
@@ -363,6 +420,7 @@ public:
     if((what!=1 && what!=5) || running==1) return;
     const bool air=what==5;
     leftAlone=false;
+    if(appHome) { appHome=0; set("appHome",0); }
     set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
@@ -387,10 +445,29 @@ public:
   void begin() {
     set("nativeHost",1);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
-    voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
+    {
+      const wchar_t *oldFile=boot::in(g_base,L"music-old"); const bool old=boot::there(oldFile);
+      const bool voiceRoute=boot::there(boot::in(g_base,L"audio-voice"));
+      voice::route=voiceRoute ? voice::RouteVoice : old ? voice::RouteNav : voice::RouteMedia;
+      set("audioRoute",(int)voice::route); set("oldMusic",old ? 1 : 0);
+    }
+    const bool navCardOn=!boot::there(boot::in(g_base,L"nav-card-off"));
+    const bool showEtaOn=!boot::there(boot::in(g_base,L"eta-off"));
+    set("navCard",navCardOn ? 1 : 0);
+    set("showEta",showEtaOn ? 1 : 0);
+    {
+      const bool themeLight=boot::there(boot::in(g_base,L"theme-light"));
+      const bool themeAuto=boot::there(boot::in(g_base,L"theme-auto"));
+      set("theme",themeAuto ? 2 : themeLight ? 0 : 1);
+    }
+    set("appHome",0);
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
-    if(shared::area) fullSeen=shared::area->wantFull;
+    if(shared::area) {
+      fullSeen=shared::area->wantFull; homeSeen=shared::area->wentHome;
+      __atomic_store_n(&shared::area->mapCardOff,navCardOn ? 0 : 1,__ATOMIC_RELEASE);
+      __atomic_store_n(&shared::area->etaOff,showEtaOn ? 0 : 1,__ATOMIC_RELEASE);
+    }
     set("autoStart",boot::wanted(g_base)); autoAt=(GetTickCount()+2500)|1;
     { const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }
     if(!sysui) return;
@@ -469,7 +546,7 @@ private:
     if (memcmp(&l, &last, sizeof l)) {
       const bool wasFull = last.state == FULL;
       last = l;
-      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; ihu_log(L"[host] left alone: not asking for the whole screen again"); }
+      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; if(appHome) { appHome=0; set("appHome",0); } ihu_log(L"[host] left alone: not asking for the whole screen again"); }
       if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
@@ -619,7 +696,7 @@ static int homebrew_register()
   if (!code || !version[0]) { ihu_log(L"[host] Homebrew registration: no version in the manifest"); return 0; }
   if (version[0] == 'v' || version[0] == 'V') { for (unsigned i = 1; i <= reg_len(version); i++) version[i - 1] = version[i]; }
   char *e = entry;
-  e = reg_add(e, "{\"id\":\"0x000000E9\",\"versionCode\":");
+  e = reg_add(e, "{\"id\":\"0x000000EA\",\"versionCode\":");
   { char rev[16], num[16]; unsigned r = 0, k = 0; for (int x = code; x; x /= 10) rev[r++] = (char)('0' + x % 10); while (r) num[k++] = rev[--r]; num[k] = 0; e = reg_add(e, num); }
   e = reg_add(e, ",\"name\":\"CarPlay+\",\"version\":\"");
   for (const char *q = version; *q; q++) if ((unsigned char)*q >= 32 && (unsigned char)*q < 127 && *q != '"' && *q != '\\') *e++ = *q;
@@ -649,7 +726,7 @@ static int homebrew_register()
   if (have == 0) mode = 0;
   else if (!array) mode = -1;
   else {
-    const char *id = reg_find(old, "\"0x000000E9\"");
+    const char *id = reg_find(old, "\"0x000000EA\"");
     if (id && id < old + keep) {
       open = id; while (open > old && *open != '{') open--;
       close = id; while (close < old + keep && *close != '}') close++;

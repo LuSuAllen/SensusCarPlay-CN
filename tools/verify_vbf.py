@@ -96,7 +96,7 @@ def main():
             else:
                 print("  skip           %s" % fname)
     ids = set(pid for pid in [in_app(m["P"], f[0])[1] if in_app(m["P"], f[0]) else None for m in mods for f in m["files"]] if pid)
-    assert ids == {0xE9}, ids
+    assert ids == {0xEA}, ids
 
     print("app entries: %d" % len(app))
     mf = app["ManifestFile.ini"]
@@ -110,7 +110,7 @@ def main():
     print("  PackageID=%#010x name=%s version=%s view=%s build=%s" % (
         pid, get("ApplicationName"), get("ApplicationVersion"), get("ViewProcessName"),
         re.search(r'BuildVersion\s*=\s*"([^"]+)"', t).group(1) if re.search(r'BuildVersion\s*=\s*"([^"]+)"', t) else ""))
-    assert pid == 0xE9
+    assert pid == 0xEA
     assert get("ViewProcessName") == "SensusCarPlay.exe"
     assert get("ViewProcessName") in app, "view exe missing from VBF"
     assert get("IconPath") in app and get("IconPathOTA") in app, "icons missing"
@@ -127,7 +127,7 @@ def main():
     assert "ServiceProcessName" not in t
     for rel in app:
         assert rel and not rel.startswith("/") and "\\" not in rel and ".." not in rel.split("/") and ":" not in rel and len(rel) <= 180, rel
-    print("OK: Homebrew would see app 0xE9 SensusCarPlay, %d files, manifest/icon/view all valid" % len(app))
+    print("OK: Homebrew would see app 0xEA SensusCarPlay, %d files, manifest/icon/view all valid" % len(app))
 
 
 if __name__ == "__main__":

@@ -18,16 +18,12 @@ import toolchain
 tc = toolchain.Ihu(str(ihu/'openihu'), str(out))
 tc.imports('coredll', [ihu/'openihu/spec/coredll.spec', ihu/'coredll_auto.spec'])
 tc.cxx_imports('qt', shared/'qt.imports')
-obj = str(out/'main.o')
-subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +
-                      ['-I', str(shared), '-c', 'src/main.cpp', '-o', obj])
-exe = tc.link('SensusCarPlay.exe',[obj],['coredll','qt'])
 from concurrent.futures import ThreadPoolExecutor
 br = root/'third_party/bearssl'
 flags = ['-I',str(br/'inc'),'-I',str(br/'src'),'-I',str(ihu/'libc'),'-w','-DBR_USE_WIN32_RAND=0','-DBR_USE_WIN32_TIME=0','-DBR_USE_UNIX_TIME=0',
          '-DBR_USE_URANDOM=0','-DBR_USE_GETENTROPY=0','-DBR_LE_UNALIGNED=0','-DBR_BE_UNALIGNED=0']
 (out/'br').mkdir(exist_ok=True)
-sources = [f for d in ('int','hash','kdf','mac','codec','symcipher','ec','rand') for f in sorted((br/'src'/d).glob('*.c'))]+[root/'src/crypto.c']
+sources = [f for d in ('int','hash','kdf','mac','codec','symcipher','ec','rand','rsa') for f in sorted((br/'src'/d).glob('*.c'))]+[root/'src/crypto.c']
 def compile_one(f):
     o = out/'br'/(f.stem+'.o')
     if not o.exists() or o.stat().st_mtime < f.stat().st_mtime:
@@ -35,6 +31,11 @@ def compile_one(f):
     return str(o)
 with ThreadPoolExecutor(8) as pool:
     objects = list(pool.map(compile_one, sources))
+obj = str(out/'main.o')
+subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +
+                      ['-I', str(shared), '-I', str(br/'inc'), '-I', str(br/'src'),
+                       '-I', str(ihu/'libc'), '-c', 'src/main.cpp', '-o', obj])
+exe = tc.link('SensusCarPlay.exe',[obj]+objects,['coredll','qt'])
 helper = str(out/'receiver.o')
 subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c','src/receiver.cpp','-o',helper])
 helper = tc.link('SensusCarPlayReceiver.exe',[helper]+objects,['coredll'])

@@ -6,6 +6,8 @@
 static unsigned begun;
 // Every line of the report with its time in ms
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount()-begun,##__VA_ARGS__)
+#include "boot.h"
+static wchar_t base[260];                                 // the folder above the receiver's own (for the settings files)
 #include "session.h"
 #include "chip.h"
 #include "wall.h"
@@ -14,7 +16,6 @@ static unsigned begun;
 #include "dim.h"
 #include "export.h"
 #include "live.h"
-#include "boot.h"
 #include "service.h"
 #include "programs.h"
 #include "quiet.h"
@@ -29,7 +30,6 @@ static unsigned begun;
 #include "source.h"
 using namespace check;
 static Status status;
-static wchar_t base[260];
 extern "C" int cr_random(void *out,unsigned n) {
     static BOOL (*make)(DWORD,BYTE*);
     if(!make) { HANDLE core=LoadLibraryW(L"coredll.dll"); if(core) *(void**)&make=GetProcAddressW(core,L"CeGenRandom"); }
@@ -113,7 +113,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 1.0.24-beta-cn-logtest%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+        ihu_log(L"[receiver] SensusCarPlay 1.0.26-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     static const wchar_t *const reports[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"};
     live::begin(base,reports,4,0);
     source::repair(base);                                 // a wireless test cut short may have left the car's internet switched; put it back
@@ -175,7 +175,7 @@ static int work(bool byRadio) {
             // the driver may have gone Home or opened another app.
             if(status.now) nowAt=t|1;
             if(session::letGo) { session::letGo=0; release::asked=1; }
-            if(session::carWanted) { session::carWanted=0; home::asked=1; }
+            if(session::carWanted) { session::carWanted=0; __atomic_store_n(&shared::area->wentHome,shared::area->wentHome+1,__ATOMIC_RELEASE); ihu_log(L"[control] the car's icon was touched: back to the app's page"); }
             shared::area->source=quiet::source;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
             status.step=status.now ? StepLive : status.joined ? StepJoined : status.phone ? StepPhone : StepWait;

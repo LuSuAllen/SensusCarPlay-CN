@@ -141,7 +141,7 @@ static bool stick() {
 // Homebrew has put an update of this app where the radio takes it from. It cannot replace programs that run.
 static bool update() {
     static WIN32_FIND_DATAW e;
-    HANDLE h=FindFirstFileW(L"\\HDD3\\homebrew\\Store\\qta\\0x000000E9.zip",&e);
+    HANDLE h=FindFirstFileW(L"\\HDD3\\homebrew\\Store\\qta\\0x000000EA.zip",&e);
     if(h==INVALID_HANDLE_VALUE) return false;
     FindClose(h);
     return true;

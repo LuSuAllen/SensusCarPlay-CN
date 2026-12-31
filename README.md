@@ -1,6 +1,6 @@
 # CarPlay+
 
-> 应用显示名：**CarPlay+**（仓库 `SensusCarPlay-CN`；包 ID `0x000000E9`、可执行文件名、导出目录名仍沿用 `SensusCarPlay`，不影响 Homebrew 增量更新与原有数据）。
+> 应用显示名：**CarPlay+**（仓库 `SensusCarPlay-CN`；包 ID `0x000000EA`，与上游 `klusekP/SensusCarPlay` 的 `0x000000E9` 区分，方便两个 App 同时安装；可执行文件名、导出目录名沿用 `SensusCarPlay`）。
 
 沃尔沃 Sensus 车机（IHU 3.2，Windows CE 7）上的自研 CarPlay 接收器：中控整屏 CarPlay，同时把手机地图和导航指示投到仪表盘。
 
@@ -13,7 +13,7 @@
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.23-beta-cn`，已对齐上游 `1.0.17-beta`（提交 `f595df5`，含 PR #29 的导航播报/ducking），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示；1.0.17 修复 AOA 探测日志写入 0 字节的问题，并在未检测到 U 盘时禁用保存按钮、导出时跳过空文件；1.0.18 合入上游 1.0.16-beta 的触点与无线测试整理；1.0.19 测试原车导航声道（工程模式开关，默认开启，失败自动回退）；1.0.20 修复音乐播放时导航声音中断，导航与音乐并行输出；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），并把导航流音质提高到 44.1 kHz（移植上游 PR #29 的音质修正）；1.0.22 修复车况卡片油耗读取（改用 AppSettingLib）并把跳动的平均车速换成瞬时油耗（平均车速只写入日志）；1.0.23 移除自研原车导航声道开关，完整移植上游 PR #29 的导航播报/ducking 实现，修复 1.0.22 实车导航后整体音量过小、媒体音量不可调的问题。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.26-beta-cn`，已对齐上游 `1.0.17-beta`（提交 `f595df5`，含 PR #29 的导航播报/ducking），并保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动；1.0.14 合入上游 **CarPlay 车机图标修复**（手机 CarPlay 应用列表里的车机图标显示为 CarPlay+ 自己的图标和名称，点击可返回车机桌面）；1.0.15 优化 AOA 探测日志的保存与 U 盘提示；1.0.16 修正车况卡片的平均油耗/平均车速单位显示；1.0.17 修复 AOA 探测日志写入 0 字节的问题，并在未检测到 U 盘时禁用保存按钮、导出时跳过空文件；1.0.18 合入上游 1.0.16-beta 的触点与无线测试整理；1.0.19 测试原车导航声道（工程模式开关，默认开启，失败自动回退）；1.0.20 修复音乐播放时导航声音中断，导航与音乐并行输出；1.0.21 导航播报时压低音乐音量（ducking，不暂停音乐），并把导航流音质提高到 44.1 kHz（移植上游 PR #29 的音质修正）；1.0.22 修复车况卡片油耗读取（改用 AppSettingLib）并把跳动的平均车速换成瞬时油耗（平均车速只写入日志）；1.0.23 移除自研原车导航声道开关，完整移植上游 PR #29 的导航播报/ducking 实现，修复 1.0.22 实车导航后整体音量过小、媒体音量不可调的问题；1.0.25-beta-cn-fix 修复中文界面字体方框并加入现代简约界面与设置页；1.0.26-beta-cn 新增 Android 手机 CarLife 有线协议探测（实验性，未实车）。工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -48,15 +48,35 @@
 | 无 Homebrew 冷启动封装安装（31494215 外壳 VBF） | **1.0.16 起不再提供新的冷启动封装**：外壳版本字母两位已用尽（`ZZ` 为上限，最后发布的是 1.0.15 的封装）；请用方式一/二安装，或使用 1.0.15 的冷启动封装 |
 | 其它车型 / IHU 版本 | 未验证 |
 
-1.0.24-beta-cn-logtest 的改动（测试专用包，普通用户不建议更新）：
+1.0.26-beta-cn 的改动：
 
-* **测试包标识**：版本号后缀带 `-logtest`，Tag 为 `v1.0.24-beta-cn-logtest`，GitHub Release 标记为 `Pre-release`。`main` 分支的在线 Homebrew 目录（`spappstore.json` 与 `packages/`）**刻意保持 1.0.23-beta-cn 不变**，所以车机在线刷新 Homebrew 不会收到这个测试版的更新提示。
+* **新增 Android 手机 CarLife 有线协议探测（实验性，未实车验证）**：在工程模式「AOA 探测」旁新增「CarLife 探测」按钮；通过车机自带 `aoap.dll`（`AOA1:`）把手机切换为 USB 配件模式，并实现 CarLife USB 协议：外层帧、CarLife 4.1（RSA-2048 seed + AES-128/256-ECB）与 3.0 明文握手、触摸/按键/心跳包构造、媒体流解密，日志写入 `data/aoaprobe.txt` 与运行报告。
+* 协议实现位于 `src/carlife.h`（使用 BearSSL），并有主机侧单元测试 `tests/carlife.cpp`；PC 端阶段 0 参考脚本仍为 `tools/carlife_probe/probe_carlife_usb.py`。CarPlay 行为与 1.0.25-beta-cn-fix 相同。
+* 包含 1.0.25-beta-cn-fix 的全部改动（中文界面字体方框修复、现代简约界面/首页与设置分栏、浅色/深色/自适应主题、设置页）。
+* 应用版本 `69` / `1.0.26-beta-cn`；`31667039` 软件版本字母 `DF`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。在线 Homebrew 目录（`spappstore.json` 与 `packages/`）已更新到本版本，可在 Homebrew 中检测到更新。
+
+1.0.25-beta-cn-fix 的改动（历史）：
+
+* **修复 1.0.25 中文界面显示为方框（□）的问题**：1.0.25 的界面改版给 QML 文字统一加了 `font.family: "Microsoft YaHei"`，车机 Windows CE 上没有这个字体，而系统默认字体才有中文字形，导致所有中文变成方框。现已移除全部 `font.family` 设置，恢复为 1.0.24 可用的默认字体方式；贡献者文档也新增了"QML 禁止设置字体族"的硬性规则。
+* **包含 1.0.25 全部改动**：现代简约界面改版（首页/设置分栏）；新增设置页（未连接 iPhone 前或从 CarPlay 内 CarPlay+ 图标返回主界面后均可进入）：仪表导航卡片块开关、到达剩余时间开关、CarPlay 声音输出（原车导航音频/媒体音频/语音助手音频）、外观（浅色/深色/自适应，自适应随车灯切换）；保留工程模式实时日志、AOA 探测与日志导出。
+* 应用版本 `68` / `1.0.25-beta-cn-fix`；`31667039` 软件版本字母 `DE`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。当前在线 Homebrew 目录（`spappstore.json` 与 `packages/`）仍保持 1.0.23-beta-cn，待确认后发布。
+
+1.0.25-beta-cn 的改动（历史测试包，中文显示为方框，请使用 1.0.25-beta-cn-fix）：
+
+* **界面现代化改版**：整体改为现代简约、接近 Apple 风格；顶部「首页 / 设置」分栏切换，深浅主题自适应。
+* **新增设置页**：可在未连接 iPhone 前从首页进入「设置」，也可在 CarPlay 中点亮 CarPlay+ 图标返回应用主界面后进入设置。
+* **可调选项**：仪表显示—导航卡片块开关、到达剩余时间开关；CarPlay 声音输出—原车导航音频 / 媒体音频 / 语音助手音频（默认值保持当前设定）；外观—浅色 / 深色 / 自适应（自适应跟随车灯，开灯深色、关灯浅色）。
+* **持续保留**：1.0.24 的工程模式实时日志、AOA 探测、日志直写 MTP 手机与 U 盘、MTP 延迟补写；1.0.23 的中控全屏 CarPlay、仪表地图与车况卡片、导航播报 ducking、方向盘长按 Siri。
+* 应用版本 `67` / `1.0.25-beta-cn`；`31667039` 软件版本字母 `DD`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。当前在线 Homebrew 目录（`spappstore.json` 与 `packages/`）仍保持 1.0.23-beta-cn，待确认后发布。
+
+1.0.24-beta-cn-logtest 的改动（历史测试包）：
+
 * **工程模式新增「实时日志 ›」页**：通过 SDK 的 `ihu_log_also` 回调维护 4KB 内存环形缓冲，`view.log` 里的每一行（`[aoa]`、`[host]`、`[car]` 等）实时上屏，自动滚到最新行并支持手指滑动翻看；页面内直接给出存储状态与保存结果，底部主按钮照常可用，不用 U 盘也能当场看日志。
 * **日志直写手机 MTP（也可同时写 U 盘）**：日志导出改为写入**所有**可写的 `\UH数字` 存储位置各自的 `SensusCarPlay\` 文件夹。手机 USB 用途设为「文件传输(MTP)」时，若被车机挂载为 `\UH数字` 目录，日志 `.txt` 会直接落进手机存储，无需 U 盘。
 * **AOA 结束后延迟补写**：探测结束时若手机仍在 AOA 配件模式（MTP 尚未挂载），10 秒后会自动再试写一次，等手机退回 MTP 即可收到日志。未检测到任何存储时点击保存也会给出明确提示，不再静默无反应。
 * **安全边界不变**：`stick::run()` 与 `stick::folder` 原契约不动，复制屏幕程序库不会误写进手机；AOA 探测本身仍是切换配件+被动监听，不会启动 CarLife 或让 CarWith 投屏。
 * 顺带修复工程模式底部版权文字与按钮行重叠的问题；`aoaprobe.txt` 开头的版本号打印修正为当前版本。
-* 应用版本 `66` / `1.0.24-beta-cn-logtest`；`31667039` 软件版本字母 `DC`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
+* 应用版本 `66` / `1.0.24-beta-cn-logtest`；`31667039` 软件版本字母 `DC`。
 
 1.0.23-beta-cn 的改动（历史）：
 
@@ -239,10 +259,9 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前测试版 `66` / `1.0.24-beta-cn-logtest`；`main` 在线仓库 `spappstore.json` 顶层保持 `65` / `1.0.23-beta-cn`）。
-* VBF 软件版本字母：`31667039` 这一 part 上，本版使用 `DC`（1.0.23 为 `DB`、1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `69` / `1.0.26-beta-cn`；在线仓库 `spappstore.json` 同步为 `69` / `1.0.26-beta-cn`）；`31667039` 这一 part 上，本版使用 `DF`（1.0.25-beta-cn-fix 为 `DE`、1.0.25 为 `DD`、1.0.24 为 `DC`、1.0.23 为 `DB`、1.0.22 为 `CZ`、1.0.21 为 `CY`、1.0.20 为 `CX`、1.0.19 为 `CW`、1.0.18 为 `CV`、1.0.17 为 `CU`、1.0.16 为 `CT`、1.0.15 为 `CS`、1.0.14 为 `CR`/首次发布 `CQ`、1.0.13 为 `CP`、1.0.12 为 `CO`、1.0.11 为 `CN`、1.0.1 为 `CM`、1.0.0 为 `CL`、0.14.6 为 `CK`、0.14.5 为 `CJ`、0.14.4 为 `CI`，手动改包自用时需要保持递增）。从 Homebrew 仓库安装不检查该字母。当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。
 * 冷启动封装外壳版本字母：本版**无新的冷启动封装**；最后一个为 1.0.15 的 `ZZ`（1.0.14 也是 `ZZ`、1.0.13 `ZY`、1.0.12 `ZX`、1.0.11 `ZW`、1.0.1 `IC`、1.0.0 `IB`、0.14.5 `HZ`、0.14.6 `IA`、App Store v18 `GI`）。同样记录在 `tools/vbf-version.conf`；`ZZ` 已是两位大写字母的上限，之后冷启动封装需要换新模板或新方案（自动发布任务遇到字母耗尽会停下报告）。
-* **请勿修改 `PackageID`**（`0x000000E9`），它是应用在车机上的身份和目录。
+* **请勿随意修改 `PackageID`**（本分支已改为 `0x000000EA`，上游为 `0x000000E9`），它是应用在车机上的身份和目录；修改后会使用新的数据目录（`\HDD3\Qt\0x000000EA\data\`）。
 
 ## 使用
 
@@ -286,8 +305,8 @@ python build.py
 打包 U 盘 VBF（用 SPAppstore 的 `tools/deploy-vbf.py`）：
 
 ```sh
-python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DC --app-version 1.0.24-beta-cn-logtest
-python tools/verify_vbf.py out/vbf/SensusCarPlay_v1.0.24-beta-cn-logtest.vbf --app-version 66
+python deploy-vbf.py pack out/package out/vbf --part 31667039 --sw-version DE --app-version 1.0.25-beta-cn-fix
+python tools/verify_vbf.py out/vbf/SensusCarPlay_v1.0.25-beta-cn-fix.vbf --app-version 68
 ```
 
 打包无 Homebrew 冷启动封装 VBF（模板可用任意 31494215 外壳，如 `AppStore_v18.vbf` 或之前构建的封装；1.0.16 起外壳字母 `ZZ` 已用尽，下面以 1.0.15 为例）：
