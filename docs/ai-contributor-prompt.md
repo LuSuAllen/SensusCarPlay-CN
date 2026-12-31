@@ -15,7 +15,7 @@
 - 目标硬件：沃尔沃 Sensus IHU 3.2（Windows CE 7，ARM Thumb-2）。这是一个与车机自带 CarPlay 并行运行的**第二套 CarPlay 接收器**，不是放大或镜像原车 CarPlay。中控画面 748×856，仪表地图 640×480。
 - 语言：C++（`src/`，WinCE 目标）+ QML（`qml/`，车机 Qt 5.1.1）+ Python 工具脚本（`build.py`、`preview.py`、`tools/`、`tests/`）。
 - 关键模块：`src/receiver.cpp`（会话、地图、仪表、防火墙，无 Qt）；`src/main.cpp` + `qml/`（界面、触摸、音频、麦克风）；`src/bluetooth.cpp`（无线 CarPlay 独立进程）；`src/shared.h`（进程共享内存）；以及 `src/full.h`、`wheel.h`、`tiles.h`、`route.h`、`present.h`、`reopen.h`、`libraries.h`、`hotspot.h`、`places.h`、`call.h`、`dns.h`、`home.h`、`icon.h`、`car.h`、`aoaprobe.h`、`boot.h` 等。详细说明见 `README.md`「目录」和 `docs/how-it-works.md`。
-- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前 `main` 为测试包 `1.0.24-beta-cn-logtest`（`app.conf` 中 `Version = 66`，普通用户不建议更新）；线上稳定版为 `1.0.23-beta-cn`（`Version = 65`），对齐上游 `1.0.17-beta`（提交 `f595df5`）。
+- 本分支（CN）在 `klusekP/SensusCarPlay-Source` 基础上维护：中文简洁界面、磁贴状态卡片、车况卡片、AOA 探测、Homebrew 自动登记、无 Homebrew 冷启动封装、导航播报/ducking 等。当前版本为 `1.0.26-beta-cn`（`app.conf` 中 `Version = 69`，新增 Android 手机 CarLife 有线协议探测（AOA + CarLife 4.1/3.0，实验性未实车），并包含 1.0.25-beta-cn-fix 的界面字体修复、设置页、浅色/深色/自适应主题与现代简约界面）；对齐上游 `1.0.17-beta`（提交 `f595df5`）。
 - 许可：GPL-3.0-or-later；保留 `LICENSE*`、`NOTICE.txt`；不要粘贴与 GPL 不兼容的来源代码。
 - 版本权威文件（普通贡献不要动）：`app.conf`、`tools/vbf-version.conf`、`spappstore.json`、`packages/`。
 
@@ -106,6 +106,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 4. **代码约束**：
    - C++ 目标是 Windows CE 7 + 车机 Qt 5.1.1，必须兼容 ARM Cortex-A9（无整数除法指令等）；沿用现有写法与已有第三方库（如 `third_party/BearSSL`），不要引入新依赖；确保 `python build.py`（ziglang 交叉编译）和 `tests/build-host.sh`（clang++ `-std=c++17`）都能过。
    - QML 必须通过 `python tests/qml51.py`：不得使用 Qt 5.3+ 才引入的属性/API（例如 `MultiPointTouchArea.mouseEnabled` 属于 5.3）；只使用 `tests/qt51.json` 允许的接口。改 QML 后在模拟器/预览里确认界面不报错（必要时附截图）。
+   - **QML 字体铁律：绝对不要在 `Text` 上设置 `font.family`**（包括 `Microsoft YaHei`）。车机 WinCE 只有默认字体带中文字形，显式指定桌面字体会导致全部中文变方框；桌面 Qt 6 模拟器/预览会自动回退字体，所以测试和截图都发现不了。每次改 QML 后执行 `Select-String -Path qml\*.qml -Pattern 'font\.family'`（应无结果），保持默认字体。
    - 保持现有尺寸与协议：中控 748×856、仪表 640×480；触控坐标编码与 `fingers` 槽位协议不能随意改；改 `shared.h` 共享内存布局要同步两端并全局检查引用。
    - 协议/认证/车机底层逻辑（CarPlay 握手、芯片认证、车机内存补丁、防火墙/路由、声音输出优先级、蓝牙/热点）风险高：先读 `docs/how-it-works.md` 相关章节，在 issue/PR 列清假设、已验证与未验证点；不确定先问维护者，不要硬猜。
 5. **绝对不要**：

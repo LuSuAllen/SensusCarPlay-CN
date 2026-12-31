@@ -31,6 +31,9 @@ struct Area {
     unsigned micMode;                                     // the microphone is set up for a call (voice.h); to be undone
     unsigned micRate,micIn,micOut; short mic[MicSize];   // micRate: 0, the phone does not listen
     unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
+    unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
+    unsigned mapAsk;                                     // goes up when the dashboard settings change: ask the driver display again (main.cpp, session.h)
+    unsigned mapCardOff,etaOff;                          // the driver display: turn card and arrival time hidden (0: shown, as before)
 };
 static Area *area;
 #ifndef TEST

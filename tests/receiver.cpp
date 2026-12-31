@@ -20,13 +20,14 @@ static bool refuse,silent; static int first0;
 #include <fstream>
 #include <iterator>
 using Bytes=std::vector<unsigned char>;
-static std::recursive_mutex m; static std::string said,dir; static thread_local DWORD last; static std::map<std::wstring,Bytes> disk; static const std::wstring Data=L"\\HDD3\\Qt\\0x000000E9\\data\\";
+static std::recursive_mutex m; static std::string said,dir; static thread_local DWORD last; static std::map<std::wstring,Bytes> disk; static const std::wstring Data=L"\\HDD3\\Qt\\0x000000EA\\data\\";
 static const auto zero=std::chrono::steady_clock::now(); enum { Fast=10 };
 DWORD GetTickCount() { return 1000+(DWORD)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-zero).count()*Fast/1000); }
 void Sleep(DWORD ms) { std::this_thread::sleep_for(std::chrono::microseconds(ms*1000/Fast)); }
 DWORD GetLastError() { return last; } void SetLastError(DWORD e) { last=e; }
-static std::wstring format(const wchar_t *f,va_list v) { std::wstring o; for(;*f;f++) { if(*f!='%') { o+=*f; continue; } switch(*++f) { case 's': o+=va_arg(v,const wchar_t*); break; case 'u': o+=std::to_wstring(va_arg(v,unsigned)); break; case 'd': o+=std::to_wstring(va_arg(v,int)); break; case 'x': { wchar_t b[16]; swprintf(b,16,L"%x",va_arg(v,unsigned)); o+=b; break; } default: assert(0); } } return o; }
+static std::wstring format(const wchar_t *f,va_list v) { std::wstring o; for(;*f;f++) { if(*f!='%') { o+=*f; continue; } ++f; if(*f=='0') { unsigned w=0; while(*++f>='0' && *f<='9') w=w*10+(*f-'0'); assert(*f=='u'); wchar_t b[32]; swprintf(b,32,L"%0*u",w,va_arg(v,unsigned)); o+=b; continue; } switch(*f) { case 's': o+=va_arg(v,const wchar_t*); break; case 'u': o+=std::to_wstring(va_arg(v,unsigned)); break; case 'd': o+=std::to_wstring(va_arg(v,int)); break; case 'x': { wchar_t b[16]; swprintf(b,16,L"%x",va_arg(v,unsigned)); o+=b; break; } default: assert(0); } } return o; }
 int wsprintfW(wchar_t *o,const wchar_t *f,...) { va_list v; va_start(v,f); auto s=format(f,v); va_end(v); wcscpy(o,s.c_str()); return (int)s.size(); }
+void GetLocalTime(void *t) { auto *w=(unsigned short*)t; w[0]=2026; w[1]=1; w[3]=2; w[4]=3; w[5]=4; w[6]=5; }
 void ihu_log(const wchar_t *f,...) { va_list v; va_start(v,f); auto s=format(f,v); va_end(v); std::lock_guard<std::recursive_mutex> l(m); for(wchar_t c:s) said+=(char)c; said+='\n'; }
 void ihu_log_to_file(const wchar_t *p) { disk[p]={'x'}; } void ihu_log_end() {} static wchar_t word_[]=L"by-app"; wchar_t *ihu_cmdline=word_; BOOL TerminateProcess(HANDLE,DWORD) { abort(); }
 struct File { std::wstring name; size_t at; bool chip; }; static std::map<HANDLE,File> open_; static size_t handles=100; static unsigned char reg; static Bytes certificate,challenge,signature; static int signs,busy; static DWORD signing; static bool atWork;
@@ -40,7 +41,7 @@ DWORD GetFileSize(HANDLE h,DWORD*) { return (DWORD)disk[open_[h].name].size(); }
 static std::vector<std::wstring> listed_;
 HANDLE FindFirstFileW(const wchar_t *p,WIN32_FIND_DATAW *e) { if(std::wstring(p)==Data+L"*") { listed_.clear(); for(auto &f:disk) if(!f.first.compare(0,Data.size(),Data)) listed_.push_back(f.first.substr(Data.size())); if(listed_.empty()) return INVALID_HANDLE_VALUE; e->dwFileAttributes=0; wcscpy(e->cFileName,listed_.back().c_str()); return (HANDLE)6; } e->dwFileAttributes=16; wcscpy(e->cFileName,L"UH0"); return (HANDLE)5; } BOOL FindNextFileW(HANDLE h,WIN32_FIND_DATAW *e) { if(h==(HANDLE)6) { listed_.pop_back(); if(listed_.empty()) return 0; wcscpy(e->cFileName,listed_.back().c_str()); return 1; } if(!wcscmp(e->cFileName,L"UH1")) return 0; wcscpy(e->cFileName,L"UH1"); return 1; } BOOL FindClose(HANDLE) { return 1; }
 static std::vector<std::thread> workers; HANDLE CreateThread(void*,DWORD,DWORD(*f)(void*),void *a,DWORD,DWORD*) { workers.emplace_back(f,a); return (HANDLE)workers.size(); } DWORD WaitForSingleObject(HANDLE h,DWORD) { workers[(size_t)h-1].join(); return 0; } HANDLE CreateMutexW(void*,BOOL,const wchar_t*) { return (HANDLE)7; }
-DWORD GetModuleFileNameW(HANDLE,wchar_t *o,DWORD) { wcscpy(o,L"\\HDD3\\Qt\\0x000000E9\\app\\SensusCarPlayReceiver.exe"); return (DWORD)wcslen(o); }
+DWORD GetModuleFileNameW(HANDLE,wchar_t *o,DWORD) { wcscpy(o,L"\\HDD3\\Qt\\0x000000EA\\app\\SensusCarPlayReceiver.exe"); return (DWORD)wcslen(o); }
 // ---- the radio's sockets on those of this computer
 static bool air;    // without a cable: everything over IPv4
 static void there(const void *a,sockaddr_in6 &o) { memcpy(&o,a,air?16:28); if(air) { assert(((const unsigned char*)a)[0]==2 && !((const unsigned char*)a)[1]); auto &f=(sockaddr_in&)o; LENGTH(f.sin_len=16;) f.sin_family=AF_INET; return; } assert(((const unsigned char*)a)[0]==23 && !((const unsigned char*)a)[1]); LENGTH(o.sin6_len=28;) o.sin6_family=AF_INET6; } static void back(const sockaddr_in6 &i,void *a) { memcpy(a,&i,air?16:28); ((unsigned char*)a)[0]=air?2:23; ((unsigned char*)a)[1]=0; }

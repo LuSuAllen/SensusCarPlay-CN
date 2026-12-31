@@ -20,7 +20,7 @@ enum { FALSE=0,TRUE=1 };
 #define HKEY_LOCAL_MACHINE ((HANDLE)2)
 enum : unsigned { GENERIC_READ=0x80000000u,GENERIC_WRITE=0x40000000u,FILE_SHARE_READ=1,FILE_SHARE_WRITE=2,CREATE_ALWAYS=2,OPEN_EXISTING=3,FILE_BEGIN=0,FILE_ATTRIBUTE_NORMAL=0x80,FILE_ATTRIBUTE_DIRECTORY=16 };
 struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; };
-DWORD GetLastError(); void SetLastError(DWORD); DWORD GetTickCount(); void Sleep(DWORD);
+DWORD GetLastError(); void SetLastError(DWORD); DWORD GetTickCount(); void Sleep(DWORD); void GetLocalTime(void*);
 HANDLE LoadLibraryW(const wchar_t*); void *GetProcAddressW(HANDLE,const wchar_t*); BOOL CloseHandle(HANDLE);
 HANDLE CreateFileW(const wchar_t*,DWORD,DWORD,void*,DWORD,DWORD,HANDLE); BOOL ReadFile(HANDLE,void*,DWORD,DWORD*,void*); BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*);
 BOOL FlushFileBuffers(HANDLE); DWORD SetFilePointer(HANDLE,LONG,LONG*,DWORD); DWORD GetFileSize(HANDLE,DWORD*); BOOL DeleteFileW(const wchar_t*); BOOL CreateDirectoryW(const wchar_t*,void*);

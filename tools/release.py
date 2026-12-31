@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-APP = '0x000000E9'
+APP = '0x000000EA'
 NOTES = 'README.homebrew.md'
 # What the copy of the source consists of
 FOLDERS = ['src', 'qml', 'tests', 'third_party', 'host', 'tools', 'ihu']
@@ -29,7 +29,7 @@ def text(name):
 def version():
     conf = text('app.conf')
     code = re.search(r'^Version\s*=\s*(\d+)', conf, re.M)
-    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+\.\d+(?:-[a-z]+)?)\s*(?:;.*)?$', conf, re.M)
+    name = re.search(r'^VersionName\s*=\s*(\d+\.\d+\.\d+(?:-[a-z0-9-]+)?)\s*(?:;.*)?$', conf, re.M)
     if not code or not name:
         sys.exit('app.conf: no Version or VersionName')
     return int(code[1]), name[1]
@@ -37,7 +37,7 @@ def version():
 
 def title(name):
     notes = text(NOTES)
-    found = re.search(rf'^## {re.escape(name)} • ([^\n]+)\n(.*?)(?=^## |^Source code: |\Z)', notes, re.M | re.S)
+    found = re.search(rf'^## {re.escape(name)} (?:•|—|-) ([^\n]+)\n(.*?)(?=^## |^Source code: |\Z)', notes, re.M | re.S)
     if not found or not found[2].strip():
         sys.exit(f'{NOTES}: no section "## {name} • <title>" with notes')
     return found[1].strip()

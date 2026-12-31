@@ -197,6 +197,10 @@ mhi2-wireless-carplay do. Multicast may not pass the module, so each address of 
 Not known yet: whether the module lets the radio through to its guests. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
 does not get back.
 
+## Android phone test: AOA and CarLife (since 1.0.25-beta-cn-fix)
+
+Under the developer page there are two USB tests for an Android phone, parked. **AOA probe** uses the radio's own `aoap.dll` (`AOA1:`) to put the phone into accessory mode and records what it sends (from SensusAndroidAutoPlus). **CarLife probe** does the same and then speaks the CarLife USB protocol: outer frames, the CarLife 4.1 handshake with an RSA-2048 seed and AES-128/256-ECB, the 3.0 plaintext handshake, touch/key/heartbeat packet builders and media decryption ([carlife.h](../src/carlife.h), [aoaprobe.h](../src/aoaprobe.h), [tests/carlife.cpp](../tests/carlife.cpp)). The protocol was verified against fython/wheelplay's CARLIFE_USB notes with [tools/carlife_probe/probe_carlife_usb.py](../tools/carlife_probe/probe_carlife_usb.py); the in-car version is still waiting for a real Android phone. Logs go to `data/aoaprobe.txt` and the usual report.
+
 ## What the program writes
 
 Into its own folder `data` on the radio, and the reports also to a USB stick if one is plugged in ([live.h](../src/live.h), since 1.0.15: from the first line on, read from the file in the radio every two seconds): the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear

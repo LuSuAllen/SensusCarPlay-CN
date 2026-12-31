@@ -8,7 +8,7 @@ void ihu_log(const wchar_t*,...) {} void Sleep(DWORD) {} static unsigned clock_=
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
 static DWORD seek_(HANDLE h,LONG d,LONG*,DWORD how) { assert(!how); return (DWORD)(place[(size_t)h]=(size_t)d); }
 static int made,looped; static bool qt=true;
-static void *q_make(void *p,int &c,char **v,int f) { assert(p && f==0x050100 && c==7 && !strcmp(v[0],"\\q\\app\\R.exe") && !strcmp(v[1],"0x00000005") && !strcmp(v[2],"0x000000e9") && !strcmp(v[3],"") && !strcmp(v[5],"a b") && !strcmp(v[6],"0:3") && !v[7] && !service::state); ++made; return p; } static int q_loop() { assert(made==1 && service::state==1); return ++looped; }
+static void *q_make(void *p,int &c,char **v,int f) { assert(p && f==0x050100 && c==7 && !strcmp(v[0],"\\q\\app\\R.exe") && !strcmp(v[1],"0x00000005") && !strcmp(v[2],"0x000000ea") && !strcmp(v[3],"") && !strcmp(v[5],"a b") && !strcmp(v[6],"0:3") && !v[7] && !service::state); ++made; return p; } static int q_loop() { assert(made==1 && service::state==1); return ++looped; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s.find(L"QCoreApplication")!=s.npos) return !qt ? 0 : s.find(L"??0") ? (void*)q_loop : (void*)q_make; assert(s==L"SetFilePointer"); return (void*)seek_; }
 HANDLE CreateFileW(const wchar_t *n,DWORD access,DWORD,void*,DWORD how,DWORD,HANDLE) {
     if(access==GENERIC_WRITE && locked) return INVALID_HANDLE_VALUE;
@@ -27,7 +27,7 @@ int wsprintfW(wchar_t *to,const wchar_t *f,...) { std::wstring s(f); for(size_t 
 static std::string wide(const char *s) { std::string o; for(;*s;s++) { o+=*s; o+='\0'; } return o; }
 int main(int c,char **v) {
     const wchar_t *base=L"\\q\\",*app=L"\\q\\app\\",*M=L"\\q\\app\\ManifestFile.ini",*S=L"\\q\\data\\autostart",*T=L"\\q\\data\\autostart-try";
-    std::string asleep="\xff\xfe"+wide("[Common]\nPackageID = 0x000000E9\n;erviceProcessName1 = \"SensusCarPlayReceiver.exe\"\n\n[Framework]\n");
+    std::string asleep="\xff\xfe"+wide("[Common]\nPackageID = 0x000000EA\n;erviceProcessName1 = \"SensusCarPlayReceiver.exe\"\n\n[Framework]\n");
     if(c>1) { FILE *f=fopen(v[1],"rb"); assert(f); char b[32768]; asleep.assign(b,fread(b,1,sizeof b,f)); fclose(f); assert(asleep.size()<32768); }
     std::string awake=asleep; const size_t at=asleep.find(wide(";erviceProcessName1")); assert(at!=asleep.npos && asleep.find(wide("[Common]"))<at && asleep.find(wide("[ApplicationName"))>at); awake[at]='S';
     // The switch: one letter, there and back
@@ -60,9 +60,9 @@ int main(int c,char **v) {
     // The stick
     assert(!boot::stick()); stick_=1; assert(!boot::stick()); stick_=2; assert(boot::stick());
     // The command line, and Qt
-    service::arguments(L"\\q\\app\\R.exe",L"0x00000005 0x000000e9 \"\" \"\"  \"a b\" 0:3"); assert(service::byRadio()); service::run(); assert(looped==1 && service::state==1); service::state=0; qt=false; service::run(); assert(service::state==2);
+    service::arguments(L"\\q\\app\\R.exe",L"0x00000005 0x000000ea \"\" \"\"  \"a b\" 0:3"); assert(service::byRadio()); service::run(); assert(looped==1 && service::state==1); service::state=0; qt=false; service::run(); assert(service::state==2);
     service::arguments(L"\\q\\app\\R.exe",L""); assert(!service::byRadio() && service::argc==1); service::arguments(L"x",0); assert(!service::byRadio()); service::arguments(L"x",L"by-app"); assert(!service::byRadio());
-    assert(!boot::update()); disk[L"\\HDD3\\homebrew\\Store\\qta\\0x000000E9.zip"]=""; assert(boot::update());
+    assert(!boot::update()); disk[L"\\HDD3\\homebrew\\Store\\qta\\0x000000EA.zip"]=""; assert(boot::update());
     for(auto &n:name_) assert(n.empty());
     puts("OK");
 }

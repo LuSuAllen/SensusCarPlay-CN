@@ -25,6 +25,7 @@ static struct {
     void *(*fuelMake)(void *);
     int (*fuelAvg)(void *);
     int (*fuelNow)(void *);
+    unsigned char (*nightMode)(void *);
     void (*fuelDrop)(void *);
     Info info;
     More more;
@@ -32,6 +33,7 @@ static struct {
     int avgFuel, nowFuel, fuelUnit;     // what the card shows: tenths when fuelTenths / nowTenths
     bool fuelTenths, fuelSettings;      // fuelSettings: AppSettingLib answered, else CarSignal
     bool nowTenths;                     // present fuel use is from AppSettingLib as well
+    int night;                          // -1 unknown, 0 关灯（白天）, 1 开灯（夜间），供“自适应”主题使用
     unsigned char normal[Parts];
     bool known;                         // a sample when everything was shut and right is kept on disk
     bool any;                           // a door, window, roof or tyre says something other than zero
@@ -64,8 +66,10 @@ static void begin()
         s.fuelMake = (void *(*)(void *))GetProcAddressW(as, L"??0APS_UserDataSetting@@QAA@XZ");
         s.fuelAvg = (int (*)(void *))GetProcAddressW(as, L"?GetAvgFuelConsumption@APS_UserDataSetting@@QAAHXZ");
         s.fuelNow = (int (*)(void *))GetProcAddressW(as, L"?GetCurrentFuelConsumption@APS_UserDataSetting@@QAAHXZ");
+        s.nightMode = (unsigned char (*)(void *))GetProcAddressW(as, L"?GetNightMode@APS_UserDataSetting@@QAAEXZ");
         s.fuelDrop = (void (*)(void *))GetProcAddressW(as, L"??1APS_UserDataSetting@@UAA@XZ");
     }
+    s.night = -1;
     HANDLE f = CreateFileW(file(), GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (f != INVALID_HANDLE_VALUE) {
         DWORD got = 0;
@@ -90,6 +94,20 @@ static void readFuel()
     // The same bounds as sensus-glance: 0 and 1000+ are no reading, not a value.
     s.settingsNow = now > 0 && now < 1000 ? now : 0;
     s.settingsFuel = avg > 0 && avg < 1000 ? avg : 0;
+}
+
+// 车灯/夜间状态：AppSettingLib 的 APS_UserDataSetting::GetNightMode，与 CarPlay 的自适应逻辑一致
+//（开灯返回 1，关灯返回 0）；Lysview 的 auto/src/car.c 也这样读。
+static void readNight()
+{
+    s.night = -1;
+    if (!s.fuelMake || !s.fuelDrop || !s.nightMode) return;
+    alignas(8) static unsigned char room[FuelRoom];
+    memset(room, 0, sizeof room);
+    s.fuelMake(room);
+    s.night = (s.nightMode(room) & 0xFF) == 1 ? 1 : 0;
+    s.fuelDrop(room);
+    memset(room, 0, sizeof room);
 }
 
 // Tenths of the unit the car shows, from tenths of L/100km.
@@ -128,7 +146,11 @@ static bool beat()
     if (s.tried && t - s.readAt < 1000) return false;
     s.readAt = t | 1;
     if (!s.tried) begin();
-    if (!s.has) return false;
+    const int wasNight = s.night;
+    readNight();
+    const bool nightMoved = s.night != wasNight;
+    if (nightMoved) ihu_log(L"[car] headlights %s (night mode %d)", s.night == 1 ? L"on" : L"off", s.night);
+    if (!s.has) return nightMoved;
     memset(&s.info, 0, sizeof s.info); memset(&s.more, 0, sizeof s.more);
     s.get(s.instance(), &s.info);
     s.getMore(s.instance(), &s.more);

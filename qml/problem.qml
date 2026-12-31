@@ -16,7 +16,7 @@ Item {
         x: placeX; y: placeY
         width: placeWidth || root.width; height: placeHeight || root.height
         color: "#09090b"
-        Text {
+        Text { 
             anchors.centerIn: parent; width: parent.width-72
             horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
             font.pixelSize: 28; color: "white"

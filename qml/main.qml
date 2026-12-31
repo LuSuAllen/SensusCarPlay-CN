@@ -63,6 +63,37 @@ Item {
     // 随车启动（上游 1.0.0）：开关状态与保存失败提示
 property int autoStart: 0
 property int oldMusic: 0                             // 音乐走 1.0.7 之前的老输出方式
+    // 设置页（连接前与从 CarPlay 的 CarPlay+ 图标回到主界面后都可以进入）
+    property int navCard: 1                              // 仪表显示导航卡片块（0：去掉，只留地图）
+    property int showEta: 1                              // 仪表显示到达剩余时间
+    property int audioRoute: 1                           // CarPlay 声音：0 原车导航，1 媒体音频，2 语音助手音频
+    property int appHome: 0                              // 从 CarPlay 的 CarPlay+ 图标回到应用主界面
+    property bool showSettings: false                    // 设置页是否打开
+    // 外观：0 浅色，1 深色（默认），2 自适应（跟车灯：开灯深色、关灯浅色，与 CarPlay 一致）
+    property int theme: 1
+    property int carNight: 0
+    property bool darkMode: theme===1 || (theme===2 && carNight===1)
+    property color cBg: darkMode ? "#000000" : "#F2F2F7"
+    property color cBgTop: darkMode ? "#121214" : "#FFFFFF"
+    property color cBgMid: darkMode ? "#08080A" : "#F7F7FA"
+    property color cCard: darkMode ? "#1C1C1E" : "#FFFFFF"
+    property color cRowSel: darkMode ? "#2C2C2E" : "#F2F2F7"
+    property color cBorder: darkMode ? "#2C2C2E" : "#D1D1D6"
+    property color cSegTrack: darkMode ? "#1C1C1E" : "#E9E9EE"
+    property color cSegSel: darkMode ? "#3A3A3C" : "#FFFFFF"
+    property color cSwitchOff: darkMode ? "#3A3A3C" : "#E5E5EA"
+    property color cPanel: darkMode ? "#2C2C2E" : "#E5E5EA"
+    property color cText: darkMode ? "#FFFFFF" : "#000000"
+    property color cSub: darkMode ? "#8E8E93" : "#6C6C70"
+    property color cTert: darkMode ? "#A1A1A6" : "#7C7C82"
+    property color cBody: darkMode ? "#E5E5EA" : "#1C1C1E"
+    property color cAccent: "#0A84FF"
+    property color cGreen: "#34C759"
+    property color cAmber: darkMode ? "#FF9F0A" : "#C77700"
+    property color cRed: darkMode ? "#FF453A" : "#FF3B30"
+    property color cDivider: darkMode ? "#38383A" : "#E5E5EA"
+    property color cLogBg: darkMode ? "#0b1c28" : "#FFFFFF"
+    property color cLogText: darkMode ? "#c8e6df" : "#1C1C1E"
 property int autoFailed: 0                           // 1 无法修改，2 自己关掉了
     // 复制车机屏幕程序到 U 盘（上游 1.0.0）：1 进行中，2 完成，3 无 U 盘，4 失败
     property int libraries: 0
@@ -73,6 +104,7 @@ property int autoFailed: 0                           // 1 无法修改，2 自�
     // AOA / CarLife 探针（1.0.13）：0 未运行，1 探测中，2 完成，3 失败
     property int aoaState: 0
     property int aoaStage: 0        // 0 等手机，1 找到手机，2 切换中，3 已切换，4 读数据，5 结束
+    property bool aoaCarLife: false // 本次测试为 CarLife 4.1 主动连接（否则为被动 AOA 探测）
     property int stickReady: 0      // 车机检测到可写外接存储（U 盘或 MTP 手机挂载的 \UH 目录）
     property int stickCount: 0      // 检测到的外接存储位置个数
     property int exportState: 0     // 0 未导出 1 已写入 2 无存储 3 写入失败（不受 CarPlay 状态覆盖）
@@ -80,11 +112,11 @@ property int autoFailed: 0                           // 1 无法修改，2 自�
     property bool engLogOpen: false // 工程模式里的全屏实时日志页
     property string logTail: ""     // 车机内存里的最新日志尾部
     property string aoaSaveText: exportState===1 ? (" 日志已写入 " + savedCount + " 个存储位置（U 盘 / MTP 手机的 SensusCarPlay 文件夹）。") : exportState===3 ? " 保存失败：存储位置不可写。" : (stickReady ? " 可点下方“保存日志到手机”按钮随时导出。" : " 手机需切到「文件传输(MTP)」或插 U 盘才能落盘；也可打开「实时日志」直接看。")
-property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断开 CarPlay / 停止无线测试后再点（探测会占用 USB 口，不需要 U 盘）。" :
-        aoaState===1 ? ("AOA 探测中" + (aoaStage===4 ? "（读取手机发来的数据，30 秒）…" : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…") + " 探测不需要 U 盘，日志会保存在车机内。") :
-        aoaState===2 ? "AOA 探测完成：手机已进入配件模式。" + aoaSaveText :
-        aoaState===3 ? "AOA 探测未连通：手机未进入配件模式或读取失败。" + aoaSaveText :
-        "AOA 探测：插上安卓手机（车机原生 Android Auto 的 USB 口）后点按钮，约 90 秒；探测不需要 U 盘，日志先存在车机内，之后插上 U 盘可随时导出；仅停车时测试。"
+property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：请先断开 CarPlay / 停止无线测试后再点（会占用 USB 口，不需要 U 盘）。" :
+        aoaState===1 ? ((aoaCarLife ? "CarLife 测试中" : "AOA 探测中") + (aoaStage===4 ? (aoaCarLife ? "（CarLife 4.1 握手/接收数据中，最长 2 分钟）…" : "（读取手机发来的数据，30 秒）…") : aoaStage===3 ? "（手机已切换，准备读取）…" : aoaStage===1 || aoaStage===2 ? "（正在把手机切换为配件模式）…" : "（等待安卓手机）…") + " 日志会保存在车机内。") :
+        aoaState===2 ? ((aoaCarLife ? "CarLife 测试结束（已收到手机数据，结果见 aoa 日志）。" : "AOA 探测完成：手机已进入配件模式。") + aoaSaveText) :
+        aoaState===3 ? ((aoaCarLife ? "CarLife 测试失败：未连通或握手失败，详见 aoa 日志。" : "AOA 探测未连通：手机未进入配件模式或读取失败。") + aoaSaveText) :
+        "AOA 探测 / CarLife 测试：插上安卓手机（车机原生 Android Auto 的 USB 口，手机打开 CarLife 或 CarWith 的 CarLife 兼容模式）后点按钮；探测不需要 U 盘，日志先存在车机内，之后插上 U 盘可随时导出；仅停车时测试。"
     // 无线 CarPlay：1 测试中，2 已结束，3 意外中断。blueStep：走到第几步；hotspot：1 已就绪，2 没被告知，3 打不开；
     // knocks：1 我们的应答丢了，2 手机连进来了；far：1 热点上有设备应答车机，2 在热点上找到了 iPhone，4 它同意连接
     property int blue: 0
@@ -94,7 +126,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.24-beta-cn-logtest"  // 1.0.24 beta cn logtest
+    property string versionText: "1.0.26-beta-cn"  // 1.0.26 beta cn
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -147,12 +179,12 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         running===1 ? (now ? "已连接" : saving ? "保存中" : "连接中") :
         running===2 ? (problem ? "未启动" : "已断开") :
         homeError ? "异常" : "未连接"
-    property string homeDot: homeError ? "#FF8E7A" : (running===1 && blue!==1) ? "#6FE38F" : "#FFC46B"
-    property string homeTitle: blue===1 ? "无线测试中" :
+    property string homeDot: homeError ? "#FF453A" : (running===1 && blue!==1) ? "#30D158" : "#FFD60A"
+    property string homeTitle: appHome ? "CarPlay 正在运行" : blue===1 ? "无线测试中" :
         running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : (phone || joined) ? "正在连接 iPhone" : "正在连接 iPhone") :
         running===2 ? (problem ? "无法启动" : "已断开") :
         homeError ? "连接异常" : "未连接"
-    property string homeDesc: blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
+    property string homeDesc: appHome ? "点下方按钮回到 CarPlay，或进入设置调整仪表显示与声音输出。" : blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
             blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
             blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
             far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
@@ -162,8 +194,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
         homeError ? "连接意外停止，请点下方按钮重试；若仍不行，请在工程模式保存日志。" :
         "用数据线连接 iPhone，然后点下方按钮开始。"
-    property string homeButtonText: blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
-    property bool homeButtonQuiet: blue!==1 && running===1
+    property string homeButtonText: appHome ? "返回 CarPlay" : blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
+    property bool homeButtonQuiet: blue!==1 && running===1 && !appHome
     property string saveText: exported===1 ? "日志已保存" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志(U盘/手机)" : "未检测到存储")
     // 车况文字：单位由车辆给出。平均油耗与瞬时油耗从 AppSettingLib（APS_UserDataSetting）读取，已是 0.1
     // 单位（carFuelTenths / carNowTenths=1），按车辆单位换算；平均油耗读不到时退回 QtVictoriaIF 的数值，按
@@ -207,7 +239,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
         visible: activePane || !nativeHost
         x: placeX; y: placeY
         width: placeWidth || root.width; height: placeHeight || root.height
-        color: "#07131d"; clip: true
+        color: root.cBg; clip: true
 
         // ======== 普通用户界面（简洁版） ========
         Item {
@@ -216,54 +248,93 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             anchors.fill: parent
             visible: (!!full || !nativeHost) && !root.eng
             Rectangle {
-                anchors.fill: parent; color: "#07131D"
+                anchors.fill: parent; color: root.cBg
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#0E2434" }
-                    GradientStop { position: 0.45; color: "#091925" }
-                    GradientStop { position: 1.0; color: "#07131D" }
+                    GradientStop { position: 0.0; color: root.cBgTop }
+                    GradientStop { position: 0.45; color: root.cBgMid }
+                    GradientStop { position: 1.0; color: root.cBg }
                 }
             }
-            Text {
+            Text { 
                 id: brand
-                x: 36; y: 26; font.pixelSize: 25; font.bold: true; color: "#DCEBF4"
+                x: 36; y: 26; font.pixelSize: 25; font.bold: true; color: root.cText
                 text: "CarPlay+"
+            }
+            // 主页 / 设置：同一层级的标签页，不进入二级菜单
+            Rectangle {
+                id: tabBar
+                objectName: "tabBar"
+                x: brand.x + brand.width + 26; y: 20
+                width: 232; height: 44; radius: 22
+                color: root.cSegTrack; border.color: root.cBorder; border.width: 1
+                Row {
+                    anchors.centerIn: parent; spacing: 4
+                    Rectangle {
+                        objectName: "tabHome"
+                        width: 108; height: 36; radius: 18
+                        color: !root.showSettings ? root.cSegSel : "transparent"
+                        border.color: "transparent"; border.width: 1
+                        Text { 
+                            anchors.centerIn: parent; font.pixelSize: 20
+                            font.bold: !root.showSettings
+                            color: !root.showSettings ? root.cText : root.cTert; text: "主页"
+                        }
+                        MouseArea { objectName: "tabHomeTap"; anchors.fill: parent; onClicked: root.showSettings = false }
+                    }
+                    Rectangle {
+                        objectName: "tabSettings"
+                        width: 108; height: 36; radius: 18
+                        color: root.showSettings ? root.cSegSel : "transparent"
+                        border.color: "transparent"; border.width: 1
+                        Text { 
+                            anchors.centerIn: parent; font.pixelSize: 20
+                            font.bold: root.showSettings
+                            color: root.showSettings ? root.cText : root.cTert; text: "设置"
+                        }
+                        MouseArea { objectName: "tabSettingsTap"; anchors.fill: parent; onClicked: root.showSettings = true }
+                    }
+                }
             }
             Rectangle {
                 id: homeChipBox
                 anchors.right: parent.right; anchors.rightMargin: 36; y: 20
                 height: 44; radius: 22; width: chipRow.width + 40
-                color: "#10222F"; border.color: "#234355"; border.width: 1
+                color: root.cCard; border.color: root.cBorder; border.width: 1
                 Row {
                     id: chipRow; anchors.centerIn: parent; spacing: 10
                     Rectangle { width: 12; height: 12; radius: 6; anchors.verticalCenter: parent.verticalCenter; color: homeDot }
-                    Text { objectName: "homeChip"; font.pixelSize: 21; color: "#DCEBF4"; text: homeChip }
+                    Text { objectName: "homeChip"; font.pixelSize: 21; color: root.cText; text: homeChip }
                 }
             }
-            Image {
-                id: hero
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(parent.height * 0.09)
-                width: 136; height: 136
-                source: "../tile.png"; sourceSize: Qt.size(136, 136); smooth: true
-            }
-            Text {
+            Item {
+                id: homeContent
+                anchors.fill: parent
+                visible: !root.showSettings
+                Image {
+                    id: hero
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.round(parent.height * 0.09)
+                    width: 136; height: 136
+                    source: "../tile.png"; sourceSize: Qt.size(136, 136); smooth: true
+                }
+            Text { 
                 id: homeTitleText
                 objectName: "homeTitle"
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: hero.bottom; anchors.topMargin: 4
                 width: Math.min(parent.width - 96, 640)
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                font.pixelSize: 46; font.bold: true; color: "#FFFFFF"
+                font.pixelSize: 46; font.bold: true; color: root.cText
                 text: root.homeTitle
             }
-            Text {
+            Text { 
                 id: homeDescText
                 objectName: "homeDesc"
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: homeTitleText.bottom; anchors.topMargin: 14
                 width: Math.min(parent.width - 80, 640)
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                font.pixelSize: 26; lineHeight: 1.25; color: "#A7BCCA"
+                font.pixelSize: 26; lineHeight: 1.25; color: root.darkMode ? "#A7BCCA" : "#6C6C70"
                 text: root.homeDesc
             }
             // 车况卡片：续航、平均油耗、瞬时油耗，以及门窗/尾门/天窗与胎压（平均车速读数不可靠，不显示）
@@ -273,7 +344,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: homeButton.top; anchors.bottomMargin: 20
                 width: parent.width - 96; height: 176; radius: 22
-                color: "#0C1F2D"; border.color: "#1E3E52"; border.width: 1
+                color: root.cCard; border.color: root.cBorder; border.width: 1
                 Row {
                     id: carMetrics
                     x: 22; y: 14; width: parent.width - 44
@@ -281,33 +352,33 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                         model: 3
                         Item {
                             width: carMetrics.width / 3; height: 62
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 16; color: "#7C96A7"; text: ["续航里程","平均油耗","瞬时油耗"][index] }
-                            Text {
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: 16; color: root.cSub; text: ["续航里程","平均油耗","瞬时油耗"][index] }
+                            Text { 
                                 objectName: "carMetric" + index
                                 anchors.horizontalCenter: parent.horizontalCenter; y: 24
-                                font.pixelSize: 25; font.bold: true; color: "#E6F2F8"
+                                font.pixelSize: 25; font.bold: true; color: root.cText
                                 text: [root.carReachText, root.carFuelText, root.carNowText][index]
                             }
                         }
                     }
                 }
-                Rectangle { x: 22; y: 82; width: parent.width - 44; height: 1; color: "#1B3648" }
-                Text {
+                Rectangle { x: 22; y: 82; width: parent.width - 44; height: 1; color: root.cDivider }
+                Text { 
                     objectName: "carOpen"
                     x: 22; y: 90; width: parent.width - 44
-                    font.pixelSize: 18; color: "#B9CAD6"; elide: Text.ElideRight
+                    font.pixelSize: 18; color: root.cBody; elide: Text.ElideRight
                     text: "门 / 窗：" + (root.carHas ? (root.carKnown ? root.carOpenText : "未记录正常状态") : "—")
                 }
-                Text {
+                Text { 
                     objectName: "carTyre"
                     x: 22; y: 116; width: parent.width - 44
-                    font.pixelSize: 18; color: root.carTyres ? "#FFA08C" : "#B9CAD6"; elide: Text.ElideRight
+                    font.pixelSize: 18; color: root.carTyres ? root.cRed : root.cBody; elide: Text.ElideRight
                     text: "胎压：" + (root.carHas ? (root.carKnown ? root.carTyreText : "未记录正常状态") : "—")
                 }
-                Text {
+                Text { 
                     objectName: "carNote"
                     x: 22; y: 146; width: parent.width - 44
-                    font.pixelSize: 15; color: "#6F8898"; elide: Text.ElideRight
+                    font.pixelSize: 15; color: root.cSub; elide: Text.ElideRight
                     text: !root.carHas ? "未收到车辆数据" : !root.carKnown ? "在工程模式里记录一次车辆正常状态" :
                           (root.carOpen || root.carTyres) ? "与记录的车辆正常状态不一致，请检查" : "车辆状态正常"
                 }
@@ -318,19 +389,20 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom; anchors.bottomMargin: 140
                 width: parent.width - 96; height: 100; radius: 26
-                color: homeButtonQuiet ? "#12283A" : "#63D97E"
-                border.color: homeButtonQuiet ? "#2F556D" : "#63D97E"; border.width: 2
+                color: homeButtonQuiet ? root.cPanel : root.cAccent
+                border.color: homeButtonQuiet ? root.cBorder : root.cAccent; border.width: 2
                 opacity: homeTap.pressed ? 0.85 : 1.0
-                Text {
+                Text { 
                     anchors.centerIn: parent
                     font.pixelSize: 32; font.bold: true
-                    color: homeButtonQuiet ? "#E6F2F8" : "#04121C"
+                    color: homeButtonQuiet ? root.cText : "#FFFFFF"
                     text: homeButtonText
                 }
                 MouseArea {
                     id: homeTap; anchors.fill: parent; enabled: libraries !== 1
                     onClicked: {
-                        if(blue===1) root.probe(1);
+                        if(root.appHome) root.probe(18);
+                        else if(blue===1) root.probe(1);
                         else if(running===1) root.probe(3);
                         else root.probe(1);
                     }
@@ -345,7 +417,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     id: saveItem
                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
                     width: saveLabel.width; height: 44
-                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: root.stickReady ? "#7C96A7" : "#4f6573"; text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
+                    Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: root.stickReady ? root.cSub : (root.darkMode ? "#4f6573" : "#9A9AA0"); text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
                     MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1; onClicked: root.probe(2) }
                 }
                 Item {
@@ -354,13 +426,14 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     width: verLabel.width + 24; height: 44
                     property int taps: 0
                     Timer { id: tapReset; interval: 2500; onTriggered: verItem.taps = 0 }
-                    Text { id: verLabel; anchors.centerIn: parent; font.pixelSize: 18; color: "#55707F"; text: "v" + versionText }
+                    Text { id: verLabel; anchors.centerIn: parent; font.pixelSize: 18; color: root.darkMode ? "#636366" : "#8E8E93"; text: "v" + versionText }
                     MouseArea {
                         objectName: "engEntry"; anchors.fill: parent
                         onClicked: { verItem.taps++; tapReset.restart();
-                            if(verItem.taps>=5) { verItem.taps=0; tapReset.stop(); root.eng=true } }
+                            if(verItem.taps>=5) { verItem.taps=0; tapReset.stop(); root.showSettings=false; root.eng=true } }
                     }
                 }
+            }
             }
         }
 
@@ -369,24 +442,24 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             id: engPage
             objectName: "engPage"
             anchors.fill: parent
-            visible: (!!full || !nativeHost) && root.eng
-            Rectangle { anchors.fill: parent; color: "#07131d" }
-            Text {
+            visible: (!!full || !nativeHost) && root.eng && !root.showSettings
+            Rectangle { anchors.fill: parent; color: root.cBg }
+            Text { 
                 id: title
-                x: 28; y: 18; font.pixelSize: 30; color: "white"; text: "CarPlay+"
+                x: 28; y: 18; font.pixelSize: 30; color: root.cText; text: "CarPlay+"
             }
-            Text {
+            Text { 
                 id: engHead
                 objectName: "engBack"
                 anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
-                font.pixelSize: 21; color: "#9db6c4"
+                font.pixelSize: 21; color: root.cTert
                 text: (running===1 ? Math.floor(ms/1000)+" 秒" : versionText) + "  ·  退出工程模式 ›"
                 MouseArea { anchors.fill: parent; onClicked: { root.eng = false; root.engLogOpen = false } }
             }
-            Text {
+            Text { 
                 id: help
                 x: 28; anchors.top: title.bottom; anchors.topMargin: 8; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 22; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
+                wrapMode: Text.WordWrap; font.pixelSize: 22; color: running===3 || running===4 ? root.cAmber : root.cText
                 text: blue ? blueGuide : guide
             }
             Column {
@@ -396,21 +469,21 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     model: 9
                     Item {
                         width: parent.width; height: 42
-                        Rectangle { width: parent.width; height: 1; color: "#1d3444" }
-                        Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 23; color: "white"; text: rows[index][0] }
-                        Text {
+                        Rectangle { width: parent.width; height: 1; color: root.cDivider }
+                        Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 23; color: root.cText; text: rows[index][0] }
+                        Text { 
                             objectName: "row"+index
                             anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; font.pixelSize: 23
-                            color: ["#9db6c4","#44dec4","#ffca81"][rows[index][2]]; text: rows[index][1]
+                            color: [root.cTert, root.cAccent, root.cAmber][rows[index][2]]; text: rows[index][1]
                         }
                     }
                 }
             }
-            Text {
+            Text { 
                 id: autoNote
                 objectName: "autoNote"
                 x: 28; anchors.top: rowsCol.bottom; anchors.topMargin: 8; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 18; color: autoFailed ? "#ffca81" : "#9db6c4"
+                wrapMode: Text.WordWrap; font.pixelSize: 18; color: autoFailed ? root.cAmber : root.cTert
                 text: root.autoNoteText
             }
             Row {
@@ -418,29 +491,29 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 x: 28; anchors.top: autoNote.bottom; anchors.topMargin: 8; spacing: 12
                 Rectangle {
                     objectName: "autoSwitch"
-                    width: 214; height: 54; radius: 12; color: "#0f2431"; border.color: "#1e3e52"; border.width: 1
-                    Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 21; color: "white"; text: "随车启动" }
+                    width: 214; height: 54; radius: 12; color: root.cRowSel; border.color: root.cBorder; border.width: 1
+                    Text { x: 16; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 21; color: root.cText; text: "随车启动" }
                     Rectangle {
                         anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                        width: 64; height: 34; radius: 17; color: autoStart ? "#44dec4" : "#2b4352"
+                        width: 64; height: 34; radius: 17; color: autoStart ? root.cAccent : root.cSwitchOff
                         Rectangle { x: autoStart ? 33 : 3; y: 3; width: 28; height: 28; radius: 14; color: "white" }
                     }
                     MouseArea { anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
                 }
                 Rectangle {
                     objectName: "button4"
-                    width: 300; height: 54; radius: 12; color: copyTap.enabled ? "#c9b8ff" : "#2b4352"
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 19; color: copyTap.enabled ? "#07131d" : "#9db6c4"
+                    width: 300; height: 54; radius: 12; color: copyTap.enabled ? (root.darkMode ? "#c9b8ff" : "#0A84FF") : root.cSwitchOff
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 19; color: copyTap.enabled ? (root.darkMode ? "#000000" : "#FFFFFF") : root.cTert
                         text: root.libraryButtonText
                     }
                     MouseArea { id: copyTap; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1 && stickReady===1; onClicked: root.probe(6) }
                 }
                 Rectangle {
                     objectName: "musicButton"
-                    width: 164; height: 54; radius: 12; color: musicTap.pressed ? "#2b4352" : "#0f2431"; border.color: "#1e3e52"; border.width: 1
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 19; color: oldMusic ? "#ffca81" : "#77e4d3"
+                    width: 164; height: 54; radius: 12; color: musicTap.pressed ? root.cSwitchOff : root.cRowSel; border.color: root.cBorder; border.width: 1
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 19; color: oldMusic ? root.cAmber : root.cText
                         text: oldMusic ? "音乐：旧方式" : "音乐：媒体"
                     }
                     MouseArea { id: musicTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(oldMusic ? 9 : 10) }
@@ -448,65 +521,77 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             }
             Row {
                 id: extras2
-                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; spacing: 14
+                x: 28; anchors.top: extras.bottom; anchors.topMargin: 8; spacing: 10
                 Rectangle {
                     objectName: "carNormal"
-                    width: 300; height: 54; radius: 12
-                    color: carTap.pressed ? "#2b4352" : (root.carKnown ? "#123340" : "#0f2431")
-                    border.color: root.carKnown ? "#44dec4" : "#1e3e52"; border.width: 1
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 19
-                        color: root.carKnown ? "#77e4d3" : "#dcebf4"
+                    width: 230; height: 54; radius: 12
+                    color: carTap.pressed ? root.cSwitchOff : (root.carKnown ? root.cRowSel : root.cCard)
+                    border.color: root.carKnown ? root.cAccent : root.cBorder; border.width: 1
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 17
+                        color: root.cText
                         text: root.carKnown ? "已记录车况正常状态" : (root.carRecorded===2 ? "记录失败，请重试" : "记录车况正常状态")
                     }
                     MouseArea { id: carTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(11) }
                 }
                 Rectangle {
                     objectName: "aoaButton"
-                    width: 190; height: 54; radius: 12
-                    color: !aoaTap.enabled ? "#2b4352" : aoaTap.pressed ? "#2b4352" : (aoaState===1 ? "#123340" : "#0f2431")
-                    border.color: aoaState===1 ? "#44dec4" : "#1e3e52"; border.width: 1
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 19
-                        color: !aoaTap.enabled ? "#9db6c4" : (aoaState===1 ? "#77e4d3" : "#dcebf4")
-                        text: aoaState===1 ? "AOA 探测中…" : "AOA 探测"
+                    width: 150; height: 54; radius: 12
+                    color: !aoaTap.enabled ? root.cSwitchOff : aoaTap.pressed ? root.cSwitchOff : (aoaState===1 ? root.cRowSel : root.cCard)
+                    border.color: aoaState===1 ? root.cAccent : root.cBorder; border.width: 1
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 17
+                        color: !aoaTap.enabled ? root.cTert : root.cText
+                        text: aoaState===1 ? (root.aoaCarLife ? "CarLife 测试中…" : "AOA 探测中…") : "AOA 探测"
                     }
-                    MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: root.probe(12) }
+                    MouseArea { id: aoaTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: { root.aoaCarLife = false; root.probe(12) } }
+                }
+                Rectangle {
+                    objectName: "carlifeButton"
+                    width: 150; height: 54; radius: 12
+                    color: !clTap.enabled ? root.cSwitchOff : clTap.pressed ? root.cSwitchOff : (aoaState===1 && root.aoaCarLife ? root.cRowSel : root.cCard)
+                    border.color: aoaState===1 && root.aoaCarLife ? root.cAccent : root.cBorder; border.width: 1
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 17
+                        color: !clTap.enabled ? root.cTert : root.cText
+                        text: aoaState===1 && root.aoaCarLife ? "CarLife 测试中…" : "CarLife 测试"
+                    }
+                    MouseArea { id: clTap; anchors.fill: parent; enabled: libraries!==1 && aoaState!==1 && running!==1 && blue!==1; onClicked: { root.aoaCarLife = true; root.probe(22) } }
                 }
                 Rectangle {
                     objectName: "engLogButton"
-                    width: 166; height: 54; radius: 12
-                    color: logTap.pressed ? "#2b4352" : "#0f2431"
-                    border.color: "#44dec4"; border.width: 1
-                    Text { anchors.centerIn: parent; font.pixelSize: 19; color: "#77e4d3"; text: "实时日志 ›" }
+                    width: 130; height: 54; radius: 12
+                    color: logTap.pressed ? root.cSwitchOff : root.cRowSel
+                    border.color: root.cAccent; border.width: 1
+                    Text { anchors.centerIn: parent; font.pixelSize: 17; color: root.cText; text: "实时日志 ›" }
                     MouseArea { id: logTap; anchors.fill: parent; onClicked: root.engLogOpen = true }
                 }
             }
-            Text {
+            Text { 
                 id: carNormalNote
                 objectName: "carNormalNote"
                 x: 28; anchors.top: extras2.bottom; anchors.topMargin: 6; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 15; color: "#7f98a6"
+                wrapMode: Text.WordWrap; font.pixelSize: 15; color: root.cSub
                 text: root.carKnown ? "车况正常状态：已记录；之后门窗或胎压偏离时会标出。" : "车况正常状态：未记录。车辆通电、门窗全关且胎压正常时，点上方按钮记录一次。"
             }
-            Text {
+            Text { 
                 id: aoaNote
                 objectName: "aoaNote"
                 x: 28; anchors.top: carNormalNote.bottom; anchors.topMargin: 4; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 15; color: aoaState===3 ? "#ffca81" : "#7f98a6"
+                wrapMode: Text.WordWrap; font.pixelSize: 15; color: aoaState===3 ? root.cAmber : root.cSub
                 text: root.aoaNoteText
             }
-            Text {
+            Text { 
                 id: stickNote
                 objectName: "stickNote"
                 x: 28; anchors.top: aoaNote.bottom; anchors.topMargin: 4; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? "#77e4d3" : "#7f98a6"
+                wrapMode: Text.WordWrap; font.pixelSize: 15; color: stickReady ? root.cText : root.cSub
                 text: "存储：" + (stickReady ? ("已连 " + root.stickCount + " 个位置，保存时全部写入") : "无 U盘/MTP手机（切文件传输模式可直存手机）")
             }
-            Text {
+            Text { 
                 id: license
                 x: 28; anchors.top: stickNote.bottom; anchors.topMargin: 4; width: parent.width-56
-                wrapMode: Text.WordWrap; font.pixelSize: 16; color: "#7f98a6"
+                wrapMode: Text.WordWrap; font.pixelSize: 16; color: root.cSub
                 text: "基于 Lasse Heitgres 的 LIVI（https://github.com/f-io/LIVI），GPL-3.0，不提供任何担保。"
             }
             Row {
@@ -516,9 +601,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                     Rectangle {
                         objectName: "button"+index
                         width: (pane.width-92)/4; height: 78; radius: 12
-                        color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
-                        Text {
-                            anchors.centerIn: parent; font.pixelSize: index===1 ? 18 : 20; color: tap.enabled ? "#07131d" : "#9db6c4"
+                        color: !tap.enabled ? root.cSwitchOff : index===3 ? (root.darkMode ? "#8fc7ff" : "#B9E0FF") : index===2 ? (sure ? "#ff9b8a" : root.cTert) : index ? (root.darkMode ? "#ffe494" : "#FFE08A") : root.cAccent
+                        Text { 
+                            anchors.centerIn: parent; font.pixelSize: index===1 ? 18 : 20; color: tap.enabled ? "#1C1C1E" : root.cTert
                             text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
@@ -540,22 +625,22 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 z: 50
                 visible: root.engLogOpen
                 x: 0; y: 0; width: parent.width; height: 748
-                color: "#07131d"
-                Text { x: 24; y: 14; font.pixelSize: 26; color: "white"; text: "实时日志（车机内存直出）" }
+                color: root.cBg
+                Text { x: 24; y: 14; font.pixelSize: 26; color: root.cText; text: "实时日志（车机内存直出）" }
                 Rectangle {
                     objectName: "engLogBack"
                     anchors.right: parent.right; anchors.rightMargin: 20; y: 12; width: 150; height: 40; radius: 10
-                    color: "#123340"; border.color: "#1e3e52"; border.width: 1
-                    Text { anchors.centerIn: parent; font.pixelSize: 19; color: "#77e4d3"; text: "‹ 返回工程页" }
+                    color: root.cRowSel; border.color: root.cBorder; border.width: 1
+                    Text { anchors.centerIn: parent; font.pixelSize: 19; color: root.cText; text: "‹ 返回工程页" }
                     MouseArea { anchors.fill: parent; onClicked: root.engLogOpen = false }
                 }
-                Text {
+                Text { 
                     x: 24; y: 60; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 16
-                    color: stickCount ? "#77e4d3" : "#ffca81"
+                    color: stickCount ? root.cText : root.cAmber
                     text: stickCount ? ("存储：检测到 " + root.stickCount + " 个位置（U 盘 / MTP 手机），保存时全部写入各自的 SensusCarPlay 文件夹。") : "存储：未检测到手机 MTP / U盘。手机请切到「文件传输(MTP)」模式。"
                 }
                 Rectangle {
-                    x: 24; y: 108; width: parent.width-48; height: 492; radius: 10; color: "#0b1c28"; border.color: "#1e3e52"; border.width: 1
+                    x: 24; y: 108; width: parent.width-48; height: 492; radius: 10; color: root.cLogBg; border.color: root.cBorder; border.width: 1
                     Flickable {
                         id: logFlick
                         anchors.fill: parent; anchors.margins: 8
@@ -563,17 +648,17 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                         flickableDirection: Flickable.VerticalFlick
                         clip: true
                         onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
-                        Text {
+                        Text { 
                             id: logText
                             width: logFlick.width; wrapMode: Text.WrapAnywhere
-                            font.pixelSize: 15; color: "#c8e6df"
+                            font.pixelSize: 15; color: root.cLogText
                             text: root.logTail.length ? root.logTail : "（等待车机日志输出…）"
                         }
                     }
                 }
-                Text {
+                Text { 
                     x: 24; y: 608; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 16
-                    color: (root.exportState===3 || root.exportState===2) ? "#ffca81" : "#77e4d3"
+                    color: (root.exportState===3 || root.exportState===2) ? root.cAmber : root.cText
                     text: root.exportState===1 ? ("已写入 " + root.savedCount + " 个存储位置。手机「文件管理」进 SensusCarPlay 文件夹看最新 .txt。") :
                           root.exportState===2 ? "未找到可写存储：手机 USB 用途切到「文件传输/MTP」或插 U 盘后，再点下方保存。" :
                           root.exportState===3 ? "存储位置写入失败：请换 U 盘或重插手机后再试。" :
@@ -582,9 +667,9 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 Rectangle {
                     objectName: "engLogSave"
                     x: 24; y: 668; width: parent.width-48; height: 68; radius: 12
-                    color: saveLogTap.pressed ? "#2b4352" : "#44dec4"
-                    Text {
-                        anchors.centerIn: parent; font.pixelSize: 21; color: "#07131d"
+                    color: saveLogTap.pressed ? root.cSwitchOff : root.cAccent
+                    Text { 
+                        anchors.centerIn: parent; font.pixelSize: 21; color: "#000000"
                         text: stickCount ? ("立即保存日志（写入全部 " + root.stickCount + " 个位置）") : "立即保存日志（未检测到存储，点此检查）"
                     }
                     MouseArea { id: saveLogTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(2) }
@@ -592,11 +677,156 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             }
         }
 
+        // ======== 设置标签页（与主页同级；未连接时、或从 CarPlay 的 CarPlay+ 图标回到主界面后都可以进入） ========
+        Item {
+            id: settingsPage
+            objectName: "settingsPage"
+            anchors.fill: parent
+            visible: (!!full || !nativeHost) && !root.eng && root.showSettings
+            Text { 
+                id: setIntro
+                x: 48; y: 72; width: parent.width - 96
+                wrapMode: Text.WordWrap; font.pixelSize: 18; lineHeight: 1.2; color: root.cSub
+                text: "未连接 iPhone 时也可以调整。修改会保存在车机里。"
+            }
+            // 外观：浅色 / 深色 / 自适应（跟车灯）
+            Rectangle {
+                id: themeCard
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: setIntro.bottom; anchors.topMargin: 8
+                width: parent.width - 96; height: 102; radius: 22
+                color: root.cCard; border.color: root.cBorder; border.width: 1
+                Text { x: 24; y: 10; font.pixelSize: 20; font.bold: true; color: root.cSub; text: "外观" }
+                Rectangle {
+                    id: themeSeg
+                    x: 24; y: 40; width: parent.width - 48; height: 50; radius: 15
+                    color: root.cSegTrack; border.color: root.cBorder; border.width: 1
+                    Row {
+                        anchors.fill: parent; anchors.margins: 3; spacing: 3
+                        Repeater {
+                            model: ["浅色", "深色", "自适应"]
+                            Rectangle {
+                                objectName: "themeOption" + index
+                                width: (themeSeg.width - 12) / 3; height: parent.height - 6
+                                radius: 12
+                                color: root.theme === index ? root.cSegSel : "transparent"
+                                Text { anchors.centerIn: parent; font.pixelSize: 20; font.bold: root.theme === index; color: root.theme === index ? root.cText : root.cTert; text: modelData }
+                                MouseArea { anchors.fill: parent; onClicked: root.probe(19 + index) }
+                            }
+                        }
+                    }
+                }
+            }
+            // 仪表显示：导航卡片块、到达剩余时间
+            Rectangle {
+                id: dashCard
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: themeCard.bottom; anchors.topMargin: 8
+                width: parent.width - 96; height: 218; radius: 22
+                color: root.cCard; border.color: root.cBorder; border.width: 1
+                Text { x: 24; y: 10; font.pixelSize: 20; font.bold: true; color: root.cSub; text: "仪表显示" }
+                Item {
+                    x: 24; y: 42; width: parent.width - 48; height: 84
+                    Text { id: navCardLabel; font.pixelSize: 25; color: root.cText; text: "导航卡片块" }
+                    Text { 
+                        anchors.top: navCardLabel.bottom; anchors.topMargin: 4; width: parent.width - 100
+                        wrapMode: Text.WordWrap; font.pixelSize: 16; lineHeight: 1.15; color: root.cSub
+                        text: root.navCard ? "显示：仪表可能画出转向提示卡片；地图画不出来时会回退到带卡片的整屏视图。" : "已去掉：仪表只显示地图，不再出现转向提示卡片。"
+                    }
+                    Rectangle {
+                        objectName: "navCardSwitch"
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.topMargin: 4
+                        width: 72; height: 38; radius: 19
+                        color: root.navCard ? root.cGreen : root.cSwitchOff
+                        Rectangle { x: root.navCard ? 37 : 3; y: 3; width: 32; height: 32; radius: 16; color: "white" }
+                        MouseArea { anchors.fill: parent; onClicked: root.probe(13) }
+                    }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.cDivider }
+                }
+                Item {
+                    x: 24; y: 130; width: parent.width - 48; height: 84
+                    Text { id: etaLabel; font.pixelSize: 25; color: root.cText; text: "到达剩余时间" }
+                    Text { 
+                        anchors.top: etaLabel.bottom; anchors.topMargin: 4; width: parent.width - 100
+                        wrapMode: Text.WordWrap; font.pixelSize: 16; lineHeight: 1.15; color: root.cSub
+                        text: root.showEta ? "显示：仪表地图会带上预计到达时间。" : "已关闭：仪表地图不显示预计到达时间。"
+                    }
+                    Rectangle {
+                        objectName: "etaSwitch"
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.topMargin: 4
+                        width: 72; height: 38; radius: 19
+                        color: root.showEta ? root.cGreen : root.cSwitchOff
+                        Rectangle { x: root.showEta ? 37 : 3; y: 3; width: 32; height: 32; radius: 16; color: "white" }
+                        MouseArea { anchors.fill: parent; onClicked: root.probe(14) }
+                    }
+                }
+            }
+            // 中控声音：CarPlay 声音走哪个输出
+            Rectangle {
+                id: soundCard
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: dashCard.bottom; anchors.topMargin: 8
+                width: parent.width - 96; height: 272; radius: 22
+                color: root.cCard; border.color: root.cBorder; border.width: 1
+                Text { x: 24; y: 10; font.pixelSize: 20; font.bold: true; color: root.cSub; text: "CarPlay 声音输出" }
+                Column {
+                    x: 24; y: 44; width: parent.width - 48; spacing: 6
+                    Repeater {
+                        model: 3
+                        Rectangle {
+                            objectName: "audioRoute" + index
+                            width: parent.width; height: 68; radius: 14
+                            color: root.audioRoute === index ? root.cRowSel : root.cCard
+                            border.color: root.audioRoute === index ? root.cAccent : root.cBorder; border.width: 1
+                            Rectangle {
+                                x: 18; anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 26; radius: 13; color: "transparent"
+                                border.color: root.audioRoute === index ? root.cAccent : root.cTert; border.width: 2
+                                Rectangle { anchors.centerIn: parent; visible: root.audioRoute === index; width: 12; height: 12; radius: 6; color: "#0A84FF" }
+                            }
+                            Text { 
+                                x: 58; y: 7; font.pixelSize: 22
+                                color: root.cText
+                                text: index === 0 ? "原车导航音频" : index === 1 ? "媒体音频" : "语音助手音频"
+                            }
+                            Text { 
+                                x: 58; y: 37; width: parent.width - 82; font.pixelSize: 15; color: root.cSub
+                                elide: Text.ElideRight
+                                text: index === 1 ? "作为媒体声音播放，走媒体音频通道（默认）。" :
+                                      index === 0 ? "走原车的导航通道（RG Output），即旧版本的播放方式。" :
+                                      "走语音助手通道（Voice Output）。"
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: root.probe(15 + index) }
+                        }
+                    }
+                }
+            }
+            Text { 
+                id: setNote
+                x: 48; anchors.top: soundCard.bottom; anchors.topMargin: 8; width: parent.width - 96
+                wrapMode: Text.WordWrap; font.pixelSize: 16; lineHeight: 1.2; color: root.cSub
+                text: "仪表选项在连接中修改后会立即重新请求一次；若当前 CarPlay 画面没有变化，重新连接一次即可。声音输出在下次播放声音时生效。"
+            }
+            Rectangle {
+                objectName: "settingsDisconnect"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 24
+                width: 260; height: 64; radius: 20
+                visible: root.running === 1 && root.blue !== 1
+                color: discTap.pressed ? root.cSwitchOff : root.cPanel
+                border.color: root.cBorder; border.width: 2
+                Text { 
+                    anchors.centerIn: parent; font.pixelSize: 24; color: root.cText; text: "断开 CarPlay"
+                }
+                MouseArea { id: discTap; anchors.fill: parent; onClicked: root.probe(3) }
+            }
+        }
+
         // The host draws the phone's picture over this, whole screen only.
         Rectangle {
             objectName: "carplay"
-            anchors.fill: parent; visible: !!playing && !!full; color: "black"
-            Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "等待画面" }
+            anchors.fill: parent; visible: !!playing && !!full && !root.appHome && !root.showSettings; color: "black"
+            Text { anchors.centerIn: parent; font.pixelSize: 26; color: root.cTert; text: "等待画面" }
             // As Qt 5.1 has it. It says nothing of a finger that leaves while there are more than maximumTouchPoints,
             // so all of them are let in and the third is left out here.
             MultiPointTouchArea {
@@ -640,10 +870,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
             objectName: "tileSurface"
             anchors.fill: parent; radius: 22
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#10283A" }
-                GradientStop { position: 1.0; color: "#0A1A27" }
+                GradientStop { position: 0.0; color: root.darkMode ? "#10283A" : "#FFFFFF" }
+                GradientStop { position: 1.0; color: root.darkMode ? "#0A1A27" : "#F2F2F7" }
             }
-            border.color: "#1E3E52"; border.width: 2
+            border.color: root.cBorder; border.width: 2
             clip: true
             Image {
                 objectName: "tileIcon"
@@ -651,23 +881,23 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA 探测：请先断�
                 visible: root.banner < 1
                 x: 56; y: 42; width: 84; height: 84; sourceSize: Qt.size(84, 84); smooth: true
             }
-            Rectangle { visible: root.banner < 1; x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFC46B" : "#6FE38F" }
-            Text {
+            Rectangle { visible: root.banner < 1; x: 152; y: 48; width: 12; height: 12; radius: 6; color: tileBad ? "#FFD60A" : "#30D158" }
+            Text { 
                 visible: root.banner < 1
-                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: "#FFFFFF"; text: "CarPlay+"
+                x: 172; y: 24; font.pixelSize: 34; font.bold: true; color: root.cText; text: "CarPlay+"
             }
-            Text {
-                x: 154; y: root.banner > 0 ? 28 : 88; font.pixelSize: 24; color: tileBad ? "#FFA08C" : "#63D97E"; text: tileStatus
+            Text { 
+                x: 154; y: root.banner > 0 ? 28 : 88; font.pixelSize: 24; color: tileBad ? root.cRed : root.cAccent; text: tileStatus
             }
-            Text {
-                x: 56; y: root.banner > 0 ? 72 : 152; width: parent.width - 112; font.pixelSize: 24; color: "#B9CAD6"
+            Text { 
+                x: 56; y: root.banner > 0 ? 72 : 152; width: parent.width - 112; font.pixelSize: 24; color: root.cBody
                 elide: Text.ElideRight; text: tileDesc
             }
             Rectangle {
                 objectName: "tileOpen"
-                x: 40; y: parent.height - 98; width: parent.width - 80; height: 64; radius: 16; color: "#63D97E"
-                Text {
-                    anchors.centerIn: parent; font.pixelSize: 26; font.bold: true; color: "#04121C"; text: tileButton
+                x: 40; y: parent.height - 98; width: parent.width - 80; height: 64; radius: 16; color: "#0A84FF"
+                Text { 
+                    anchors.centerIn: parent; font.pixelSize: 26; font.bold: true; color: "#FFFFFF"; text: tileButton
                 }
             }
         }

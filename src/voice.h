@@ -247,13 +247,16 @@ static int notChosen(unsigned now,unsigned at) {
 static void askBack() { ihu_log(L"[lent] the radio has given the sound to source %x by itself: it is asked back",area->source&255); __atomic_store_n(&area->regain,area->regain+1,__ATOMIC_RELEASE); }
 // Music on the output for media, as the radio's own CarPlay plays it: DiPOAdapter.dll takes "Compress Audio Output" for music and "RG Output",
 // the one for directions, for short sounds only. The radio is asked for nothing but CarPlay as its source (route.h).
-// old: the driver wants the way before 1.0.7. mediaBad: the output took nothing although CarPlay was the source
+// route: which of the radio's outputs the CarPlay sound goes to (the settings page chooses it):
+// RouteNav: the original navigation output (before 1.0.7); RouteMedia: media audio; RouteVoice: the assistant's output.
+// mediaBad: the output for media took nothing although CarPlay was the source
 enum : unsigned { SourceMost=2000 };
-static volatile bool old;
+enum AudioRoute { RouteNav=0, RouteMedia=1, RouteVoice=2 };
+static volatile int route=RouteMedia;
 static bool mediaBad;
 static bool carPlays() { return (area->source&255)==0x5d; }
 static bool mediaReady(unsigned turn) {
-    if(old || mediaBad || !area->routed) return false;
+    if(route!=RouteMedia || mediaBad || !area->routed) return false;
     for(const unsigned t=GetTickCount();!carPlays();Sleep(20)) { look(); if(since(GetTickCount(),t)>(int)SourceMost || turnSeen!=turn || !area->sound[0].on || !area->routed) return false; }
     return true;
 }
@@ -272,9 +275,9 @@ static bool playLent() {
     if(turnSeen!=turn || (s.kind==1 && !s.on)) return true;      // it is over, or the next one has come, while we waited
     if(!media && !lent::start(kind)) return false;
     const unsigned second=media || s.call ? named(L"RG Output") : output,began=GetTickCount();
-    unsigned d=media ? output : named(s.call ? L"Voice Output" : L"RG Output"),heard=lent::answers,source=area->source;
+    unsigned d=media ? output : named(s.call || route==RouteVoice ? L"Voice Output" : L"RG Output"),heard=lent::answers,source=area->source;
     if(d==~0u) d=device(4);
-    if(s.kind==1) ihu_log(L"[lent] music goes to the output for %s",media ? L"media" : L"short sounds");
+    if(s.kind==1) ihu_log(L"[lent] music goes to the output for %s",media ? L"media" : route==RouteVoice ? L"the assistant" : L"short sounds");
     bool stuck=false,arrived=(source&255)==0x5d;          // the radio's source is CarPlay
     unsigned changed=0,backAt=0;                          // when it went to another one; when it was asked back
     const Format tries[]={{1,(WORD)s.channels,s.rate,s.rate*s.channels*2,(WORD)(s.channels*2),16,0},{1,2,48000,192000,4,16,0},{1,2,44100,176400,4,16,0}};

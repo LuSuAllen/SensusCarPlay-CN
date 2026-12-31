@@ -7,3 +7,4 @@ Checksum of the radio's DiPO.exe from Sensus-CarPlay-Core by nis057489.
 Cryptography: BearSSL by Thomas Pornin, MIT (LICENSE-bearssl.txt). Ed25519 after TweetNaCl, public domain.
 Source: https://github.com/klusekP/SensusCarPlay-Source
 Car status API names, structure layout and the normal-state idea (src/car.h) from Lysview by shrimpwoo (https://github.com/shrimpwoo/lysviewv2.1), GPL-3.0.
+CarLife USB protocol (AOA accessory mode, CarLife 4.1 encrypted and 3.0 plaintext handshakes, framing, RSA public key) after the GPL-3.0 research in fython/wheelplay's CARLIFE_USB notes and SensusAndroidAutoPlus by aaayd/flyhunterl. The implementation in src/carlife.h is ours; no CarLife or Android Auto code is copied.

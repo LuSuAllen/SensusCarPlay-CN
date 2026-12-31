@@ -1,6 +1,6 @@
 # SensusCarPlay
 
-An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre screen and a separate map on the driver display. Package 0x000000E9. This is an unofficial project, not affiliated with Volvo or Apple, and you use it at your own risk. **Working in the car: the picture on the centre screen and touch, the map with route information on the driver display without flicker, music, Siri and phone calls.** In Homebrew, add `klusekP/SensusCarPlay`.
+An independent CarPlay receiver for Volvo Sensus IHU 3.2: CarPlay on the centre screen and a separate map on the driver display. Package 0x000000EA (CN fork's own id, so it can be installed alongside upstream 0x000000E9). This is an unofficial project, not affiliated with Volvo or Apple, and you use it at your own risk. **Working in the car: the picture on the centre screen and touch, the map with route information on the driver display without flicker, music, Siri and phone calls.** In Homebrew, add `klusekP/SensusCarPlay`.
 
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
@@ -15,6 +15,37 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 5. 此时再插上 iPhone。
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
+
+## 1.0.26-beta-cn — Experimental: CarLife over USB for Android phones
+
+**Experimental build. The CarLife path has not been tested in a car yet.** The CarPlay behaviour is unchanged from 1.0.25-beta-cn-fix.
+
+- The engineering page now has two Android phone USB tests that use the car's own `aoap.dll` (`AOA1:`) to put the phone into USB accessory mode (the same idea as SensusAndroidAutoPlus):
+  - **AOA probe** is the existing passive listener (it records raw data to `aoaprobe.txt`).
+  - **CarLife probe** speaks the CarLife USB protocol after switching to accessory mode: outer frames, the CarLife 4.1 handshake with an RSA-2048 seed and AES-128/256-ECB, the 3.0 plaintext handshake, touch/key/heartbeat packet builders, and media decryption. Logs go to `data/aoaprobe.txt` and the usual report.
+- The protocol implementation lives in `src/carlife.h` (BearSSL) and is covered by `tests/carlife.cpp`; the PC-side stage-0 reference remains `tools/carlife_probe/probe_carlife_usb.py`. The in-car version still needs a real Android phone (CarWith in CarLife-compatible mode or Baidu CarLife) to validate the handshake.
+- Keeps every 1.0.25-beta-cn-fix change: the Chinese font-box fix (no `font.family` in QML), the modern minimal Apple-like UI with Home / Settings tabs, and the settings page (instrument navigation card block, ETA, CarPlay sound output, Light / Dark / Auto theme).
+- App version `69` / `1.0.26-beta-cn`; `31667039` software version letter `DF`; no new cold-start package. Log upload over the network is not included yet.
+
+## 1.0.25-beta-cn-fix — Fix: Chinese UI text rendered as boxes in 1.0.25
+
+Fixes the regression in 1.0.25 where all Chinese UI text showed as boxes (□) on the car unit. The 1.0.25 redesign had set `font.family: "Microsoft YaHei"` on the QML text items; Windows CE on the IHU has no such font, and only the system default font has Chinese glyphs. The font family is now left unset again, exactly as in the working 1.0.24 build, and the contributor guide now forbids setting `font.family` in QML.
+
+- Contains every 1.0.25 change: modern, minimal Apple-like UI with a top **Home / Settings** tab switch; the settings page (openable before iPhone connection and from CarPlay after returning to the app via the CarPlay+ home icon); instrument display options (navigation card block, ETA); CarPlay sound output (car navigation audio / media audio (default) / voice assistant audio); appearance Light / Dark / Auto (Auto follows the car headlights via `AppSettingLib` `GetNightMode`; Dark is the default).
+- Keeps the 1.0.24 live logs / MTP log export and the 1.0.23 navigation/ducking behaviour.
+- App version `68` / `1.0.25-beta-cn-fix`; `31667039` software version letter `DE`; no new cold-start package. Log upload over the network is not included yet.
+
+## 1.0.25-beta-cn — Settings page, light/dark themes and a modern UI
+
+Adds a settings page and a refreshed, minimal interface; keeps the 1.0.24 live logs and the 1.0.23 navigation/ducking behaviour.
+
+- The UI now has a top **Home / Settings** tab switch and a modern, Apple-like look. Settings can be opened before an iPhone is connected, and from CarPlay the CarPlay+ home icon returns to the app's main screen where Settings is available.
+- New settings, all persisted on the unit and kept when clearing data:
+  - Instrument display: navigation card block on/off; remaining arrival time (ETA) on the map on/off.
+  - CarPlay sound output: the car's navigation audio path (`RG Output`), media audio (default) or the voice assistant path (`Voice Output`).
+  - Appearance: Light, Dark, or Auto. Auto follows the car headlights through `AppSettingLib` `GetNightMode` (lights on -> dark, lights off -> light). Dark is the default.
+- Defaults match the previous behaviour (navigation card on, ETA on, media audio, dark theme). Changes take effect on the next audio playback; instrument display options re-request the cluster UI immediately when connected.
+- App version `67` / `1.0.25-beta-cn`; `31667039` software version letter `DD`; no new cold-start package. Log upload over the network is not included yet.
 
 ## 1.0.24-beta-cn-logtest — Test build: on-screen live logs and log export to MTP phones
 
