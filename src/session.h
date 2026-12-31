@@ -494,6 +494,7 @@ static void fingers() {
 static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2],zoomSeen,urlSeen;
 static char mapUrlSeen[160];
 static bool mapJustAsked;
+static bool sameUrl(const char *a,const char *b) { unsigned i=0; while(a[i] && a[i]==b[i]) ++i; return a[i]==b[i]; }
 static void askMap() {
     w.clear();
     Node *p=w.dict();
@@ -939,7 +940,7 @@ static void step(unsigned ms) {
         ihu_log(L"[events] the dashboard settings changed: asking again");
         mapTries=0; mapAsked=0;
         cluster::read();
-        if(cluster::now[cluster::Zoom]!=zoomSeen || !urlSeen || strcmp(cluster::url(),mapUrlSeen)) {
+        if(cluster::now[cluster::Zoom]!=zoomSeen || !urlSeen || !sameUrl(cluster::url(),mapUrlSeen)) {
             zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
             const char *u=cluster::url(); unsigned n=0; while(u[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=u[n]; ++n; } mapUrlSeen[n]=0;
             cluster::restart();
@@ -951,7 +952,7 @@ static void step(unsigned ms) {
     if(events.line!=None && status->now) {
         cluster::read();
         const char *u=cluster::url();
-        if(cluster::now[cluster::Zoom]!=zoomSeen || strcmp(u,mapUrlSeen)) {
+        if(cluster::now[cluster::Zoom]!=zoomSeen || !sameUrl(u,mapUrlSeen)) {
             zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
             unsigned n=0; const char *from=u; while(from[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=from[n]; ++n; } mapUrlSeen[n]=0;
             cluster::restart();
