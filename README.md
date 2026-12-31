@@ -183,7 +183,7 @@ bash tests/run.sh
 
 ## 参与改进（欢迎车友/朋友一起动手）
 
-这个项目不少改动都借助了 AI。如果你或身边懂一点编程的朋友愿意帮忙修 Bug、补功能、验证新车型、整理文档，不需要车在身边，也不一定要自己写代码：把提示词整篇复制给 Codex / ChatGPT / Claude Code 等 AI 编程 Agent，它会按仓库规范在**同一个仓库里优先开一个新分支**（用你的名字或要修的 bug/功能命名），复现问题、改代码、跑本地验证，然后帮你提交 Pull Request（PR）。
+这个项目不少改动都借助了 AI。如果你或身边懂一点编程的朋友愿意帮忙修 Bug、补功能、验证新车型、整理文档，不需要车在身边，也不一定要自己写代码：把提示词整篇复制给 Codex / ChatGPT / Claude Code 等 AI 编程 Agent，它会按仓库规范在**同一个仓库里从最新 `main` 开一个 `feature/` 新分支**（分支名带你的名字或要修的 bug/功能，例如 `feature/alice-fix-xxx`），复现问题、改代码、跑本地验证，然后帮你提交 Pull Request（PR）。
 
 **完整提示词：** [docs/ai-contributor-prompt.md](docs/ai-contributor-prompt.md)（打开后整篇复制，最后一节填上要修的问题或要做的功能）
 
@@ -196,9 +196,16 @@ bash tests/run.sh
 **流程：**
 
 1. AI 按提示词在仓库里复现、修改并本地验证，给出验证证据；
-2. **不需要 Fork，直接在同一个仓库工作**：AI 会从最新的 `main` 开一个新分支，分支名用**你的名字**或**要修的 bug/功能**命名（例如 `alice/fix-xxx`、`bob/feature-xxx`），把改动推送到这个分支；不要直接推 `main`（如果还没有推送权限，可以先在 Issue 里说一声，由 LuSuAllen 把你加为仓库协作者）；
-3. 在 GitHub 上从你的分支向 `LuSuAllen/SensusCarPlay-CN` 的 `main` 提交 PR，写清问题、改法、测试输出和是否上过真车；
-4. **我同意后才会合入 `main`**：由 LuSuAllen 审核 PR；审核通过后，维护者会在发布新版本号时把这些修改并入 `main`。合并只看代码、验证证据和风险，不看关系；有价值的修改都会保留贡献者署名和感谢，合并后你的分支可以删除。
+2. **不需要 Fork，直接在同一个仓库工作**：新功能或重点修复从最新的 `main` 开一个以 `feature/` 开头的新分支（例如 `feature/alice-fix-xxx`、`feature/nav-ui`），把改动推送到这个分支；不要直接推 `main`（如果还没有推送权限，可以先在 Issue 里说一声，由 LuSuAllen 把你加为仓库协作者）；
+3. 在 GitHub 上从你的 `feature/` 分支向 `LuSuAllen/SensusCarPlay-CN` 的 `main` 提交 PR，写清问题、改法、测试输出和是否上过真车；
+4. **测试通过并审核后才合入 `main`**：由 LuSuAllen 审核并在测试通过后把修改并入 `main`。合并只看代码、验证证据和风险，不看关系；有价值的修改都会保留贡献者署名和感谢，合并后你的分支可以删除。
+
+**分支与版本后缀约定（外部贡献者和 AI Agent 同样遵守）：**
+
+* 新功能或重点修复统一在新开的 `feature/` 分支开发、推送并提 PR；`main` 始终保持可用的稳定版本，不直接向 `main` 提交功能分支的改动；
+* `feature/` 分支上打出的测试包，版本名必须带 `alpha` 或 `beta` 后缀（CN 包沿用 `-alpha-cn` / `-beta-cn`，例如 `1.0.31-beta-cn`），不能伪装成稳定版；
+* 合并后的 `main` 稳定包去掉 alpha 后缀：正式包只用版本号（例如 `1.0.31`）；若仍在 beta 验收期，可保留 `-beta-cn`，但不要再带 `alpha`；
+* 版本号、`app.conf`、`spappstore.json`、安装包和发布资产由维护者在合并/发布时统一修改，普通贡献者不要自行修改（除非任务明确要求）。
 
 **审核时重点看：**
 

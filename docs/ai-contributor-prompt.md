@@ -32,7 +32,8 @@
   git fetch origin
   ```
   此约定下：`origin` = CN 主仓库（同一个仓库），`source` = klusekP 原始上游。不要 Fork。
-- **优先开新分支**：每次任务都从最新的 `main` 在同一个主仓库里开一个新分支，分支名以**你的名字**或**要修的 bug/功能**命名，例如 `<你的用户名>/fix-<问题>`、`<你的用户名>/feature-<功能>`（也可用 `fix/...`、`feat/...`、`docs/...`，多人协作建议带名字避免撞名）。改动只推送到这个分支，然后从该分支向 `main` 提交 PR；**只有维护者同意后，才会在发布新版本号时把修改并入 `main`**。不要直接推 `main`。
+- **优先开新 `feature/` 分支**：每次新功能或重点修复都从最新的 `main` 在同一个主仓库里开一个新分支，分支名必须以 `feature/` 开头，例如 `feature/nav-ui`、`feature/alice-fix-wheel-siri`（外部贡献者建议带名字避免撞名）；纯文档或小维护可用 `docs/...`。改动只推送到这个分支，然后从该分支向 `main` 提交 PR；**测试通过并经维护者审核后才合并 `main`**，不要直接推 `main`。
+- **分支与版本后缀**：`feature/` 分支上打出的测试包，`VersionName` 必须带 `alpha` 或 `beta` 后缀（CN 包沿用 `-alpha-cn` / `-beta-cn`，例如 `1.0.31-beta-cn`），不能伪装成稳定版。合并进 `main` 后的稳定包去掉 alpha 后缀：正式稳定包只保留版本号（如 `1.0.31`）；若仍在 beta 验收期可保留 `-beta-cn`，但不再出现 `alpha`。版本号、`app.conf`、`spappstore.json`、安装包、tag 和 Release 由维护者统一修改/发布，普通贡献者和外部车友的 AI Agent 不要自行改动。
 
 ## 3. 环境搭建（无需真车）
 
@@ -96,12 +97,12 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 ## 4. 修改规范与安全红线
 
 1. **最小改动**：一个 PR 解决一个明确问题；不顺手重构无关文件、不对整文件做格式化、不引入不必要依赖。
-2. **分支工作流**：在同一个主仓库里从最新 `main` 开新分支，分支名以你的名字或要修的 bug/功能命名，例如 `<你的用户名>/fix-<问题>`、`<你的用户名>/feature-<功能>`，或 `fix/<issue号或短描述>`、`feat/<...>`、`docs/<...>`、`chore/<...>`、`integrate/<...>`。例如：
+2. **分支工作流**：在同一个主仓库里从最新 `main` 开新分支；新功能或重点修复统一用 `feature/` 前缀（例如 `feature/<主题>` 或 `feature/<你的用户名>-<主题>`），纯文档/小维护可用 `docs/<...>`，合并上游用 `integrate/<...>`。例如：
    ```bash
    git fetch origin
-   git switch -c alice/fix-123-wheel-siri-longpress origin/main
+   git switch -c feature/alice-fix-123-wheel-siri-longpress origin/main
    ```
-   提交前可 `git rebase origin/main`（只能对自己的分支使用 `--force-with-lease`）。
+   `feature/` 分支上打包/发测试版本时，`VersionName` 必须带 `-alpha-cn` 或 `-beta-cn` 后缀（如 `1.0.31-beta-cn`）。提交前可 `git rebase origin/main`（只能对自己的分支使用 `--force-with-lease`）。
 3. **提交信息**：说明“改了什么 + 为什么”，中文或英文均可；参考仓库风格：`车况：平均/瞬时油耗改读 AppSettingLib`、`1.0.15-beta: the app opens again on Qt 5.1...`、`1.0.24-beta-cn: <摘要>`（带版本号的提交由维护者决定）。不要把版本号混进普通功能 PR，除非任务或维护者明确要求。
 4. **代码约束**：
    - C++ 目标是 Windows CE 7 + 车机 Qt 5.1.1，必须兼容 ARM Cortex-A9（无整数除法指令等）；沿用现有写法与已有第三方库（如 `third_party/BearSSL`），不要引入新依赖；确保 `python build.py`（ziglang 交叉编译）和 `tests/build-host.sh`（clang++ `-std=c++17`）都能过。
@@ -119,7 +120,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 
 ## 5. GitHub 标准开发流程（必须遵守）
 
-1. 确认任务对应 issue 或委托说明；在同一个主仓库里从最新 `main` 开新分支（不要 Fork），并把改动推送到该分支。
+1. 确认任务对应 issue 或委托说明；在同一个主仓库里从最新 `main` 开新分支（新功能或重点修复必须用 `feature/` 前缀；不要 Fork），并把改动推送到该分支。
 2. 小步实现、小步提交；每个检查点在本地实际运行。
 3. **交付前实际执行的验证**（按改动类型选择，未执行的要明确写“未运行/原因”）：
    - 仅文档：`git diff --check`，检查术语与版本号一致。
@@ -142,6 +143,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
    - 若使用 AI 协助：按维护者要求注明 `AI-assisted`，但代码正确性与验证责任由提交者承担
 5. **评审与合并**：等待维护者审核（主仓库由 LuSuAllen 维护；`.github/CODEOWNERS` 中原上游为 @klusekP），逐条回应意见并推修复。注意本仓库 `.github/workflows/build.yml` 在推送到 main/tag 或手动触发时才打包，**不一定对每个 PR 自动运行检查**，所以 PR 必须附本地实际运行的验证证据（或说明未运行原因）；不要依赖 CI 代替本地验证。**合并、打 tag、发布新版本号由维护者进行**：维护者同意 PR 后，会在发布新版本时把修改并入 `main`；普通贡献者不要自己合并或发布。合并后删除自己的分支。
 6. **发布流程（仅维护者，贡献者了解即可）**：升 `app.conf` 的 `Version`（整数 +1）和 `VersionName`；同步 `src/receiver.cpp`、`src/bluetooth.cpp`、`qml/main.qml` 中的版本串（QML 中 `-` 写成空格）；`README.homebrew.md` 新增 `## <版本> • <标题>` 英文段落，`README.md` 加中文变更说明；修改 `tools/vbf-version.conf` 的 `31667039` 软件版本字母；运行 `python tools/release.py check`；`python build.py`；用 SPAppstore 的 `deploy-vbf.py` 生成 VBF 并用 `python tools/verify_vbf.py <vbf> --app-version <Version>` 校验；合并后由 GitHub Actions 构建并同步 Gitee Release（依赖 `GITEE_TOKEN` secret）。普通贡献者不要改动版本号与发布资产。
+7. **分支/版本后缀与合并门槛（外部车友及其 AI Agent 同样适用）**：`feature/` 分支的测试包必须带 `-alpha-cn` 或 `-beta-cn` 后缀；本地验证通过后推送分支并提交 PR，由维护者审核、测试通过后才合并 `main`；`main` 是稳定分支，合并后的稳定包去掉 alpha 后缀（只用版本号，或 beta 验收期保留 `-beta-cn`）。贡献者/外部 Agent 不要自行修改 `VersionName` 为无后缀的稳定版，也不要自行打 tag、创建 Release 或改 `packages/`。
 
 ## 6. 给 AI Agent 的工作方式（强制）
 
@@ -149,7 +151,7 @@ PYTHON=$PWD/.venv-dev/bin/python bash tests/run.sh
 - **工作循环**：读题与复现 → 定位根因/读源码 → 最小方案 → 实施 → 跑匹配验证 → 自审 `git diff`（边界、回归、Qt 5.1.1、安全、无关改动）→ 汇报。失败时换本质不同的排查思路并查阅文档/源码，不重复同一尝试。
 - **保护工作区**：改动前先看 `git status`；不使用 `git reset --hard`、`git clean -fd`、强推共享分支、删除未跟踪文件等破坏性操作。
 - **发布/打包/push 前清理 worktree**：先运行 `git worktree list` 和 `git branch -vv` 检查本地工作区附近有没有其他分支 worktree；需要进入本次发布的先合入 `main`，随后删除对应 worktree（`git worktree remove <路径>`）和本地分支，确保只剩 `main` 工作区。尚未合入或仍在进行中的 worktree 不要擅自删除，先向用户确认。
-- **权限边界**：未经授权不得发布、打 tag、改 main、改 CI/校验规则、刷真车、上传车机数据、购买/付费/消费积分；可以克隆、在同一个主仓库里建新分支、改代码、跑本地测试、提交到自己的分支、开 PR、在 issue 评论。网络受限时先使用本机已有依赖/缓存或告知用户，不要卡住不动。
+- **权限边界**：未经授权不得发布、打 tag、改 main、改 CI/校验规则、刷真车、上传车机数据、购买/付费/消费积分；可以克隆、在同一个主仓库里建 `feature/` 分支、改代码、跑本地测试、提交到自己的分支、开 PR、在 issue 评论。外部车友的 AI Agent 也必须遵守同一流程：从最新 `main` 开 `feature/` 分支、测试通过后提 PR、维护者合并 `main`；feature 分支包带 `alpha`/`beta` 后缀，main 稳定包去掉 alpha 后缀。网络受限时先使用本机已有依赖/缓存或告知用户，不要卡住不动。
 - **双 Agent 交叉审查（可选，用于分摊算力）**：如需第二个模型/Agent 自检，让它只读你的 diff 与改动文件、独立列出 P0/P1 风险与复现命令；它不能代替维护者批准合并，也不能修改你的测试来放行。
 - **汇报格式**：①结论摘要 ②改动文件与关键 diff ③实际运行的命令及结果（输出摘要/截图路径）④未验证项、风险与假设 ⑤下一步/PR 链接。禁止没有证据的“已完成/已修复/应该没问题”。
 - 不确定的需求或高风险方向：给出具体选项和推荐，等确认；普通细节按仓库惯例做合理假设并在 PR 写明。
