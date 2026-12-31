@@ -155,6 +155,12 @@ root.setProperty('libraries', 0); QTest.qWait(20)
 calls.clear(); press('carNormal'); assert calls == [11], calls
 root.setProperty('carKnown', 0); QTest.qWait(20)
 assert find(root, 'carNormalNote').property('text')
+assert find(root, 'tileSwitch').isVisible()
+root.setProperty('resizeEnabled', 0); QTest.qWait(20)
+calls.clear(); press('tileSwitch'); assert calls == [13], calls
+root.setProperty('resizeEnabled', 1); QTest.qWait(20)
+calls.clear(); press('tileSwitch'); assert calls == [14], calls
+root.setProperty('resizeEnabled', 0); QTest.qWait(20)
 calls.clear(); press('aoaButton'); assert calls == [12], calls
 for sts, stg in ((1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 5), (3, 5), (0, 0)):
     root.setProperty('aoaState', sts); root.setProperty('aoaStage', stg); QTest.qWait(20)
@@ -168,26 +174,26 @@ root.setProperty('aoaState', 0); QTest.qWait(20)
 # AOA probe does not need a stick: the report stays on the unit until a stick is fitted.
 root.setProperty('aoaState', 0); root.setProperty('aoaStage', 0); root.setProperty('exported', 0)
 root.setProperty('stickReady', 0); root.setProperty('running', 0); root.setProperty('blue', 0); QTest.qWait(20)
-assert find(root, 'stickNote').isVisible() and '未检测到' in find(root, 'stickNote').property('text')
+assert find(root, 'stickNote').isVisible() and '无 U盘' in find(root, 'stickNote').property('text')
 assert '不需要 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
 calls.clear(); press('aoaButton'); assert calls == [12], calls          # works without a USB stick
 # no stick: saving is refused on both pages and the button says why
-assert find(root, 'button1').childItems()[0].property('text') == '未检测到 U 盘'
-calls.clear(); press('button1'); assert calls == [], calls
+assert find(root, 'button1').childItems()[0].property('text') == '保存日志'
+calls.clear(); press('button1'); assert calls == [2], calls          # the main process refuses: nothing to write to
 root.setProperty('aoaState', 2); root.setProperty('aoaStage', 5); root.setProperty('exported', 0); QTest.qWait(20)
-assert '未检测到 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+assert '插 U 盘才能落盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
 assert view.grabWindow().save(str(base/'out/eng-aoa-nostick.png'))
 root.setProperty('stickReady', 1); QTest.qWait(20)
-assert '已检测到' in find(root, 'stickNote').property('text')
-assert find(root, 'button1').childItems()[0].property('text') == '保存日志到 U 盘'
+assert '已连' in find(root, 'stickNote').property('text')
+assert find(root, 'button1').childItems()[0].property('text') == '保存日志到手机'
 calls.clear(); press('button1'); assert calls == [2], calls
-root.setProperty('exported', 1); QTest.qWait(20)
-assert find(root, 'button1').childItems()[0].property('text') == '已保存'
-assert '已保存到 U 盘' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
-root.setProperty('exported', 3); QTest.qWait(20)
+root.setProperty('exported', 1); root.setProperty('exportState', 1); root.setProperty('savedCount', 2); QTest.qWait(20)
+assert find(root, 'button1').childItems()[0].property('text') == '已存 2 处', find(root, 'button1').childItems()[0].property('text')
+assert '日志已写入 2 个存储位置' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+root.setProperty('exported', 3); root.setProperty('exportState', 3); QTest.qWait(20)
 assert find(root, 'button1').childItems()[0].property('text') == '保存失败·重试'
-assert '保存失败' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
-root.setProperty('exported', 0); root.setProperty('aoaState', 0); QTest.qWait(20)
+assert '存储位置不可写' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
+root.setProperty('exported', 0); root.setProperty('exportState', 0); root.setProperty('savedCount', 0); root.setProperty('aoaState', 0); QTest.qWait(20)
 root.setProperty('running', 1); root.setProperty('aoaState', 0); QTest.qWait(20)
 calls.clear(); press('aoaButton'); assert calls == [], calls
 assert '请先断开' in find(root, 'aoaNote').property('text'), find(root, 'aoaNote').property('text')
