@@ -16,6 +16,15 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.32-beta-cn — Test build: display path work for the low frame rate
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Car logs show the phone delivering about 40+ frames per second while only 15–20 frames per second are drawn: the bottleneck is the Qt Quick / GL display path, not decoding or the phone. This build reduces that path's per-frame overhead.
+
+- Full-screen video now hides the Home/Settings page behind it and the waiting text is shown only when there is no picture; QML `set()`/`setStr()` skip property writes that do not change, GL uniform locations are cached, the tile uploads only its visible 504/252 rows, and video frames get their own 8 ms precise timer while HMI polling stays at 20 ms.
+- The FPS badge log now reads `[host] shown frames: N fps, phone X/s, decoded Y/s, dropped Z/s, queue lost L, paint M ms`; the experimental badge switch (engineering mode, probe 29, `data/fps-badge`, off by default) is unchanged.
+- Includes every 1.0.31-beta-cn change (cold-start and navigation-sound fixes, four ducking levels, FPS badge, driver display settings, half-screen touch).
+- App version `76` / `1.0.32-beta-cn`; `31667039` software version letter `DM`; no new cold-start package.
+
 ## 1.0.31-beta-cn — Fix: cold-start silence and directions that could not be heard
 
 **Test build, not in the Homebrew repository or on GitHub Releases yet.** Two field reports from the 1.0.30 test build are fixed.

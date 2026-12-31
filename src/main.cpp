@@ -153,6 +153,21 @@ static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 
 
 enum { COLLAPSED = 2, TILE = 3, FULL = 4 };              /* Layout.state */
 
+/* The video gets its own 8 ms timer so a ready picture is not held back until the next 20 ms HMI poll. */
+class VideoTick : public QObject {
+public:
+  explicit VideoTick(QQuickView *v) : QObject(0), view(v) { startTimer(8, Qt::PreciseTimer); }
+  const QMetaObject *metaObject() const override { return &tile_meta; }
+  int qt_metacall(QMetaObject::Call, int id, void **) override { return id; }
+protected:
+  void timerEvent(QTimerEvent *) override {
+    if(shared::area && shared::area->status.now && hw::motion.takes.get() && hw::motion.ready.get())
+      view->as<QQuickWindow>()->update();
+  }
+private:
+  QQuickView *view;
+};
+
 class TileShell : public QObject {
 public:
   explicit TileShell(QQuickView *v) : QObject(0), view(v), last(), shown(false), described(0), frames(0), settle(0), blank(0) {}
@@ -535,6 +550,7 @@ if(what==22) {
     look();
     settle=SETTLE;
     startTimer(20,Qt::CoarseTimer);
+    if(!videoTick) videoTick=new (ihu_alloc(sizeof(VideoTick) + 64)) VideoTick(view);
   }
 
 protected:
@@ -546,8 +562,15 @@ protected:
       if(!fpsAt) { fpsAt=fpsNow|1; fpsDrawn=fpsD; }
       else if((int)(fpsNow-fpsAt)>=1000) {
         const int v=(int)((fpsD-fpsDrawn)*1000u/(fpsNow-fpsAt));
+        static unsigned fpsIn=0,fpsDec=0,fpsSkip=0,fpsLost=0;
+        const unsigned inNow=input.total,decNow=hw::motion.decoded.get(),skipNow=hw::motion.skipped.get(),lostNow=input.queue.lost;
+        const unsigned inRate=inNow-fpsIn,decRate=decNow-fpsDec,skipRate=skipNow-fpsSkip,lost=lostNow-fpsLost;
+        fpsIn=inNow; fpsDec=decNow; fpsSkip=skipNow; fpsLost=lostNow;
         fpsDrawn=fpsD; fpsAt=fpsNow|1;
-        if(v!=hw::fpsValue) { hw::fpsValue=v; if(hw::fpsShow) ihu_log(L"[host] shown frames: %d fps",v); }
+        if(v!=hw::fpsValue) {
+          hw::fpsValue=v;
+          if(hw::fpsShow) ihu_log(L"[host] shown frames: %d fps, phone %u/s, decoded %u/s, dropped %u/s, queue lost %u, paint %d ms",v,inRate,decRate,skipRate,lost,(int)hw::paintMs);
+        }
       }
     }
     readStatus(); readBlue(); readNames(); automatic();
@@ -592,8 +615,18 @@ protected:
 
 
 private:
+  static bool sameName(const char *a,const char *b) { while(*a && *a==*b) { ++a; ++b; } return *a==*b; }
   void set(const char *name, int v)
   {
+    static const char *seen[64]; static int seenV[64];
+    int freeAt=-1;
+    for(int i=0;i<64;i++) {
+      if(!seen[i]) { if(freeAt<0) freeAt=i; continue; }
+      if(!sameName(seen[i],name)) continue;
+      if(seenV[i]==v) return;
+      seenV[i]=v; freeAt=-1; break;
+    }
+    if(freeAt>=0) { seen[freeAt]=name; seenV[freeAt]=v; }
     QObject *root = reinterpret_cast<QObject *>(view->rootObject());
     if (root) root->setProperty(name, QVariant(v));
   }
@@ -652,6 +685,7 @@ private:
   }
 
   QQuickView *view;
+  VideoTick *videoTick=0;
   Layout last, place; int banner = 0;
   bool shown;
   int described;                                         /* the tile's text: 0 to be given, 1 given, 2 cleared */

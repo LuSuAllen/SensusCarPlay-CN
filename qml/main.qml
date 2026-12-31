@@ -83,6 +83,7 @@ property int autoStart: 0
     property int fpsBadge: 0                             // 工程模式：角落显示实时帧率角标
     property int appHome: 0                              // 从 CarPlay 的 CarPlay+ 图标回到应用主界面
     property bool showSettings: false                    // 设置页是否打开
+    property bool videoVisible: !!playing && (!!full || !!tileVideo) && !root.appHome && !root.showSettings
     // 外观：0 浅色，1 深色（默认），2 自适应（跟车灯：开灯深色、关灯浅色，与 CarPlay 一致）
     property int theme: 1
     property int carNight: 0
@@ -140,7 +141,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     property int knocks: 0
     property int far: 0
     property bool eng: false               // 工程模式（隐藏入口：轻点右下角版本号 5 次）
-    property string versionText: "1.0.31-beta-cn"  // 1.0.31 beta cn
+    property string versionText: "1.0.32-beta-cn"  // 1.0.32 beta cn
     property string blueGuide: "无线测试："+(blue===1 ?
         (now ? (mainPictures ? "成功，CarPlay 已在无数据线的情况下运行。" : "iPhone 已连接，等待画面。") : live ? "iPhone 断开了，可能稍后回来。" : joined ? "iPhone 已通过 Wi-Fi 连上，请解锁并允许 CarPlay。" :
          blueStep<2 ? "正在启动。" : blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙。一分钟内没有反应的话，在 iPhone 上删除这台车并重新配对。" :
@@ -284,7 +285,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
             id: simplePage
             objectName: "simplePage"
             anchors.fill: parent
-            visible: (!!full || !nativeHost) && !root.eng
+            visible: !root.videoVisible && (!!full || !nativeHost) && !root.eng
             Rectangle {
                 anchors.fill: parent; color: root.cBg
                 gradient: Gradient {
@@ -1142,8 +1143,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
             objectName: "carplay"
             x: Math.floor((parent.width-width)/2); y: tileVideo ? videoY+lift : 0
             width: tileVideo ? videoWidth : parent.width; height: tileVideo ? videoHeight : parent.height
-            visible: !!playing && (!!full || !!tileVideo) && !root.appHome && !root.showSettings; z: 1; color: "black"
-            Text { anchors.centerIn: parent; font.pixelSize: 26; color: root.cTert; text: "等待画面" }
+            visible: root.videoVisible; z: 1; color: "black"
+            Text { anchors.centerIn: parent; visible: root.mainPictures === 0; font.pixelSize: 26; color: root.cTert; text: "等待画面" }
             // As Qt 5.1 has it. It says nothing of a finger that leaves while there are more than maximumTouchPoints,
             // so all of them are let in and the third is left out here.
             MultiPointTouchArea {

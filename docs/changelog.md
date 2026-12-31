@@ -3,6 +3,12 @@
 > 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.31-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
 
+## 1.0.32-beta-cn 的改动（测试包）
+
+* **显示路径优化（投屏帧率偏低）**：车机日志显示手机输入约 40+ 帧/秒、实际绘制只有 15~20 帧/秒，瓶颈在 Qt Quick / GL 显示路径而非解码或手机。`qml/main.qml` 新增 `videoVisible`：全屏视频播放时隐藏下方的 `simplePage`，等待文字只在没有画面时显示；`src/main.cpp` 为视频绘制增加独立的 8ms 精确定时器（HMI 仍 20ms），`set()`/`setStr()` 先比较属性值再写入，避免每 20ms 重复刷新 QML；`src/paint.h` 缓存 GL uniform 位置、磁贴只上传可见的 504/252 行、记录单帧绘制耗时；帧率角标日志扩展为 `[host] shown frames: N fps, phone X/s, decoded Y/s, dropped Z/s, queue lost L, paint M ms`，便于判断瓶颈。
+* **保留 1.0.31 全部改动**：冷启动无声与导航播报修复（音源 21 申请/归还、`RG Output` 16 kHz 单声道）、四档压低音量、帧率角标（实验性，默认关）、上游 `driver-display-options` 仪表显示设置与半屏触摸修复等。
+* 本版为测试包：构建 U 盘 VBF 测试包（`out/vbf`、`out/release-1.0.32-beta-cn`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `76` / `1.0.32-beta-cn`；`31667039` 软件版本字母 `DM`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
+
 ## 1.0.31-beta-cn 的改动（测试包）
 
 * **修复冷启动无声（1.0.30 实车反馈）**：车机音源 `quiet::source` 尚未读出时，`route::run()` 之前会消费掉电话开始的播放事件，之后音源已知也不再申请 CarPlay；现在 `quiet::source == 0` 时保留待处理，读出后立即按原逻辑申请 CarPlay（`src/route.h`）。同时 `voice::mediaReady()` 不再因 `area->routed` 尚未置位而立刻返回失败：音源未知时等待 `carPlays()` 直到 `SourceMost` 超时，音源已知且能申请时等到 CarPlay 成为音源；只有音源已知但已不能申请（司机选了收音机、或两次申请被拒）才立即回退到 `RG Output` 等旧路径（`src/shared.h` 新增 `routeKnown`，`src/route.h`、`src/voice.h`），避免音乐被过早交给导航/短音输出，同时不拖慢收音机/短音路径。车机死机重启后先切收音机再切回只是让播放事件重新触发，属于绕行，不是修复。

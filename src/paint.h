@@ -5,6 +5,7 @@ namespace hw {
 static Rect where;                                       // of the picture, from the lower left corner
 static Counter broken,tile,across;                       // across: how much of the width is shown (shared.h)
 static volatile int fpsShow,fpsValue;                    // engineering mode: the badge of the shown framerate (main.cpp)
+static volatile int paintMs;                              // how long the last frame took to upload and draw, in ms (main.cpp)
 static const unsigned char *fpsGlyph(char c) {
     static const unsigned char digits[10][7]={
         {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},{0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
@@ -21,6 +22,7 @@ static const unsigned char *fpsGlyph(char c) {
 }
 static U paint(bool show) {
     static U program, overlay, tex[2], width, height;
+    static int uCrop,uBend,uLast,uLuma,uChroma,uColor;
     bool playing=motion.active.get() && motion.takes.get() && !broken.get();
     if(!program && (!playing || !motion.ready.get())) return 0;
     static HANDLE lib=LoadLibraryW(L"libGLESv2.dll");
@@ -98,6 +100,8 @@ static U paint(bool show) {
         BindAttribLocation(program,0,"p"); LinkProgram(program);
         int linked=0; GetProgramiv(program,0x8B82,&linked);
         if(!linked) { DeleteProgram(program); program=0; return 135; }
+        uCrop=GetUniformLocation(program,"crop"); uBend=GetUniformLocation(program,"bend"); uLast=GetUniformLocation(program,"last");
+        uLuma=GetUniformLocation(program,"luma"); uChroma=GetUniformLocation(program,"chroma");
         {
             const char *src[]={"attribute vec2 p; void main(){gl_Position=vec4(p,0.,1.);}",
                 "precision mediump float; uniform vec4 color; void main(){gl_FragColor=color;}"};
@@ -107,11 +111,12 @@ static U paint(bool show) {
                 ShaderSource(shader,1,src+i,0); CompileShader(shader);
                 AttachShader(overlay,shader); DeleteShader(shader);
             }
-            if(overlay) { BindAttribLocation(overlay,0,"p"); LinkProgram(overlay); GetProgramiv(overlay,0x8B82,&linked); if(!linked) { DeleteProgram(overlay); overlay=0; } }
+            if(overlay) { BindAttribLocation(overlay,0,"p"); LinkProgram(overlay); GetProgramiv(overlay,0x8B82,&linked); if(!linked) { DeleteProgram(overlay); overlay=0; } else uColor=GetUniformLocation(overlay,"color"); }
         }
         GenTextures(2,tex);
     }
     const U texture=0xDE1, array=0x8892, unit=0x84C0;
+    const DWORD paintBegan=GetTickCount();
     int viewport[4],prev,active,bound[2],buffer,align;
     GetIntegerv(0xBA2,viewport); GetIntegerv(0x8B8D,&prev);
     GetIntegerv(0x84E0,&active); GetIntegerv(0x8894,&buffer);
@@ -133,17 +138,20 @@ static U paint(bool show) {
     const float radius=small ? 33.f : 40.f;
     const float bend[]={both ? where.w/2/radius : 0.f,both ? where.h/2/radius : 0.f,1/radius};
     // The IHU uses softfp. Pass a pointer so the driver and the compiler agree.
-    Uniform2fv(GetUniformLocation(program,"crop"),1,crop); Uniform3fv(GetUniformLocation(program,"bend"),1,bend); Uniform4fv(GetUniformLocation(program,"last"),1,last);
+    Uniform2fv(uCrop,1,crop); Uniform3fv(uBend,1,bend); Uniform4fv(uLast,1,last);
     bool upload=motion.ready.get();
     for(U i=0;i<2;i++) {
         ActiveTexture(unit+i); GetIntegerv(0x8069,bound+i); BindTexture(texture,tex[i]);
         U fmt=i?0x190A:0x1909;
         if(init) {
-            Uniform1i(GetUniformLocation(program,i?"chroma":"luma"),i);
+            Uniform1i(i?uChroma:uLuma,i);
             for(U k=0;k<4;k++) TexParameteri(texture,0x2800+k,k<2?0x2601:0x812F);
         }
         if(sized) TexImage2D(texture,0,fmt,vw>>i,vh>>i,0,fmt,0x1401,0);
-        if(upload) TexSubImage2D(texture,0,0,0,vw>>i,vh>>i,fmt,0x1401,motion.pixels+i*vw*vh);
+        if(upload) {
+            const U rows=(small && vh==shared::MainHeight) ? (low>>i) : (vh>>i);
+            TexSubImage2D(texture,0,0,0,vw>>i,rows,fmt,0x1401,motion.pixels+i*vw*vh);
+        }
     }
     width=vw; height=vh;
     static const float corners[]={-1,-1,1,-1,-1,1,1,1};
@@ -167,9 +175,8 @@ static U paint(bool show) {
         auto nx=[W](int x) { return -1.f+2.f*x/W; };
         auto ny=[H](int y) { return -1.f+2.f*y/H; };
         UseProgram(overlay);
-        const int colorLoc=GetUniformLocation(overlay,"color");
         float black[]={0.f,0.f,0.f,0.55f};
-        Uniform4fv(colorLoc,1,black);
+        Uniform4fv(uColor,1,black);
         float bg[8]={nx(bx),ny(by),nx(bx+tw+2*pad),ny(by),nx(bx),ny(by+th+2*pad),nx(bx+tw+2*pad),ny(by+th+2*pad)};
         VertexAttribPointer(0,2,0x1406,0,0,bg);
         Enable(0xBE2); BlendFunc(0x302,0x303);
@@ -188,7 +195,7 @@ static U paint(bool show) {
             ++col;
         }
         float white[]={1.f,1.f,1.f,0.9f};
-        Uniform4fv(colorLoc,1,white);
+        Uniform4fv(uColor,1,white);
         VertexAttribPointer(0,2,0x1406,0,0,glyphVerts);
         DrawArrays(4,0,(int)((q-glyphVerts)/2));
         Disable(0xBE2);
@@ -201,6 +208,7 @@ static U paint(bool show) {
     for(U i=0;i<2;i++) { ActiveTexture(unit+i); BindTexture(texture,bound[i]); }
     ActiveTexture(active); UseProgram(prev); PixelStorei(0xCF5,align);
     Viewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+    paintMs=(int)(GetTickCount()-paintBegan);
     if(error) return error;
     if(upload) {
         if(draw) motion.drawn.put(motion.drawn.get()+1);

@@ -61,7 +61,7 @@ assert not root.property('eng')
 for name, state in states.items():
     setstate(state)
     assert view.grabWindow().save(str(base/f'out/simple-{name}.png'))
-    assert find(root, 'simplePage').property('visible')
+    assert find(root, 'simplePage').property('visible') == (name != 'play'), name
     for obj in ('homeTitle', 'homeDesc'):
         item = find(root, obj)
         assert item.property('text') and item.width() <= 652 + 1, (name, obj, item.width())
