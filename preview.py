@@ -26,7 +26,7 @@ view.show()
 if not testing:
     sys.exit(app.exec())
 good = dict(running=2, ms=70000, step=6, problem=0, wall=1, shownToPhone=1, phone=1, asked=200, joined=2, paired=1, verified=1, chip=1, session=1, offers=1, live=1,
-            mainPictures=1234, mainWidth=748, mainHeight=856, mapPictures=456, mapWidth=640, mapHeight=480, exported=1, now=0, playing=0, mainError=0, mapDecoder=0, mapDrawn=450, mapDisplay=0, soundKind=1, sounded=99, saving=0,
+            mainPictures=1234, mainWidth=748, mainHeight=856, mapPictures=456, mapWidth=640, mapHeight=480, exported=1, now=0, playing=0, mainError=0, mapDecoder=0, mapDrawn=450, mapDisplay=0, soundKind=1, sounded=99,
             carHas=1, carKnown=1, carAny=1, carRecorded=1, carUnitFuel=0, carFuelTenths=0, carNowTenths=0, carUnitSpeed=0, carUnitDist=0, carAvgFuel=68, carAvgSpeed=42, carFuelNow=55, carReach=520, carOpen=0, carTyres=0)
 states = {
     'start': dict(),

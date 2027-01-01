@@ -211,12 +211,6 @@ static int work(bool byRadio) {
     ihu_log(L"[receiver] map: decoded %u, decoder %x, drawn %u, display %u, dropped %u",status.decoded,status.decoder,status.drawn,status.display,session::flow.dropped);
     live::finish();                                       // the whole report follows
     status.exported=stick::run(base);
-    if(status.exported==1 && shared::area && status.drawn && !dim::own) {
-        status.saving=1; shared::area->status=status;
-        programs::save(stick::folder,[]{ status.ms=GetTickCount()-begun; shared::area->status=status; });
-        status.saving=0;
-        stick::run(base);
-    }
     status.step=StepDone;
     if(shared::area) shared::area->status=status;
     if(only) CloseHandle(only);                           // the app can start another one

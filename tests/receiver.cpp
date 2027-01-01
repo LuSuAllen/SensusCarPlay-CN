@@ -108,10 +108,6 @@ int main(int c,char **v) {
     }
     if(c>1 && !strcmp(v[1],"programs")) {
     { unsigned w[]={640,480,0x1ceec000,0x1cdc0000}; image[0]='M'; image[1]='Z'; image[0x3c]=128; image[128+0x51]=64; memcpy(&image[4096+20],w,16); image[12288]=7; begun=0;
-      Bytes big(70000,'N'); memcpy(&big[65530],"NGFX_Show",9); disk[L"\\SD2\\APL\\MapDraw.dll"]=big; disk[L"\\APL\\Text.dll"]=Bytes(100,'e'); disk[L"\\APL\\GraphicsLib.dll"]=Bytes(5000,1); disk[L"\\SD2\\APL\\Navi.exe"]=Bytes(6000,2);
-      static int beats; programs::save(L"\\UH1\\S",[]{ ++beats; }); puts(said.substr(said.find("[programs]")-5).c_str());
-      assert(beats && disk[L"\\UH1\\S\\MapDraw.dll"]==big && !disk.count(L"\\UH1\\S\\Text.dll") && disk[L"\\UH1\\S\\GraphicsLib.dll"].size()==5000 && disk[L"\\UH1\\S\\Navi.exe"].size()==6000); auto &d=disk[L"\\UH1\\S\\Navi-pamiec.bin"]; assert(d.size()==16384 && d[12288]==7 && !memcmp(&d[4116],w,16));
-      assert(said.find("libIMGegl.dll cannot be loaded")!=said.npos && disk[L"\\UH1\\S\\GraphicsLib-pamiec.bin"]==d && disk[L"\\UH1\\S\\navi_main-dane.bin"]==d && said.find("wsegl-pamiec.bin: nothing at 0")!=said.npos && said.find("640 x 480 at 11014: 1ceec000 1cdc0000")!=said.npos && said.find("unread pages 1")!=said.npos);
       // The button: Telematics.exe and what it has loaded, read out of it; the first page cannot be read, as in the car. A second time only what is not whole.
       const std::wstring L1=L"\\UH1\\SensusCarPlay\\",O1=L"\\X\\data\\",E=L"-pamiec.bin"; Bytes w4=image; for(int i=0;i<4096;i++) w4[i]=w4[8192+i]=0; headless=true;
       auto go=[&]{ libraries::state=0; libraries::start(L"\\X\\"); assert(libraries::state==1); for(int i=0;i<3000 && libraries::state==1;i++) { usleep(1000); libraries::look(); } };
