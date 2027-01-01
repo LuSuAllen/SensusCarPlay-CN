@@ -152,7 +152,7 @@ try:
     if tile:
         for i, (height, top) in enumerate(((856, 0), (504, 107))):
             area = d[110]['viewAreas'][i]
-            assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
+            assert area['safeArea']['drawUIOutsideSafeArea'] is (i == 1)      # the map goes on where the radio keeps the touches
             for rect, y in ((area, 0), (area['safeArea'], top)):
                 assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, canvas, height-y)
     a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a

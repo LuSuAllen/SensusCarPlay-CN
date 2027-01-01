@@ -51,6 +51,14 @@ The address is built from the driver display settings (section 5). With the defa
 
 Both streams are H.264 and go through the car's decoder, Renesas OpenMAX IL. The centre picture is drawn with OpenGL ES over the app's Qt window.
 
+Since the upstream 1.0.20 port, the decoder output can be exported as an EGLImage
+([eglimage.h](../src/eglimage.h)) and sampled directly by the paint shader instead
+of being copied through CPU memory: the receiver creates the EGLImage from the
+decoder's output image, passes it to the paint worker, and falls back to the CPU
+upload path when the required EGL/GLES extensions or buffers are unavailable. The
+same path is used for the centre screen and the driver display; the local partial
+tile upload, uniform cache and frame-rate logging stay in place.
+
 ## 5. The driver display
 
 [plane.h](../src/plane.h), [dim.h](../src/dim.h)
