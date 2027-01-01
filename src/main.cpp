@@ -135,6 +135,18 @@ static void startDecoder() {
   if(h) CloseHandle(h); else { ihu_log(L"[host] no thread for the decoder, error %u",GetLastError()); hw::ended.put(0x10000|116); }
 }
 
+// The report goes to the stick on a thread of its own: a slow stick would hold up the window, which also has to answer the radio
+namespace saver {
+enum { Idle=0, Working=1, Done=2 };
+static volatile int state; static unsigned result, okCount;
+static DWORD __stdcall run(void*) { unsigned okN=0; result=(unsigned)stick::runAll(g_base,&okN); okCount=okN; __atomic_store_n(&state,(int)Done,__ATOMIC_RELEASE); return 0; }
+static bool start() {
+  state=Working;
+  HANDLE h=CreateThread(0,0,run,0,0,0);
+  if(h) CloseHandle(h); else { ihu_log(L"[host] no thread for the stick, error %u",GetLastError()); state=Idle; }
+  return h!=0;
+}
+}
 /* ---- the object that gets Qt's signals ---- */
 
 // Qt 5.1 metadata: last two slots take an int and no arguments respectively.
@@ -226,7 +238,14 @@ public:
       seen=s; changedAt=now; publish();
       if(s.step==check::StepDone) state(2); else if(running!=1 && !first) state(1);
     }
-    if(running==1 && now-changedAt>15000) state(3);
+    if(running==1 && now-changedAt>15000) {
+      state(3);
+      // It cannot end its sound and the microphone any more, nor put back what it has changed on the driver display (mend() in receiver.cpp)
+      shared::hush();
+      static wchar_t path[320],word[]=L"by-app mend";
+      wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
+      if(!ihu_spawn(path,word)) ihu_log(L"[host] nothing can be put back, error %u",GetLastError());
+    }
   }
   // The Bluetooth test: 0 none, 1 it works, 2 it is over, 3 gone without a word
   int blue=0; DWORD blueAt=0; unsigned blueBeat=0; bool wiredAfterBlue=false;
@@ -281,8 +300,10 @@ public:
     } else if(video.decode && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
+    const int mute=shared::area ? (int)shared::area->soundError : 0;
+    if(mute!=soundError) { soundError=mute; set("soundError",mute); }
   }
-  int mainError=0,touchWide=0;
+  int mainError=0,touchWide=0,soundError=0;
   // The phone's name and the song it plays, for the title bar and the unit's collapsed tile (shared.h)
   unsigned deviceSeen=0,musicSeen=0;
   void readNames() {
@@ -382,7 +403,7 @@ public:
   }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
-    if(libraries::state==libraries::Working) return;
+    if(libraries::state==libraries::Working || saver::state) return;
     if(what>=0x100 && what<0x200) {
       // What the driver display shows (cluster.h): 256, 16 for each setting, and what was chosen
       const unsigned k=(what-0x100)>>4,v=what&15;
@@ -451,12 +472,7 @@ if(what==22) {
     if(what>=25 && what<=28) { setDuck(what-25); return; }
     if(what==18) { if(appHome) { appHome=0; set("appHome",0); } return; }
     if(what==2) {
-      unsigned okN=0;
-      const int res=(int)stick::runAll(g_base,&okN);
-      ihu_log(L"[host] report export: res=%d targets=%u",res,okN);
-      set("exportState",res); set("savedCount",(int)okN);
-      set("exported",res==2 ? 0 : res);
-      const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0);
+      set("exported",saver::start() ? 4 : 3);     // 4: it goes on
       return;
     }
     if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
@@ -596,6 +612,14 @@ protected:
       if(++stickBeat>=100) { stickBeat=0; const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0); }   // about two seconds
     }
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
+    if(__atomic_load_n(&saver::state,__ATOMIC_ACQUIRE)==saver::Done) {
+      saver::state=saver::Idle;
+      const int res=(int)saver::result; const unsigned okN=saver::okCount;
+      ihu_log(L"[host] report export: res=%d targets=%u",res,okN);
+      set("exportState",res); set("savedCount",(int)okN);
+      set("exported",res==2 ? 0 : res);
+      const int sc=(int)stick::count(); set("stickCount",sc); set("stickReady",sc ? 1 : 0);
+    }
     watch();
     // Without a live tile the app automatically asks for the whole screen (full.h).
     // Not after Home, or nobody could leave it.

@@ -60,8 +60,8 @@ from two buffers of our own: the driver `DTD1:` has the two addresses in its reg
 its own buffers, unseen. This way is aaayd's, from SensusAndroidAutoPlus.
 
 * The registers are changed only if they hold exactly the addresses that the radio's library gives.
-* The car's addresses are put back at the end, after a crash, and at the next start if the program could not do it any more.
-* The map goes away three seconds after the phone was last heard, so that an old map never stays in front of the driver.
+* The car's addresses are put back at the end and after a crash. If the program was killed, the app starts it once more, only for that, after 15 seconds; if the app is gone too, the next start does it.
+* The map goes away three seconds after the phone was last heard, or after its decoder has given up, so that an old map never stays in front of the driver.
 
 According to aaayd, the radio once restarted a few seconds after such a map was switched on, for an unknown reason. We have not seen it.
 
@@ -177,8 +177,9 @@ first thread to it. One started by the app has nothing to do with Qt. The radio'
 
 Whatever goes wrong, the app has to open again:
 - The first thing the service does is to put the line to sleep. It comes back once the app's window was seen to open while the service runs.
-- After two starts that were bad, or without that window, the switch goes off.
+- After two starts that were bad, or without that window, the switch goes off. Once it has worked it takes five: a drive of less than half a minute looks like a bad start.
 - Once it has worked the line stays. If the window later does not come although the radio was asked for it, it sleeps again.
+- An update has to show anew that its window opens.
 - A file or folder on a USB stick whose name begins with `SensusCarPlay-off` turns it off and gets the reports.
 
 There is a second way: an app that was in the fourth tile is opened by the radio after some 70 seconds, and listens for the phone then if the switch is on. When the phone comes and

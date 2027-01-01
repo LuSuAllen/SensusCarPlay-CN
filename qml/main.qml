@@ -45,6 +45,7 @@ Item {
     property int now: 0
     property int playing: 0
     property int mainError: 0
+    property int soundError: 0
     property int mapDecoder: 0
     property int mapDrawn: 0
     property int mapDisplay: 0
@@ -170,7 +171,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         running===3 ? "接收器意外停止了，请将日志保存到 U 盘。" :
         running===2 ? (problem ? "接收器无法启动。" : live ? "已断开。" : joined ? "iPhone 已加入，但没有完成连接。" : phone ? "已找到 iPhone，但没有连接上。" : "车机没有看到 iPhone。")+(exported===1 ? " 日志已保存到 U 盘。" : " 可将日志保存到 U 盘。") :
         running===1 ? (step<2 ? "正在准备接收器，请先不要插上 iPhone。" :
-                       now ? (mainError ? "iPhone 已连接，但中控画面不工作，请停止并保存日志。" : "iPhone 已连接。") :
+                       now ? (mainError ? "iPhone 已连接，但中控画面不工作，请停止并保存日志。" : soundError ? "iPhone 已连接，但车机声音输出不工作，正在重试。" : "iPhone 已连接。") :
                        live ? "iPhone 已断开，请重新插线或停止接收器。" :
                        joined ? "iPhone 正在连接，请解锁并允许 CarPlay。" :
                        phone ? "正在呼叫 iPhone，请解锁并允许 CarPlay。" :
@@ -210,7 +211,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
             blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
             blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
             far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
-        running===1 ? (now ? "画面、声音与仪表地图已就绪。" :
+        running===1 ? (now ? (soundError ? "iPhone 已连接，但车机声音输出不工作，正在重试。" : "画面、声音与仪表地图已就绪。") :
             step<2 ? "正在准备接收器，请稍候。" : "请解锁 iPhone，并允许 CarPlay 连接。") :
         running===2 ? (problem ? "接收器无法启动，请重新连接；若仍不行，请打开工程模式保存日志。" :
             live ? "连接已断开。重新插好数据线，再点下方按钮连接。" : "已断开。插好数据线后，点下方按钮连接。") :
@@ -218,7 +219,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         "用数据线连接 iPhone，然后点下方按钮开始。"
     property string homeButtonText: appHome ? "返回 CarPlay" : blue===1 ? "改用有线连接" : running===1 ? "断开连接" : (running===2 || running===3 || running===4) ? "重新连接" : "连接 CarPlay"
     property bool homeButtonQuiet: blue!==1 && running===1 && !appHome
-    property string saveText: exported===1 ? "日志已保存" : exported===3 ? "日志保存失败（点此重试）" : (stickReady ? "保存日志(U盘/手机)" : "未检测到存储")
+    property string saveText: exported===1 ? "日志已保存" : exported===3 ? "日志保存失败（点此重试）" : exported===4 ? "正在保存日志…" : (stickReady ? "保存日志(U盘/手机)" : "未检测到存储")
     // 车况文字：单位由车辆给出。平均油耗与瞬时油耗从 AppSettingLib（APS_UserDataSetting）读取，已是 0.1
     // 单位（carFuelTenths / carNowTenths=1），按车辆单位换算；平均油耗读不到时退回 QtVictoriaIF 的数值，按
     // 数值判断是否为 0.1 单位（L/100km、km/L 大于 30 或 mpg 大于 100 时）。续航为整数（与 Lysview 的
@@ -441,7 +442,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     text: homeButtonText
                 }
                 MouseArea {
-                    id: homeTap; anchors.fill: parent; enabled: libraries !== 1
+        id: homeTap; anchors.fill: parent; enabled: libraries !== 1 && root.exported !== 4
                     onClicked: {
                         if(root.appHome) root.probe(18);
                         else if(blue===1) root.probe(1);
@@ -460,7 +461,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left
                     width: saveLabel.width; height: 44
                     Text { id: saveLabel; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 20; color: root.stickReady ? root.cSub : (root.darkMode ? "#4f6573" : "#9A9AA0"); text: libraries===1 ? "正在复制屏幕程序…" + (root.libraryCount ? " " + root.libraryDone + " / " + root.libraryCount : "") : saveText }
-                    MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1; onClicked: root.probe(2) }
+        MouseArea { objectName: "homeSave"; anchors.fill: parent; enabled: root.stickReady===1 && root.exported!==4; onClicked: root.probe(2) }
                 }
                 Item {
                     id: verItem
@@ -665,10 +666,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         color: !tap.enabled ? root.cSwitchOff : index===3 ? (root.darkMode ? "#8fc7ff" : "#B9E0FF") : index===2 ? (sure ? "#ff9b8a" : root.cTert) : index ? (root.darkMode ? "#ffe494" : "#FFE08A") : root.cAccent
                         Text { 
                             anchors.centerIn: parent; font.pixelSize: index===1 ? 18 : 20; color: tap.enabled ? "#1C1C1E" : root.cTert
-                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                            text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exported===4 ? "保存中…" : exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                         }
                         MouseArea { id: tap; anchors.fill: parent;
-                            enabled: index===0 ? true : index===1 ? libraries!==1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                            enabled: index===0 ? (libraries!==1 && exported!==4) : index===1 ? (libraries!==1 && exported!==4) : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                             onClicked: {
                                 if(index===3) root.probe(5);
                                 else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
@@ -720,7 +721,8 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 Text { 
                     x: 24; y: 608; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 16
                     color: (root.exportState===3 || root.exportState===2) ? root.cAmber : root.cText
-                    text: root.exportState===1 ? ("已写入 " + root.savedCount + " 个存储位置。手机「文件管理」进 SensusCarPlay 文件夹看最新 .txt。") :
+                    text: exported===4 ? "正在保存日志，请勿拔下 U 盘或断开手机…" :
+                          root.exportState===1 ? ("已写入 " + root.savedCount + " 个存储位置。手机「文件管理」进 SensusCarPlay 文件夹看最新 .txt。") :
                           root.exportState===2 ? "未找到可写存储：手机 USB 用途切到「文件传输/MTP」或插 U 盘后，再点下方保存。" :
                           root.exportState===3 ? "存储位置写入失败：请换 U 盘或重插手机后再试。" :
                           "探测结束会自动写入已挂载的存储；若结束时手机还在配件模式，10 秒后会自动补写一次（手机退回 MTP 即可收到）。"
@@ -733,7 +735,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         anchors.centerIn: parent; font.pixelSize: 21; color: "#000000"
                         text: stickCount ? ("立即保存日志（写入全部 " + root.stickCount + " 个位置）") : "立即保存日志（未检测到存储，点此检查）"
                     }
-                    MouseArea { id: saveLogTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(2) }
+                    MouseArea { id: saveLogTap; anchors.fill: parent; enabled: libraries!==1 && exported!==4; onClicked: root.probe(2) }
                 }
             }
         }
