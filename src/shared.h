@@ -48,6 +48,7 @@ struct Area {
     unsigned across;                                     // how much of the width of its picture the phone uses, 0: not said (session.h)
     unsigned place,confirmed,expand;                     // expand: the phone asks the app for the whole screen
     unsigned micMode;                                     // the microphone is set up for a call (voice.h); to be undone
+    unsigned borrowed;                                    // for which kind of sound the radio holds its own back (lent.h); to be given back
     unsigned micRate,micIn,micOut; short mic[MicSize];   // micRate: 0, the phone does not listen
     unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
     unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
@@ -63,7 +64,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea29");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea30");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;
@@ -78,6 +79,11 @@ static void clear() {
     for(unsigned i=0;i<sizeof area->ring/4;i++) r[i]=0;    // an old picture would be found again
     for(unsigned i=1;i<6;i++) area->queue[i]=0;
     __atomic_store_n(&area->queue[0],(unsigned)projection::Queue::Magic,__ATOMIC_RELEASE);
+}
+// The receiver has gone, or begins: nobody else ends the sound and the microphone of the one before
+static void hush() {
+    for(Sound &s:area->sound) __atomic_store_n(&s.on,0u,__ATOMIC_RELEASE);
+    area->micRate=0; area->duck=0;
 }
 // data: aligned to four bytes, the parts with their lengths in front
 static bool put(const void *data,unsigned n) {
