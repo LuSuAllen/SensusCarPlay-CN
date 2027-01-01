@@ -53,6 +53,7 @@ struct Area {
     unsigned assistant; unsigned char assistantKey[16]; // the assistant button (wheel.h): 1 down, 2 up; session.h sends requestSiri
     unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
     unsigned mapAsk;                                     // goes up when the dashboard settings change: ask the driver display again (main.cpp, session.h)
+    unsigned mapNight;                                   // the driver display map is dark (1) or light (0); set by the app (main.cpp, session.h)
     // the driver display settings live in cluster.h; the old turn-card/ETA flags are migrated on read
     unsigned device,music; wchar_t deviceName[40],musicTitle[64];   // the phone's name and the song it plays; device/music go up with each change
 };
@@ -64,7 +65,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea30");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea31");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;

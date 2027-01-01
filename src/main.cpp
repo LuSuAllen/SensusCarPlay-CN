@@ -354,7 +354,7 @@ public:
   }
   void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); set("carNight",car::s.night==1 ? 1 : 0); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
-  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
+  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom","mapFps"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
   void setStr(const char *name,const wchar_t *v) {
     QObject *root = reinterpret_cast<QObject *>(view->rootObject());
     if (root) root->setProperty(name, QVariant(text(v)));
@@ -385,6 +385,15 @@ public:
     else { DeleteFileW(light); DeleteFileW(car); }
     ihu_log(L"[host] theme: %s%s",t==0 ? L"light" : t==2 ? L"auto with the car lights" : L"dark",done ? L"" : L", it could not be kept");
     set("theme",t);
+    themeNow=t;
+    publishMapNight();
+  }
+  // The driver display has its own appearance: dark when the UI is forced dark, or when it follows the car lights and they are on.
+  void publishMapNight() {
+    if(!shared::area) return;
+    const unsigned night=themeNow==1 || (themeNow==2 && car::s.night==1) ? 1u : 0u;
+    const unsigned was=__atomic_exchange_n(&shared::area->mapNight,night,__ATOMIC_ACQ_REL);
+    if(was!=night) ihu_log(L"[host] driver display night mode: %s",night ? L"dark" : L"light");
   }
   // How far the music is lowered while navigation speaks (0 不压低, 1 轻微, 2 标准, 3 深度), kept for the next start.
   // No file means 标准 (90/256, about -9 dB), the level the app always used. Applies to directions on the radio's own
@@ -548,14 +557,15 @@ if(what==22) {
     {
       const bool themeLight=boot::there(boot::in(g_base,L"theme-light"));
       const bool themeAuto=boot::there(boot::in(g_base,L"theme-auto"));
-      set("theme",themeAuto ? 2 : themeLight ? 0 : 1);
+      themeNow=themeAuto ? 2 : themeLight ? 0 : 1;
+      set("theme",themeNow);
     }
     {
       const bool fps=boot::there(boot::in(g_base,L"fps-badge"));
       hw::fpsShow=fps ? 1 : 0; hw::fpsValue=0; set("fpsBadge",fps ? 1 : 0);
     }
     set("appHome",0);
-    if(shared::open()) { startDecoder(); voice::begin(); }
+    if(shared::open()) { startDecoder(); voice::begin(); publishMapNight(); }
     readStatus();
     if(shared::area) {
       fullSeen=shared::area->wantFull; homeSeen=shared::area->wentHome;
@@ -591,6 +601,7 @@ protected:
     }
     readStatus(); readBlue(); readNames(); automatic();
     if(car::beat()) showCar();
+    publishMapNight();
     { static unsigned aoaLast=0xFFFFFFFFu; const unsigned aoaNow=aoaprobe::stage | (aoaprobe::state<<8); if(aoaNow!=aoaLast) { aoaLast=aoaNow; if(aoaprobe::state) showAoa(); } }
     {
       static unsigned probeWas=0;
@@ -718,6 +729,7 @@ private:
   int settle, blank;
   FullScreen whole;
   bool leftAlone = false;                                /* the driver pressed Home or opened another app */
+  int themeNow = 1;                                      /* 0 light, 1 dark, 2 follow the car lights */
 };
 
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)

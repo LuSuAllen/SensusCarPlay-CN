@@ -5,9 +5,9 @@
 // harman-f/mhi2_altscreen_carplay have found out. Apple Maps and Google Maps follow the zoom, Waze does not.
 // The direction position is sent for the whole view and the directions-only view; the map-only view has no directions to place.
 namespace cluster {
-enum : unsigned { View=0, Side=1, Eta=2, Size=3, Zoom=4, Count=5, Middle=5 };        // Zoom: 0 to 10, Middle is the app's own
-static const unsigned char Most[Count]={2,3,1,2,10},Usual[Count]={0,0,1,0,Middle};
-static unsigned char now[Count]={0,0,1,0,Middle};
+enum : unsigned { View=0, Side=1, Eta=2, Size=3, Zoom=4, Fps=5, Count=6, Middle=5 };  // Zoom: 0 to 10, Middle is the app's own; Fps: 0 60, 1 30
+static const unsigned char Most[Count]={2,3,1,3,10,1},Usual[Count]={0,0,1,0,Middle,0};
+static unsigned char now[Count]={0,0,1,0,Middle,0};
 static const wchar_t *home;                               // our folder in the radio; none: the usual
 static const wchar_t *file() { static wchar_t w[340]; wsprintfW(w,L"%sdata\\map-view",home); return w; }
 static bool usual() { for(unsigned i=0;i<Count;i++) if(now[i]!=Usual[i]) return false; return true; }
@@ -29,9 +29,10 @@ static void read() {
         return;
     }
     unsigned char got[Count]; DWORD n=0;
-    const bool ok=ReadFile(h,got,Count,&n,0) && n==Count;
+    // Earlier versions wrote the five bytes before Fps; the missing Fps stays at its default.
+    const bool ok=ReadFile(h,got,Count,&n,0) && (n==Count || n==Count-1);
     CloseHandle(h);
-    for(unsigned i=0;ok && i<Count;i++) if(got[i]>='A' && got[i]-'A'<=(int)Most[i]) now[i]=(unsigned char)(got[i]-'A');
+    for(unsigned i=0;ok && i<Count && i<n;i++) if(got[i]>='A' && got[i]-'A'<=(int)Most[i]) now[i]=(unsigned char)(got[i]-'A');
 }
 // The app's side. False: it could not be written down, so it stays as it was
 static bool set(unsigned what,unsigned value) {
@@ -48,8 +49,10 @@ static bool set(unsigned what,unsigned value) {
 }
 // The phone draws this many points, and we make the 640 x 480 of the display out of them (plane.h): more points, smaller directions and
 // more of the map. The millimetres grow with them, or the phone would only draw everything finer.
-static unsigned width() { static const unsigned short w[]={640,720,800}; return w[now[Size]]; }
+static unsigned width() { static const unsigned short w[]={640,720,800,960}; return w[now[Size]]; }
 static unsigned of(unsigned v) { return (v*width()+320)/640; }
+// What the phone is asked to draw for the driver display each second: 60 by default, 30 when chosen (Fps).
+static unsigned maxFPS() { return now[Fps] ? 30u : 60u; }
 static const char *url() {
     static char all[160];
     static const char *const view[]={"","/map","/instructioncard"},*const side[]={"","&maneuverLayout=leftAligned","&maneuverLayout=rightAligned","&maneuverLayout=topAligned"};

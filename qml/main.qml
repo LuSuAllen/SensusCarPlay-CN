@@ -75,8 +75,9 @@ property int autoStart: 0
     property int mapView: 0                              // 仪表显示：0 地图 + 导航，1 仅地图，2 仅导航
     property int mapSide: 0                              // 导航提示位置：0 自动，1 左，2 右，3 顶
     property int mapEta: 1                               // 仪表地图显示到达剩余时间
-    property int mapSize: 0                              // 仪表分辨率：640 / 720 / 800
+    property int mapSize: 0                              // 仪表分辨率：640 / 720 / 800 / 960
     property int mapZoom: 5                              // 仪表地图缩放：0 最远，5 标准，10 最近
+    property int mapFps: 0                               // 仪表帧率：0 60 帧，1 30 帧
     property int settingsTab: 0                          // 设置页：0 通用，1 仪表显示
     property int audioRoute: 1                           // CarPlay 声音：1 媒体音频，2 语音助手音频
     property int audioDuck: 2                            // 导航播报时压低媒体音量：0 不压低，1 轻微，2 标准，3 深度
@@ -159,7 +160,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     }
     function mapSummary() {
         var v = root.mapView === 0 ? "地图 + 导航" : root.mapView === 1 ? "仅地图" : "仅导航"
-        var s = root.mapSize === 0 ? "640 × 480" : root.mapSize === 1 ? "720 × 540" : "800 × 600"
+        var s = ["640 × 480", "720 × 540", "800 × 600", "960 × 720"][root.mapSize] || "640 × 480"
         return v + " · " + s + " · " + root.zoomText() + " · 到达时间" + (root.mapEta ? "开" : "关")
     }
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
@@ -1016,10 +1017,10 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         Row {
                             anchors.fill: parent; anchors.margins: 3; spacing: 3
                             Repeater {
-                                model: ["640 × 480", "720 × 540", "800 × 600"]
+                                model: ["640 × 480", "720 × 540", "800 × 600", "960 × 720"]
                                 Rectangle {
                                     objectName: "mapSizeOption" + index
-                                    width: (sizeSeg.width - 12) / 3; height: parent.height - 6; radius: 10
+                                    width: (sizeSeg.width - 15) / 4; height: parent.height - 6; radius: 10
                                     color: root.mapSize === index ? root.cAccent : "transparent"
                                     Text {
                                         anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
@@ -1032,7 +1033,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             }
                         }
                     }
-                    Text { x: 24; y: 86; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "640 × 480 是车机原生分辨率，文字最清晰；更高会缩小显示。" }
+                    Text { x: 24; y: 86; width: parent.width - 48; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "640 × 480 是车机原生分辨率，文字最清晰；更高会缩小显示、占用更多带宽。" }
                 }
                 Rectangle {
                     id: zoomCard
@@ -1094,6 +1095,37 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 32 + (root.mapEta ? 0 : 1)) }
                     }
                 }
+                Rectangle {
+                    id: fpsCard
+                    y: etaCard.y + etaCard.height + 8; width: parent.width; height: 72; radius: 22
+                    color: root.cCard; border.color: root.cBorder; border.width: 1
+                    Text { x: 24; y: 12; width: 220; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "仪表帧率" }
+                    Text { x: 24; y: 38; width: parent.width - 280; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12; font.pixelSize: 13; color: root.cSub; text: "60 帧更流畅；30 帧更稳、占用更少。" }
+                    Rectangle {
+                        id: fpsSeg
+                        anchors.right: parent.right; anchors.rightMargin: 24; y: 16; width: 210; height: 40; radius: 13
+                        color: root.cSegTrack; border.color: root.cBorder; border.width: 1
+                        Row {
+                            anchors.fill: parent; anchors.margins: 3; spacing: 3
+                            Repeater {
+                                model: ["60 帧", "30 帧"]
+                                Rectangle {
+                                    objectName: "mapFpsOption" + index
+                                    width: (fpsSeg.width - 9) / 2; height: parent.height - 6; radius: 10
+                                    opacity: root.libraries !== 1 ? 1 : 0.45
+                                    color: root.mapFps === index ? root.cAccent : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
+                                        font.pixelSize: 17; font.bold: root.mapFps === index
+                                        color: root.mapFps === index ? "#FFFFFF" : root.cText; text: modelData
+                                    }
+                                    MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 80 + index) }
+                                }
+                            }
+                        }
+                    }
+                }
                 // 「恢复默认」放在底部说明旁（与 settingsNote 同一底线）
                 Rectangle {
                     objectName: "settingsReset"
@@ -1111,6 +1143,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             root.probe(256 + 32 + 1)
                             root.probe(256 + 48)
                             root.probe(256 + 64 + 5)
+                            root.probe(256 + 80)
                         }
                     }
                 }
@@ -1134,7 +1167,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 x: 36; anchors.bottom: parent.bottom; anchors.bottomMargin: 22
                 width: root.settingsTab === 1 ? parent.width - 72 - 120 : parent.width - 72
                 wrapMode: Text.WordWrap; font.pixelSize: 14; lineHeight: 1.3; color: root.cSub
-                text: root.settingsTab === 1 ? "仪表选项在连接中修改后会立即重新请求仪表画面；若当前 CarPlay 画面没有变化，重新连接一次即可。仪表地图由 iPhone 绘制，不同导航 App 的支持程度不同：Waze 不支持缩放。" :
+                text: root.settingsTab === 1 ? "仪表选项修改后会立即重新请求画面；若画面无变化，重新连接一次即可。地图由 iPhone 绘制，Waze 不支持缩放。" :
                                               "仪表选项在连接中修改后会立即重新请求一次；若当前 CarPlay 画面没有变化，重新连接一次即可。声音输出在下次播放声音时生效；播报时压低幅度立即生效。"
             }
         }
