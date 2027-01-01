@@ -16,6 +16,15 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.35-beta-cn — Test build: upstream EGLImage display path
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Ports the upstream 1.0.20 EGLImage direct display path (`1c1107c`, `91b77cb`, `a22ce17`) while keeping the existing CPU upload fallback.
+
+- OMX decoder frames can be claimed, published and exported as EGLImages (`src/eglimage.h`, `src/decoder.h`); the painter samples them directly through an EGLImage shader with the existing uniform cache, partial tile upload, paint timing and FPS logging. If the required EGL/GLES extensions are missing or EGLImage creation fails, drawing falls back to the CPU upload path.
+- The steering-wheel confirm (play/pause) button answers or ends an iPhone call while a call is ringing or connected, by sending a Telephony Flash-button HID report; outside a call it keeps its media play/pause function.
+- Tests: decoder claim/publish/native comparison cases, packed painter shader cases, and the missing upstream test updates for tiles, quiet auto-start and boot retry. Host tests under WSL and the Windows Qt 6 preview suite pass (the pre-existing timing-flaky `bluetooth` case also fails on the untouched main baseline). Not tested in a car yet.
+- App version `79` / `1.0.35-beta-cn`; `31667039` software version letter `DP`; no new cold-start package.
+
 ## 1.0.32-beta-cn — Test build: display path work for the low frame rate
 
 **Test build, not in the Homebrew repository or on GitHub Releases yet.** Car logs show the phone delivering about 40+ frames per second while only 15–20 frames per second are drawn: the bottleneck is the Qt Quick / GL display path, not decoding or the phone. This build reduces that path's per-frame overhead.

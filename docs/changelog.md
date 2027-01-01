@@ -1,14 +1,15 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.31-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.35-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
 
-## 上游 EGLImage 直通移植（待发布，未改版本号）
+## 1.0.35-beta-cn 的改动（测试包）
 
 * 移植上游 1.0.20 的 EGLImage 直通显示（`1c1107c`、`91b77cb`、`a22ce17`）：新增 `src/eglimage.h`，`src/decoder.h` 增加解码输出帧的 claim/publish 与 EGLImage 导出，`src/paint.h` 增加 EGLImage 采样 shader 与回退路径，`src/main.cpp` 在启动时初始化 native EGL 显示并在退出时清理；保留本分支 1.0.32 的 uniform 缓存、磁贴局部上传、绘制耗时与帧率日志。
 * 回退策略：设备不支持所需 EGL/GLES 扩展或 EGLImage 创建失败时，继续走原来的 CPU 上传路径；主屏与仪表共用同一套绘制路径，不改变现有界面与设置。
 * 测试：移植上游 `tests/decoder.cpp` 的 EGLImage 比较/发布用例与 `tests/paint.py` 的 packed shader 用例；同步补齐 main 已移植上游提交遗漏的测试更新（`tests/phone.py` 的 tile `drawUIOutsideSafeArea`、`tests/quiet.cpp` 的自动启动事件桩、`tests/boot.cpp` 的自启动重试用例），使主机测试与当前源码一致。
-* 本分支只做上游功能移植与测试对齐，不修改 `app.conf` 版本号、不生成发布资产；`bluetooth` 主机测试在 main 基线仍有已知时序断言失败，与本次移植无关。
+* 方向盘确认键（播放/暂停键）在 iPhone 来电或通话中作为接听/挂断键：`session.h` 解析 `modesChanged` 的 `appStates`（`appStateID=2`）维护通话状态，新增 `Telephony` HID 设备（UUID `2a2a2a2e`，Telephony page 的 Flash 按钮 `0x21`）；`wheel.h` 在通话中把确认键改走 `shared::phoneButton` 队列，`session.h` 发送按下/松开两份 HID 报告，通话结束后仍走原媒体键。日志为 `[wheel] confirm key to the phone`、`[control]   phone call: on/off`、`[events] phone button for the phone`；测试覆盖 `tests/wheel.cpp`、`tests/phone.py` 与 `/info` 设备描述符。未实车验证。
+* 本版为测试包：应用版本 `79` / `1.0.35-beta-cn`；`31667039` 软件版本字母 `DP`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；未发布 GitHub Release、未更新在线目录（`spappstore.json`）。本分支当前基于 main 的移植链（1.0.32 基线 + 上游移植）叠加 EGLImage 移植，未包含另一条 `feature/audio-nav-independent-volume`（1.0.33/1.0.34）音频、断线检测与 UI 分支的改动；`bluetooth` 主机测试在 main 基线仍有已知时序断言失败，与本次移植无关。
 
 ## 1.0.32-beta-cn 的改动（测试包）
 

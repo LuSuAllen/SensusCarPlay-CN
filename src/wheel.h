@@ -89,7 +89,12 @@ static void button(unsigned kind,unsigned press) {
     if(press==1) { if(held==kind) heldAt=t; return; }
     const bool now=press==0 || !same;
     held=press==2 ? Nothing : kind; heldAt=t;
-    if(now) shared::press(key);
+    if(now) {
+        if(kind==2 && __atomic_load_n(&shared::area->phoneCall,__ATOMIC_ACQUIRE)) {
+            shared::phoneButton(1);
+            ihu_log(L"[wheel] confirm key to the phone: answer or hang up");
+        } else shared::press(key);
+    }
 }
 static void step() {
     if(!queue) return;

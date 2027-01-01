@@ -106,6 +106,8 @@ Since 1.0.31-beta-cn the cold-start race is fixed (field report on 1.0.30: no so
 
 Since 1.0.23 the steering wheel assistant button also reaches the phone: the radio's own queue ([wheel.h](../src/wheel.h)) reports it as button 5; held for 800 ms it becomes `requestSiri` with `siriAction=2` through `session.h`, and on release `siriAction=3`. A short press is not sent and stays with the car's own Bluetooth assistant. The logs are `[wheel] assistant` and `[events] requestSiri`.
 
+Since 1.0.35 the steering wheel's confirm (play/pause) button also answers or ends a call when the iPhone reports `appStateID=2` (call state) through `modesChanged.appStates`. While a call is ringing or connected, `wheel.h` puts the button into `shared::phoneButton`; `session.h` sends it to the `Telephony` HID device (UUID `2a2a2a2e`, HID page 0x0B, Flash usage 0x21) as a short down/up report. The session tracks the call state from `modesChanged`, clears it at connection start/end, and keeps using the normal `Media` HID device (buttons 3/4/5) outside a call. Logs: `[control]   phone call: on/off`, `[wheel] confirm key to the phone`, `[events] phone button for the phone`.
+
 Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
 CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
 the phone has gone. In the car this works, within 0.2 to 0.6 seconds. If the radio refuses twice, the way described above stays.

@@ -54,6 +54,8 @@ struct Area {
     unsigned wentHome;                                   // goes up when the car's icon is touched on the phone's screen: show the app's page again (session.h, main.cpp)
     unsigned mapAsk;                                     // goes up when the dashboard settings change: ask the driver display again (main.cpp, session.h)
     // the driver display settings live in cluster.h; the old turn-card/ETA flags are migrated on read
+    unsigned phoneCall;                                  // a phone call is active/ringing (session.h); wheel.h sends the confirm key to the phone
+    unsigned phone; unsigned char phoneKey[8];           // the phone's answer/hang-up button (wheel.h); session.h sends the telephony HID report
     unsigned device,music; wchar_t deviceName[40],musicTitle[64];   // the phone's name and the song it plays; device/music go up with each change
 };
 static Area *area;
@@ -114,6 +116,12 @@ static void assist(unsigned v) {
     const unsigned n=area->assistant;
     area->assistantKey[n%16]=(unsigned char)v;
     __atomic_store_n(&area->assistant,n+1,__ATOMIC_RELEASE);
+}
+// the phone's answer/hang-up button (1 down, 0 up)
+static void phoneButton(unsigned v) {
+    const unsigned n=area->phone;
+    area->phoneKey[n%sizeof area->phoneKey]=(unsigned char)v;
+    __atomic_store_n(&area->phone,n+1,__ATOMIC_RELEASE);
 }
 // The phone's name, and the song it plays: the receiver puts them (session.h), the app reads them (main.cpp). The counter goes up last.
 static void setDevice(const wchar_t *s) {

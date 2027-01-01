@@ -159,6 +159,7 @@ try:
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (canvas, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
+    assert [(x['name'], x['uuid']) for x in info['hidDevices']] == [('Touchscreen', '2a2a2a2a'), ('Media', '2a2a2a2c'), ('Telephony', '2a2a2a2e')] and info['hidDevices'][2]['hidDescriptor'][:4] == b'\x05\x0b\x09\x21'
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'CarPlay+' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
     t = socket.socket(KIND, socket.SOCK_DGRAM); t.bind((HOME, 0)); t.settimeout(5)
@@ -270,6 +271,14 @@ try:
     assert [(x['resourceID'], x['transferType']) for x in owner if isinstance(x, dict)] == [(2, 3), (2, 4), (2, 3), (2, 1), (2, 2)], owner
     assert owner[0]['unborrowConstraint'] == 500 and owner[3]['takeConstraint'] == 500 and owner[3]['borrowConstraint'] == 100 and owner[5:] == [b'\1', b'\0'], owner
     l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'resources': [{'resourceID': 1, 'entity': 1}, {'resourceID': 2, 'entity': 2, 'permanentEntity': 1}]}})
+    # A call: the car's confirm key is told to the phone as one telephony Flash button.
+    l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'appStates': [{'appStateID': 2, 'entity': 1, 'state': True}]}})
+    said = []
+    while len(said) < 2:
+        x = plistlib.loads(e.message()[2])
+        if x.get('type') == 'hidSendReport' and x.get('uuid') == '2a2a2a2e': said.append(x['hidReport'])
+    assert said == [b'\x01', b'\x00'], said
+    l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'appStates': [{'appStateID': 2, 'state': False}]}})
     l.ask('POST', '/command', {'type': 'duckAudio', 'params': {'durationMs': 250, 'volume': -14.5}}); l.ask('POST', '/command', {'type': 'unduckAudio', 'params': {'durationMs': 250}}); l.ask('POST', '/command', {'type': 'duckAudio', 'params': {'durationMs': -3, 'volume': -900}}); l.ask('POST', '/command', {'type': 'duckAudio'})
     l.ask('POST', '/command', {'type': 'modesChanged', 'params': {'long': 'y'*40000}}); l.ask('TEARDOWN', '/1', {'streams': [{'type': 100}]}); assert l.ask('POST', '/feedback') == b''
     l.ask('TEARDOWN', '/1', {}); l.s.close(); time.sleep(.3)
@@ -279,6 +288,7 @@ finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
 for x in ('by -14 dB (1: not said) within 250 ms', 'by -144 dB (1: not said) within 0 ms', 'by 1 dB (1: not said) within 0 ms'): assert x in out, x
+assert '[control]   phone call: on' in out and '[control]   phone call: off' in out
 if tile:
     assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
     assert 'status 400 CSeq present value 900' in out and 'CSeq invalid' in out
