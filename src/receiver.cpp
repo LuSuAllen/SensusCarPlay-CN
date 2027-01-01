@@ -171,7 +171,7 @@ static int work(bool byRadio) {
             const unsigned t=GetTickCount();
             finder::joined=session::lines[0].line!=sock::None || session::lines[1].line!=sock::None || session::lines[2].line!=sock::None;
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
-            quiet::wanted=finder::joined || status.now; quiet::shown=status.now;
+            quiet::wanted=finder::joined || status.now; quiet::shown=status.now; quiet::here=finder::stage || finder::joined || status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
             // The phone has come, and not only after a short break. Never pull the app forward by itself:
             // the driver may have gone Home or opened another app.
