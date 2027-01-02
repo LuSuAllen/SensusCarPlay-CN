@@ -177,9 +177,13 @@ root.setProperty('mapView', 1); QTest.qWait(20)
 calls.clear(); press('mapSideOption1'); assert calls == [], calls
 assert find(root, 'mapSideOption1').property('opacity') < 1, find(root, 'mapSideOption1').property('opacity')
 root.setProperty('mapView', 0)
-for idx in (0, 1, 2):
+for idx in (0, 1, 2, 3):
     root.setProperty('mapSize', idx); QTest.qWait(20)
     calls.clear(); press(f'mapSizeOption{idx}'); assert calls == [256 + 48 + idx], (idx, calls)
+    b = find(root, f'mapSizeOption{idx}'); assert b.childItems()[0].property('paintedWidth') < b.width() - 8, (idx, b.childItems()[0].property('paintedWidth'), b.width())
+for idx in (0, 1):
+    root.setProperty('mapFps', idx); QTest.qWait(20)
+    calls.clear(); press(f'mapFpsOption{idx}'); assert calls == [256 + 80 + idx], (idx, calls)
 for zoom, name, want in ((5, 'mapZoomIn', 256 + 64 + 6), (5, 'mapZoomOut', 256 + 64 + 4)):
     root.setProperty('mapZoom', zoom); QTest.qWait(20)
     calls.clear(); press(name); assert calls == [want], (name, calls)
@@ -196,10 +200,10 @@ root.setProperty('mapZoom', 5)
 for eta, want in ((1, 256 + 32), (0, 256 + 32 + 1)):
     root.setProperty('mapEta', eta); QTest.qWait(20)
     calls.clear(); press('mapEtaSwitch'); assert calls == [want], (eta, calls)
-calls.clear(); press('settingsReset'); assert calls == [256, 272, 289, 304, 325], calls
+calls.clear(); press('settingsReset'); assert calls == [256, 272, 289, 304, 325, 336], calls
 assert find(root, 'settingsReset').mapToItem(root, QPointF(0, 0)).y() > 700
 assert find(root, 'settingsNote').width() < root.width() - 72 - 100
-root.setProperty('mapView', 0); root.setProperty('mapSide', 0); root.setProperty('mapEta', 1); root.setProperty('mapSize', 0); root.setProperty('mapZoom', 5); QTest.qWait(20)
+root.setProperty('mapView', 0); root.setProperty('mapSide', 0); root.setProperty('mapEta', 1); root.setProperty('mapSize', 0); root.setProperty('mapZoom', 5); root.setProperty('mapFps', 0); QTest.qWait(20)
 calls.clear(); press('settingsTab0'); QTest.qWait(30)
 assert root.property('settingsTab') == 0
 assert any(c.property('text') == '地图 + 导航 · 640 × 480 · 标准 · 到达时间开' for c in find(root, 'settingsDashEntry').childItems()), [c.property('text') for c in find(root, 'settingsDashEntry').childItems()]

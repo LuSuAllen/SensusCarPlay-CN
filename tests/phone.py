@@ -152,11 +152,12 @@ try:
     if tile:
         for i, (height, top) in enumerate(((856, 0), (504, 0))):
             area = d[110]['viewAreas'][i]
-            assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
+            assert area['safeArea']['drawUIOutsideSafeArea'] is (i == 1)   # the radio keeps touches in the tile's top band
             for rect, y in ((area, 0), (area['safeArea'], top)):
                 assert (rect['originXPixels'], rect['originYPixels'], rect['widthPixels'], rect['heightPixels']) == (0, y, canvas, height-y)
     a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (canvas, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
+    assert info['nightMode'] is False and d[111].get('nightMode') is False and 'nightMode' not in d[110]
     assert all(x['audioOutputFormats'] == 0x800 for x in info['audioFormats'] if x['type'] == 101)    # of several the phone takes the lowest
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     icon = info['oemIcons'][0]; assert info['oemIconVisible'] is True and info['oemIconLabel'] == 'CarPlay+' and icon['imageData'][:4] == b'\x89PNG' and struct.unpack('>II', icon['imageData'][16:24]) == (120, 120) == (icon['widthPixels'], icon['heightPixels'])
@@ -202,6 +203,8 @@ try:
     m = l.ask('SETUP', '/1', {'streams': [{'type': 111, 'streamConnectionID': 7}, {'type': 100, 'audioType': 'media', 'audioFormat': 0x800, 'streamConnectionID': 9}, {'type': 130}]})['streams']
     assert [x['type'] for x in m] == [111, 100] and m[1]['streamConnectionID'] == 9
     s2, n2 = stream(m[0]['dataPort'], z, 7, '640x480', spoil=True)
+    night = plistlib.loads(e.message()[2])
+    assert night == {'type': 'setNightMode', 'params': {'uuid': d[111]['uuid'], 'nightMode': False}}, night
     if tile:
         uuid = d[110]['uuid']
         scenario = os.getenv('LIVE_TILE')
@@ -255,6 +258,17 @@ try:
             sync()
         else:
             reply(last, 400)                          # stay on the original layout, no retries
+    # The car's lights or the dashboard theme change: the driver display map follows.
+    open(work+'/data/dark', 'w').close()
+    while True:
+        night = plistlib.loads(e.message()[2])
+        if night['type'] == 'setNightMode': break
+    assert night == {'type': 'setNightMode', 'params': {'uuid': d[111]['uuid'], 'nightMode': True}}, night
+    os.remove(work+'/data/dark')
+    while True:
+        night = plistlib.loads(e.message()[2])
+        if night['type'] == 'setNightMode': break
+    assert night == {'type': 'setNightMode', 'params': {'uuid': d[111]['uuid'], 'nightMode': False}}, night
     assert l.ask('POST', '/feedback') == {'streams': [{'type': 100, 'sampleRate': 44100}]}
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
@@ -288,6 +302,7 @@ finally:
     time.sleep(.2); open(work+'/data/stop', 'w').close(); out = prog.communicate(timeout=20)[0]; print(out)
 assert prog.returncode == 0
 for x in ('by -14 dB (1: not said) within 250 ms', 'by -144 dB (1: not said) within 0 ms', 'by 1 dB (1: not said) within 0 ms'): assert x in out, x
+assert '[main] key frame asked while the map is 0 pictures in: 1' in out, out
 if tile:
     assert out.count("dock asks for full") == out.count("dock asks for Home") == 1
     assert 'status 400 CSeq present value 900' in out and 'CSeq invalid' in out

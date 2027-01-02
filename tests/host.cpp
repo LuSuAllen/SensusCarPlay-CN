@@ -40,6 +40,7 @@ int main(int,char **a) {
     printf("port %u\n",session::port[0]); fflush(stdout);
     const unsigned begun=GetTickCount();
     while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) {
+        if(FILE *f=fopen((dir+"/dark").c_str(),"r")) { fclose(f); shared::area->mapNight=1; } else shared::area->mapNight=0;
         session::step(20);
         if(s.map && !moved) { shared::area->place=shared::Tile; moved=true; }
         if(shared::area->confirmed && s.map) {
