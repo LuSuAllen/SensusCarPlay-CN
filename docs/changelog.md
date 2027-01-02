@@ -1,7 +1,14 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.36-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.37-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
+
+## 1.0.37-beta-cn 的改动（测试包）
+
+* **在 1.0.36 基础上加入 PR #13 的仪表显示增强**：仪表显示字典新增 `nightMode`，首帧通过 `setNightMode`（带仪表地图 UUID）通知 iPhone；仪表夜间主题接入车机车灯状态 `car::night`，主屏与地图底图外观保持自动昼夜；新增 960×720 分辨率档（`data\map-view` 第 6 字节，旧 5 字节兼容迁移）与 60/30fps 帧率选项；`showUI`/`updateViewArea`/`forceKeyFrame` 首帧重试收紧为最多 3 次、间隔 1.2 秒，主屏关键帧被抢占时记录日志，地图 UUID 放入参数。
+* **保留 1.0.36 全部改动**：三路 CarPlay 声音输出（原车导航音频 / 媒体音频 / 语音助手音频，默认媒体，`data\music-old` 持久化）、原车导航 Notice/RG Output2 路径与音频稳定性修复（PR #49/#36/#41）、EGLImage 直通显示与 CPU 回退、方向盘确认键接听/挂断、断线检测与 Home/磁贴行为、设置页三标签（通用 / 仪表显示 / 测试）。
+* **测试**：主机测试（cluster/car/route/choice/voice/receiver/quiet/boot/wheel 等）、`tests/phone.py`、`preview.py --test` 与 `tests/qml51.py` 通过；**未实车验证**，需在车上确认仪表夜间地图随车灯切换、960×720 与 30fps 显示正常、首次连接画面正常。
+* 本版为测试包：应用版本 `81` / `1.0.37-beta-cn`；`31667039` 软件版本字母 `DR`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；在线目录（`spappstore.json`）仍保持 1.0.28-beta-cn。由 `feature/1.0.37-beta-cn` 分支发布预发布包，`main` 保持 1.0.36，稳定后再合并。
 
 ## 1.0.36-beta-cn 的改动（测试包）
 

@@ -14,7 +14,7 @@
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.36-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`）与上游 `driver-display-options`（仪表显示设置），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.37-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`）与上游 `driver-display-options`（仪表显示设置），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -30,7 +30,7 @@
 |---|---|
 | [docs/how-it-works.md](docs/how-it-works.md) | 工作原理与协议细节 |
 | [docs/status.md](docs/status.md) | 实车验证状态逐项说明 |
-| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.36-beta-cn → 0.14.5） |
+| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.37-beta-cn → 0.14.5） |
 | [docs/known-issues.md](docs/known-issues.md) | 已知问题与后续计划 |
 | [docs/versioning.md](docs/versioning.md) | 版本号与发布字母完整台账 |
 | [docs/building.md](docs/building.md) | 商店仓库产物、U 盘 VBF 打包、冷启动封装与发布同步 |
@@ -119,7 +119,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `80` / `1.0.36-beta-cn`）；`31667039` 这一 part 上本版使用 `DQ`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `81` / `1.0.37-beta-cn`）；`31667039` 这一 part 上本版使用 `DR`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
 * 冷启动封装外壳版本字母：1.0.16 起不再提供新的冷启动封装（最后为 1.0.15 的 `ZZ`，外壳字母已用尽）；台账同样见 [docs/versioning.md](docs/versioning.md)。
 * **请勿随意修改 `PackageID`**（本分支已改为 `0x000000EA`，上游为 `0x000000E9`），它是应用在车机上的身份和目录；修改后会使用新的数据目录（`\HDD3\Qt\0x000000EA\data\`）。
 
