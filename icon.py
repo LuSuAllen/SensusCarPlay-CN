@@ -100,9 +100,10 @@ def devices():
 
 if __name__ == '__main__':
     folder = Path(__file__).resolve().parent/'qml'
-    for name, image in [('logo', draw(106)), ('devices', devices())]:
-        if not image.save(str(folder/(name+'.png'))):
-            raise RuntimeError(name)
+    for path, image in [(folder/'logo.png', draw(106)), (folder/'devices.png', devices()),
+                        (folder.parent/'tile.png', draw(176))]:
+        if not image.save(str(path)):
+            raise RuntimeError(path.name)
     buffer = QBuffer()
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
     if not car().save(buffer, 'PNG'):

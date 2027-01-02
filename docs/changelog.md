@@ -1,7 +1,16 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.35-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.36-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
+
+## 1.0.36-beta-cn 的改动（测试包）
+
+* **合并 1.0.34 与 1.0.35 两条分支，修复 1.0.35 导航声道回归**：用户 1.0.35 实车反馈「导航声道又不对了，1.0.34 没问题」——1.0.35 沿 main 的移植链（1.0.32 基线 + 上游移植 + EGLImage）发布，未包含 feature/audio-nav-independent-volume 分支的 1.0.34 原车导航独立声道与音频稳定性修复，`src/voice.h` 仍停在 1.0.32 的简单 `withMute(38,1,0,21,0)` 路径、没有完整 IPI 端确认，也没有 `RouteNav`（原车导航音频 / Notice 0x13 / RG Output2 + 本地压低）三路选择。本版把 1.0.34（`9330930`）合入 1.0.35 线（`e723cf6`）：恢复三路 CarPlay 声音输出（原车导航音频 / 媒体音频 / 语音助手音频，默认媒体音频，probe 15/16/17，`data\music-old` 持久化）与 `src/voice.h` 的完整 IPI 端 `navsource`（源 21 授权确认、800 ms 等待、拒绝/无应答回退与 30 秒冷却）；`src/lent.h` 恢复 1.0.34 的稳定性修复（`Release` 取消、`Poll` 授权轮询、`within/level` volatile、`statusTo`）；`src/voice.h` 合并时保留移植线的输出缓冲对齐注释与 `playOn` 20 秒断流退出；恢复 1.0.34 的 `outputBlocked`/`prepareOutput`/`closeOutput` 清理保护；恢复 1.0.33 的导航播报修复与断线检测（2.2 s 有线 / 5 s 无线静默判定，Home/磁贴行为与 1.0.34 一致，另保留 1.0.35 的 `events.stuck` 快速判定与 `phoneDone` 电话按键状态）。
+* **保留 1.0.35 全部改动**：EGLImage 直通显示（`src/eglimage.h`，OMX 帧零拷贝导入，CPU 上传回退）；方向盘确认键在来电/通话时通过 Telephony Flash 键接听/挂断；移植线上游修复（声音恢复/借用归还、缓冲对齐、自动启动请求、仅写真实崩溃的 crash 处理、输出清理保护等）。
+* **界面与配置**：1.0.34 的磁贴实时画面 748 × 504 与状态卡、设置页三标签（通用 / 仪表显示 / 测试）与 1.0.33 的设置页；qml 补齐 `soundError` 提示与 `exported===4` 保存中状态（移植线 `saving` 字段已随自动保存功能移除，qml 的 `saving` 保持 0）；`src/session.h` 合并 1.0.35 的方向盘电话确认键状态与 `events.stuck`、1.0.34 的断线静默阈值。
+* **测试**：主机测试（voice / voice-lent / voice-media / voice-notice / voice-nav / voice-cleanup / plane / quiet / route / wheel / names / boot / full / live / car 等）与 `preview.py --test`、`tests/qml51.py` 见下方构建记录；**未实车验证**，待确认导航播报走原车导航声道、导航音量旋钮与语音助手/媒体声道不受影响。
+* 本版为测试包：应用版本 `80` / `1.0.36-beta-cn`；`31667039` 软件版本字母 `DQ`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；在线目录（`spappstore.json`）仍保持 1.0.28-beta-cn（发布方式见 release notes）。
+* 本版合并前的两条分支说明：1.0.35（`e723cf6`，2027-01-01）基于 main 移植链，未包含 1.0.33/1.0.34 的音频、断线检测与 UI 改动；1.0.34（`9330930`）基于 1.0.33 线（`b6b44bd`）叠加音频修复。
 
 ## 1.0.35-beta-cn 的改动（测试包）
 
@@ -10,10 +19,30 @@
 * 测试：移植上游 `tests/decoder.cpp` 的 EGLImage 比较/发布用例与 `tests/paint.py` 的 packed shader 用例；同步补齐 main 已移植上游提交遗漏的测试更新（`tests/phone.py` 的 tile `drawUIOutsideSafeArea`、`tests/quiet.cpp` 的自动启动事件桩、`tests/boot.cpp` 的自启动重试用例），使主机测试与当前源码一致。
 * 方向盘确认键（播放/暂停键）在 iPhone 来电或通话中作为接听/挂断键：`session.h` 解析 `modesChanged` 的 `appStates`（`appStateID=2`）维护通话状态，新增 `Telephony` HID 设备（UUID `2a2a2a2e`，Telephony page 的 Flash 按钮 `0x21`）；`wheel.h` 在通话中把确认键改走 `shared::phoneButton` 队列，`session.h` 发送按下/松开两份 HID 报告，通话结束后仍走原媒体键。日志为 `[wheel] confirm key to the phone`、`[control]   phone call: on/off`、`[events] phone button for the phone`；测试覆盖 `tests/wheel.cpp`、`tests/phone.py` 与 `/info` 设备描述符。未实车验证。
 * 本版为测试包：应用版本 `79` / `1.0.35-beta-cn`；`31667039` 软件版本字母 `DP`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；未发布 GitHub Release、未更新在线目录（`spappstore.json`）。本分支当前基于 main 的移植链（1.0.32 基线 + 上游移植）叠加 EGLImage 移植，未包含另一条 `feature/audio-nav-independent-volume`（1.0.33/1.0.34）音频、断线检测与 UI 分支的改动；`bluetooth` 主机测试在 main 基线仍有已知时序断言失败，与本次移植无关。
+## 1.0.34-beta-cn 的改动（测试包）
+
+* **修复拔线后卡投屏与 Home/图标回不到应用页**：有线断线以静默约 2.2 秒、无线约 5 秒判定；退出前先发布断开状态、清理限时 3 秒、启动等待旧实例互斥锁；宿主重连时停旧接收器并去抖；主页/设置页只保留全屏，车机 Home 最小化后磁贴显示状态卡，车机图标/返回 CarPlay 请求全屏，断线显示已断开可重连；`preview.py` 与模拟器已覆盖（补测实车）。
+* **恢复设置页「原车导航音频」并保留独立音量**：重新提供三路「CarPlay 声音输出」（原车导航音频 / 媒体音频 / 语音助手音频，默认媒体音频；probe 15/16/17，`data\music-old` 持久化，设置摘要与 `preview.py` 断言同步）。原车导航音频下音乐留在 `Compress Audio Output`（媒体音量旋钮），导航播报走车机 Notice（`GetSoundOutStatus(CarPlay, on, 0, 0x13)`，四参数、不发送毫秒/分贝）并写 `RG Output2`（44.1 / 48 kHz 立体声，导航音量旋钮）；播报时应用在本地按设置页四档「导航播报时压低媒体音量」对音乐做淡出/恢复，不暂停，不使用手机 `duckAudio` 的 dB/ms 参数。`RouteMedia` / `RouteVoice` 保留 1.0.33 的导航音源 21 + `RG Output`（16 kHz 单声道）路径；Notice 连续失败两次、无应答 500 ms 或离开当前音频流/会话后回退混入媒体流并重新计数。旧 1.0.27 的六参数 dB/ms Notice（issue #28，导致媒体输出持续压低、音量旋钮失效）不再使用。
+* **音频稳定性修复（移植上游后续修复）**：
+  * **缓冲区对齐（上游 PR #49）**：`waveOutPrepareHeader` 在目标驱动上会拒绝未对齐的样本缓冲区（日志 `[lent] buffer: 11` 等）。`playOn`、`playLent`、Notice、`playNavOverMedia` 与麦克风输入缓冲全部加 `alignas(64)`，避免准备失败导致音乐/播报无声或只播放部分缓冲区。
+  * **声音恢复与声道对齐（上游 PR #36）**：`lent` 把借出的声音记录到共享内存（`Area` 新增 `borrowed`，共享内存名升级为 `SensusCarPlayArea30`），应用重启后会把上次未归还的借用声音还回去；取消请求用 `Release` 标记，工作线程完成归还后再接受新请求；`shared::hush()` 在接收器结束/开始时清理声音与麦克风状态。`add()` 在立体声流重启或通道数变化时丢弃落单的半样本，修正左右声道错位；对持续 20 秒以上的静音流不再反复请求；输出失败后重置失败计数与 `soundError`，连续失败时进入 10 秒休整或等待新的流/按键事件；`unduckAudio` 记录 `durationMs`，`session::endSession()` 清除残留 `duck` 状态。
+  * **输出清理保护（上游 PR #41，尚未合入上游 main）**：新增 `outputBlocked`、`outputError()`、`prepareOutput()`、`closeOutput()`，只清理实际已 `prepare` 的缓冲区；只有实际写入过才调用 `waveOutReset`；任一 `waveOutReset` / `waveOutUnprepareHeader` / `waveOutClose` 失败都会置 `soundReady=0`、`soundError=3` 并锁住输出，直到应用进程重启，避免复用驱动仍持有的静态 Header/缓冲区——对应上游 #41 报告的 CarPlay 播报时车机持续嗡鸣/冻结等清理失败症状。部分 `prepare` 失败、麦克风缓冲区准备失败也按已准备数量收尾。这些修复针对可导致爆音/破音、断续、无声或持续嗡鸣的代码层原因；具体车辆上是否仍有爆音需实车日志确认。
+* **测试**：`tests/voice.cpp` 新增 `voice cleanup` 七种 mock 清理失败场景（`tests/run.sh` 已加入）；更新 `voice nav` / `voice notice` / `voice media` / `voice-lent` 覆盖三路音频、plain Notice + RG Output2、source21 RG Output、四档 duckLow 与失败回退。`preview.py` 更新三路选项与 probe 断言；QML 通过 `tests/qml51.py`。上述均通过主机测试（WSL clang++ ASan/UBSan；`bluetooth` 计时用例为既有基线偶发失败）与 Windows Qt 6 预览自测；**尚未实车验证**（特别是原车导航音频下的 Notice/RG Output2 与爆音改善）。
+* 本版为测试包：应用版本 `78` / `1.0.34-beta-cn`；`31667039` 软件版本字母 `DO`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；构建 U 盘 VBF 与 GitHub Pre-release `v1.0.34-beta-cn`（测试版，待审核后合并 main），在线 Homebrew 目录（`spappstore.json`）仍保持 1.0.28-beta-cn。
+
+## 1.0.33-beta-cn 的改动（测试包）
+
+* **修复导航播报无声与音量旋钮显示「语音助手」（1.0.32 实车反馈）**：1.0.31/1.0.32 只在播报前调 `GetSoundOutStatusWithMute(38, 1, 0, 21, 0)` 请求音源 21、播报后调 `GetSoundOutStatus(38, 0, 0, 21)` 归还，但没有接入 IPI 端，也没有接收并应答车机的音源授权确认事件（旧版/上游实现中 `IPI_HMIReplyEventReceiver::on_sound_out` 的 `source 21 is ours (0)`）；车机日志里 `ask` 返回 0 后从不出现该确认，源 21 实际未归我们所有，写 `RG Output` 因此无声，音源归属异常也会让车机把当前音量通道显示成别的应用（如「语音助手」）。1.0.22 用 CarPlay 身份 `0x23` 申请/归还源 21 会导致媒体声变 foreign、整体音量低、媒体旋钮失效，不能复用。现在 `src/voice.h` 的 `navsource` 移植了完整的 IPI 端：事件分发线程、`IPI_Navi` 连接、`IPI_HMIReplyEventReceiver` 事件接收器（`on_sound_out` 读取事件 kind 21 与结果并确认事件）；若程序里已有 IPI 端（被其它组件先创建）或端口与读到的 IHU 3.2 布局不符，则不创建、不触碰，直接回退混入媒体流。每次播报申请源 21 后最多等待 800 ms 授权事件：收到 `0` 才把播报写到 `RG Output`（16 kHz 单声道，导航音量旋钮），收到拒绝或无应答则本次回退把播报混入媒体流（`navSplit=0`），无应答/拒绝后 30 秒内不再重复申请以免阻塞播报与音乐；播报结束仍以 `GetSoundOutStatus(38, 0, 0, 21)` 归还。启动时若上一次在建立端口的过程中退出（`data\nav.try` 残留），本次不启用 `RG Output` 而直接回退混音；在设置里重新选择音频通道会清掉 `data\nav.try` 标记并重试一次。媒体通道（`Compress Audio Output`）与语音助手通道（`Voice Output`）的代码路径、音量与图标均未改动，也不使用任何软件导航增益。`tests/voice.cpp` 的 `voice-nav` 新增四种结果用例：等到授权（走 `RG Output`、媒体不混入导航）、无应答 800 ms 超时（回退混入媒体流并记录日志）、冷却期内不再申请、车机明确拒绝（立即回退）；全部通过主机测试（ASan/UBSan）。**待实车确认旋钮图标**。
+* **保留 1.0.32 全部改动**：显示路径优化（QML 属性写入去重、全屏视频隐藏下层页面、GL uniform 缓存、磁贴只上传可见行、8ms 视频帧定时器、FPS 日志统计）、半屏实时磁贴修复、设置页精简与测试标签页、仪表显示设置修复、视觉第二轮与图标同步等。
+* 本版为测试包：构建 U 盘 VBF 测试包（`out/vbf`、`out/release-1.0.33-beta-cn`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `77` / `1.0.33-beta-cn`；`31667039` 软件版本字母 `DN`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
 
 ## 1.0.32-beta-cn 的改动（测试包）
 
 * **显示路径优化（投屏帧率偏低）**：车机日志显示手机输入约 40+ 帧/秒、实际绘制只有 15~20 帧/秒，瓶颈在 Qt Quick / GL 显示路径而非解码或手机。`qml/main.qml` 新增 `videoVisible`：全屏视频播放时隐藏下方的 `simplePage`，等待文字只在没有画面时显示；`src/main.cpp` 为视频绘制增加独立的 8ms 精确定时器（HMI 仍 20ms），`set()`/`setStr()` 先比较属性值再写入，避免每 20ms 重复刷新 QML；`src/paint.h` 缓存 GL uniform 位置、磁贴只上传可见的 504/252 行、记录单帧绘制耗时；帧率角标日志扩展为 `[host] shown frames: N fps, phone X/s, decoded Y/s, dropped Z/s, queue lost L, paint M ms`，便于判断瓶颈。
+* **修复半屏实时磁贴上方大黑条与整体图标变小**：磁贴的 `viewAreas` 安全区改为完整 748×504（原来上移 107 行，手机因此不在上部绘制界面、留下黑条，并按 397 行选择了 1.65 倍缩放，导致全屏图标也一起变小）；现在手机按 748×504 渲染完整界面并恢复 2 倍缩放（`src/session.h`、`qml/main.qml` 标题条继续保持 72 行，`tests/phone.py` 的 viewAreas 断言同步更新）。顶部 107 行仍由车机接管触摸，不转发给手机。
+* **设置页精简与测试标签页**：设置页保持「通用 / 仪表显示 / 测试」三标签切换，进入测试页不再直接跳转独立工程模式而退出标签栏，测试页自带返回/完成与实时日志关闭按钮；卡片、控件高度与行距按现代排版重排（卡片内边距 24、卡片间距 10/12、分段控件 48 高、测试状态行 34 高/步距 38、多行文字行高 1.3），测试页保留连接状态、AOA、无线测试、日志/存储、随车启动等全部工程功能；隐藏入口（版本号连点 5 次）直接打开测试标签页（`qml/main.qml`，`preview.py` 检查标签切换与按钮布局）。
+* **修复仪表显示缩放/分辨率设置无效**：修改仪表设置后接收端现在先重新读取 `cluster::read()` 再重发 `showUI`，只有 URL/缩放值变化才重置缩放步进状态（`session.h` 的 `zoomSeen`/`mapUrlSeen`/`mapJustAsked`）；缩放 +/− 与 11 点刻度不再因设置刷新被重置，约 6 秒后分层发送 `changeMapZoomLevel`；分辨率在 `/info` 中声明，修改后在下次连接生效（设置页与说明已注明）。
+* **视觉第二轮与图标同步（待实车验证）**：应用主图标/首页与磁贴标题统一改用仓库 `icon.py` 生成的蓝紫色 CarPlay+ 箭头标（根目录 `tile.png` 重新由 `icon.py` 生成，`qml/logo.png` 与 `qml/devices.png` 同步；`tests/icons.py` 校验各图标一致），不再使用旧的绿色图标；首页 / 设置页选中项统一蓝底白字；设置页与测试页进一步放宽行距、统一 24 圆角与卡片间距（卡片间 16），测试页改为 `Flickable` 分组滚动、底部连接/返回操作栏固定，最坏状态下仍可操作全部工程项；`preview.py` 的 `press()` 会对 Flickable 内控件先滚动到视口再点击，并新增图标一致性与新布局检查。
 * **保留 1.0.31 全部改动**：冷启动无声与导航播报修复（音源 21 申请/归还、`RG Output` 16 kHz 单声道）、四档压低音量、帧率角标（实验性，默认关）、上游 `driver-display-options` 仪表显示设置与半屏触摸修复等。
 * 本版为测试包：构建 U 盘 VBF 测试包（`out/vbf`、`out/release-1.0.32-beta-cn`），未发布 GitHub Release、未更新在线目录（`spappstore.json`）；应用版本 `76` / `1.0.32-beta-cn`；`31667039` 软件版本字母 `DM`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）。
 

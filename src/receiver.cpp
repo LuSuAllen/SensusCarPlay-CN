@@ -130,7 +130,7 @@ static int work(bool byRadio) {
     static wchar_t file[320];
     touchStack(10);
     HANDLE only=alone();
-    if(!only) return 1;
+    if(!only) { ihu_log(L"[receiver] another receiver is running"); return 1; }
     ihu_log_end();
     path(file,base,L"odbiornik.txt");
     // The reports of the last three runs stay, or the next start would wipe out what went wrong.
@@ -141,7 +141,7 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 1.0.35-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] SensusCarPlay 1.0.36-beta-cn%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
     static const wchar_t *const reports[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"};
     live::begin(base,reports,4,0);
     source::repair(base);                                 // a wireless test cut short may have left the car's internet switched; put it back
@@ -212,24 +212,35 @@ static int work(bool byRadio) {
             status.ms=t-begun;
             status.decoded=hw::motion.decoded.get(); status.decoder=hw::ended.get(); status.drawn=dim::drawn; status.display=dim::code;
             shared::area->status=status;
-            // Once the phone has gone, stop advertising the car: the phone would keep trying to connect.
+            // The phone has gone: stay ready for a minute, so that a pulled cable or a phone that wakes
+            // up again connects by itself instead of leaving the radio with an error.
             if(status.now) { had=true; goneAt=0; }
             else if(had) {
                 if(!goneAt) goneAt=t|1;
-                else if(t-goneAt>3000) { ihu_log(L"[receiver] the phone has gone: stopping"); shared::area->stop=1; }
+                else if(t-goneAt>60000) { ihu_log(L"[receiver] the phone has gone for a minute: stopping"); shared::area->stop=1; }
             }
         }
         if(!leave) ihu_log(L"[receiver] stopped by the %s",ending ? L"radio" : L"app");
         finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();
+        // The app is told at once that the picture is gone, while the old receiver gives its resources back.
+        status.now=0; status.ms=GetTickCount()-begun;
+        if(shared::area) shared::area->status=status;
         if(!dim::finished) dim::finished=1;
+        // Closing is bounded: a stuck HMI call must not keep the old receiver's mutex (and the driver's retry) waiting.
+        const DWORD stopAt=GetTickCount()+3000;
+        auto left=[&]() -> DWORD { const DWORD n=stopAt-GetTickCount(); return (int)n>0 ? n : 0; };
         // The radio gets its source back while quiet.h still tells which one plays.
-        if(way) { for(unsigned t=GetTickCount();GetTickCount()-t<4000 && WaitForSingleObject(way,50);) shared::area->source=quiet::source; CloseHandle(way); }
-        if(listen) { WaitForSingleObject(listen,1000); CloseHandle(listen); }
-        if(told) { if(WaitForSingleObject(told,3000)) ihu_log(L"[present] the radio does not answer"); CloseHandle(told); }
+        if(way) { const DWORD until=GetTickCount()+1200; while(left() && (int)(until-GetTickCount())>0 && WaitForSingleObject(way,50)) shared::area->source=quiet::source; CloseHandle(way); }
+        if(listen) { const DWORD w=left(); WaitForSingleObject(listen,w>400?400:w); CloseHandle(listen); }
+        if(told) { const DWORD w=left(); if(WaitForSingleObject(told,w>600?600:w)) ihu_log(L"[present] the radio does not answer"); CloseHandle(told); }
         quiet::over=1;
         // The display first: it is wiped before anything else goes.
-        for(int i=3;i>=0;i--) if(thread[i]) { if(WaitForSingleObject(thread[i],8000)) ihu_log(L"[receiver] thread %d does not end",i); CloseHandle(thread[i]); }
+        for(int i=3;i>=0;i--) if(thread[i]) {
+            const DWORD w=left();
+            if(!w || WaitForSingleObject(thread[i],w>500?500:w)) ihu_log(L"[receiver] thread %d does not end",i);
+            CloseHandle(thread[i]);
+        }
         wall::close();
     }
     ihu_log(L"[receiver] end: problem %u, wall %x, shown %x, phone %u, asked %u, joined %u, paired %u, verified %u, chip %x",
