@@ -16,6 +16,17 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.37-beta-cn — Test build: driver display night theme, 960 × 720, 60/30 fps and first-frame retry
+
+**Test build (GitHub pre-release). Not in the Homebrew repository (`spappstore.json` remains at 1.0.28-beta-cn).** 1.0.37 is built on the 1.0.36 line and adds the driver display work that landed just after the 1.0.36 release.
+
+- **Driver display night theme:** the dashboard display dictionary now reports `nightMode=true`, the first map frame sends `setNightMode` with the map UUID, and appearance follows the car headlights (`car::night`); the centre screen and map base layer stay in automatic day/night mode. The light/dark/auto look of the app itself is unchanged.
+- **Higher resolution and frame rate:** add the 960 × 720 driver display size (alongside 640 × 480, 720 × 540 and 800 × 600) and a 60 / 30 fps setting; both take effect on the next connection. The settings page shows the extra size option and the fps card without overflowing.
+- **First-frame reliability:** showUI / updateViewArea / forceKeyFrame retries are now bounded to 3 tries at 1.2 s intervals, with a log line when the main-screen key frame overtakes the request; the map UUID stays in the parameters.
+- **Everything from 1.0.36 stays:** three sound outputs including the car navigation audio path with its stability fixes, the EGLImage direct display with CPU fallback, steering-wheel confirm-button answer/hang-up, disconnect detection and the three-tab settings page.
+- **Tests:** host tests under WSL with ASan/UBSan, `preview.py --test`, `tests/qml51.py` and `tests/phone.py` pass; **not tested in a car yet** — confirm the night map follows the headlights and the 960 × 720 / 30 fps modes look right.
+- App version `81` / `1.0.37-beta-cn`; `31667039` software version letter `DR`; no new cold-start package; main remains at 1.0.36 until the release branch PR is merged after field validation.
+
 ## 1.0.36-beta-cn — Test build: 1.0.34 navigation audio merged with the 1.0.35 display port
 
 **Test build (GitHub pre-release). Not in the Homebrew repository (`spappstore.json` remains at 1.0.28-beta-cn).** 1.0.35 forked from the port chain before the 1.0.34 audio work, so it lost the restored car navigation audio path (field report: the navigation channel was wrong again in 1.0.35 while 1.0.34 was fine). This build merges both branches.
