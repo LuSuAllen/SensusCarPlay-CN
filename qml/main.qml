@@ -76,8 +76,9 @@ property int autoStart: 0
     property int mapView: 0                              // 仪表显示：0 地图 + 导航，1 仅地图，2 仅导航
     property int mapSide: 0                              // 导航提示位置：0 自动，1 左，2 右，3 顶
     property int mapEta: 1                               // 仪表地图显示到达剩余时间
-    property int mapSize: 0                              // 仪表分辨率：640 / 720 / 800
+    property int mapSize: 0                              // 仪表分辨率：640 / 720 / 800 / 960
     property int mapZoom: 5                              // 仪表地图缩放：0 最远，5 标准，10 最近
+    property int mapFps: 0                               // 仪表帧率：0 60 帧，1 30 帧
     property int settingsTab: 0                          // 设置页：0 通用，1 仪表显示，2 测试
     property int audioRoute: 1                           // CarPlay 声音：0 原车导航，1 媒体音频，2 语音助手音频
     property int audioDuck: 2                            // 导航播报时压低媒体音量：0 不压低，1 轻微，2 标准，3 深度
@@ -163,7 +164,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
     }
     function mapSummary() {
         var v = root.mapView === 0 ? "地图 + 导航" : root.mapView === 1 ? "仅地图" : "仅导航"
-        var s = root.mapSize === 0 ? "640 × 480" : root.mapSize === 1 ? "720 × 540" : "800 × 600"
+        var s = ["640 × 480", "720 × 540", "800 × 600", "960 × 720"][root.mapSize] || "640 × 480"
         return v + " · " + s + " · " + root.zoomText() + " · 到达时间" + (root.mapEta ? "开" : "关")
     }
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
@@ -203,7 +204,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         "已关闭。实验性功能：开启后，插上 iPhone 时会自动打开全屏。"
     // ------- 普通用户界面（简洁版） -------
     property bool homeError: running===3 || running===4 || (running===2 && problem!==0)
-    property bool disconnected: running===1 && !now && !saving && session>0
+    property bool disconnected: running===1 && !now && exported!==4 && session>0
     property string homeChip: blue===1 ? "无线测试" :
         running===1 ? (now ? "已连接" : saving ? "保存中" : session>0 ? "等待重连" : "连接中") :
         running===2 ? (problem ? "未启动" : "已断开") :
@@ -213,7 +214,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
         running===1 ? (saving ? "正在保存日志" : now ? "CarPlay 已连接" : step<2 ? "正在准备" : session>0 ? "已断开" : "正在连接 iPhone") :
         running===2 ? (problem ? "无法启动" : "已断开") :
         homeError ? "连接异常" : "未连接"
-    property string homeDesc: appHome ? (running===1 ? (saving ? "请勿拔出 U 盘，完成后会自动提示。" : now ? "点下方按钮回到 CarPlay，或进入设置调整仪表显示与声音输出。" : session>0 ? "数据线已断开。重新插好并解锁 iPhone 会自动恢复；也可以点下方按钮重新连接。" : "请解锁 iPhone，并允许 CarPlay 连接。") : "点下方按钮重新连接 CarPlay，或进入设置调整仪表显示与声音输出。") : blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
+    property string homeDesc: appHome ? (running===1 ? (exported===4 ? "请勿拔出 U 盘，完成后会自动提示。" : now ? (soundError ? "iPhone 已连接，但车机声音输出不工作，正在重试。" : "点下方按钮回到 CarPlay，或进入设置调整仪表显示与声音输出。") : session>0 ? "数据线已断开。重新插好并解锁 iPhone 会自动恢复；也可以点下方按钮重新连接。" : "请解锁 iPhone，并允许 CarPlay 连接。") : "点下方按钮重新连接 CarPlay，或进入设置调整仪表显示与声音输出。") : blue===1 ? (blueStep===2 ? "请在 iPhone 上关闭再打开蓝牙；若一分钟内没有反应，请在 iPhone 上删除这台车后重新配对。" :
             blueStep<2 ? "请稍候，正在启动无线测试。" : blueStep<7 ? "iPhone 正在与车机通信，请稍候。" :
             blueStep===7 ? "请打开车机的 Wi-Fi 热点设置并开启热点。" :
             far>=4 ? "iPhone 已同意连接，请解锁并稍候。" : far>=2 ? "已在热点上找到 iPhone，正在请求连接。" : "请确认 iPhone 已连接到车机热点，然后等待。") :
@@ -697,12 +698,12 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 x: 36; y: 164; width: parent.width - 72; height: parent.height - 164
                 Rectangle {
                     id: showCard
-                    width: parent.width; height: 104; radius: 24
+                    width: parent.width; height: 96; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
-                    Text { x: 24; y: 16; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "显示内容" }
+                    Text { x: 24; y: 14; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "显示内容" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 260; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 14; color: root.cSub; text: "车机屏幕上展示什么" }
                     Rectangle {
-                        id: showSeg; x: 24; y: 44; width: parent.width - 48; height: 48; radius: 14
+                        id: showSeg; x: 24; y: 42; width: parent.width - 48; height: 42; radius: 14
                         color: root.cSegTrack; border.color: root.cBorder; border.width: 1
                         Row {
                             anchors.fill: parent; anchors.margins: 4; spacing: 4
@@ -726,12 +727,12 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: sideCard
-                    y: showCard.y + showCard.height + 16; width: parent.width; height: 104; radius: 24
+                    y: showCard.y + showCard.height + 12; width: parent.width; height: 96; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
-                    Text { x: 24; y: 16; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "导航提示位置" }
+                    Text { x: 24; y: 14; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "导航提示位置" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 240; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 14; color: root.cSub; text: root.mapView !== 1 ? "地图 + 导航 / 仅导航" : "仅地图不显示提示" }
                     Rectangle {
-                        id: sideSeg; x: 24; y: 44; width: parent.width - 48; height: 48; radius: 14
+                        id: sideSeg; x: 24; y: 42; width: parent.width - 48; height: 42; radius: 14
                         color: root.cSegTrack; border.color: root.cBorder; border.width: 1
                         Row {
                             anchors.fill: parent; anchors.margins: 4; spacing: 4
@@ -756,20 +757,20 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: sizeCard
-                    y: sideCard.y + sideCard.height + 16; width: parent.width; height: 104; radius: 24
+                    y: sideCard.y + sideCard.height + 12; width: parent.width; height: 96; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
-                    Text { x: 24; y: 16; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "分辨率" }
+                    Text { x: 24; y: 14; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "分辨率" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 240; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 14; color: root.cSub; text: "下次连接生效" }
                     Rectangle {
-                        id: sizeSeg; x: 24; y: 44; width: parent.width - 48; height: 48; radius: 14
+                        id: sizeSeg; x: 24; y: 42; width: parent.width - 48; height: 42; radius: 14
                         color: root.cSegTrack; border.color: root.cBorder; border.width: 1
                         Row {
                             anchors.fill: parent; anchors.margins: 4; spacing: 4
                             Repeater {
-                                model: ["640 × 480", "720 × 540", "800 × 600"]
+                                model: ["640 × 480", "720 × 540", "800 × 600", "960 × 720"]
                                 Rectangle {
                                     objectName: "mapSizeOption" + index
-                                    width: (sizeSeg.width - 16) / 3; height: parent.height; radius: 11
+                                    width: (sizeSeg.width - 20) / 4; height: parent.height; radius: 11
                                     color: root.mapSize === index ? root.cFill : "transparent"
                                     Text {
                                         anchors.centerIn: parent; width: parent.width - 10; horizontalAlignment: Text.AlignHCenter
@@ -785,13 +786,13 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: zoomCard
-                    y: sizeCard.y + sizeCard.height + 16; width: parent.width; height: 132; radius: 24
+                    y: sizeCard.y + sizeCard.height + 12; width: parent.width; height: 124; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
                     Text { x: 24; y: 16; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "地图缩放" }
                     Text { anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 220; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 14; color: root.cSub; text: "− 更远，+ 更近" }
                     Rectangle {
                         objectName: "mapZoomOut"
-                        x: 24; y: 44; width: 48; height: 44; radius: 14
+                        x: 24; y: 42; width: 48; height: 42; radius: 14
                         color: zoomOutTap.pressed ? root.cRowSel : root.cSegTrack
                         opacity: root.mapZoom > 0 && root.libraries !== 1 ? 1 : 0.45
                         border.color: root.cBorder; border.width: 1
@@ -800,7 +801,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                     }
                     Rectangle {
                         objectName: "mapZoomIn"
-                        x: parent.width - width - 24; y: 44; width: 48; height: 44; radius: 14
+                        x: parent.width - width - 24; y: 42; width: 48; height: 42; radius: 14
                         color: zoomInTap.pressed ? root.cRowSel : root.cSegTrack
                         opacity: root.mapZoom < 10 && root.libraries !== 1 ? 1 : 0.45
                         border.color: root.cBorder; border.width: 1
@@ -808,19 +809,19 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                         MouseArea { id: zoomInTap; anchors.fill: parent; enabled: root.libraries !== 1 && root.mapZoom < 10; onClicked: root.probe(256 + 64 + root.mapZoom + 1) }
                     }
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 54; width: 260; horizontalAlignment: Text.AlignHCenter
+                        anchors.horizontalCenter: parent.horizontalCenter; y: 51; width: 260; horizontalAlignment: Text.AlignHCenter
                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
                         font.pixelSize: 20; font.bold: root.mapZoom !== 5
                         color: root.mapZoom === 5 ? root.cSub : root.cText; text: root.zoomText()
                     }
                     Row {
                         objectName: "mapZoomDots"
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 92; spacing: 2
+                        anchors.horizontalCenter: parent.horizontalCenter; y: 86; spacing: 2
                         Repeater {
                             model: 11
                             Item {
                                 objectName: "mapZoomDot" + index
-                                width: 22; height: 28
+                                width: 22; height: 24
                                 Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: index === root.mapZoom ? root.cFill : root.cBorder }
                                 MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 64 + index) }
                             }
@@ -829,17 +830,48 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 }
                 Rectangle {
                     id: etaCard
-                    y: zoomCard.y + zoomCard.height + 16; width: parent.width; height: 76; radius: 24
+                    y: zoomCard.y + zoomCard.height + 12; width: parent.width; height: 68; radius: 24
                     color: root.cCard; border.color: root.cBorder; border.width: 1
-                    Text { x: 24; y: 16; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "到达剩余时间" }
-                    Text { x: 24; y: 42; width: parent.width - 124; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "在地图上显示预计到达时间" }
+                    Text { x: 24; y: 14; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "到达剩余时间" }
+                    Text { x: 24; y: 38; width: parent.width - 124; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 13; lineHeight: 1.2; color: root.cSub; text: "在地图上显示预计到达时间" }
                     Rectangle {
                         objectName: "mapEtaSwitch"
-                        anchors.right: parent.right; anchors.rightMargin: 24; y: 18; width: 64; height: 38; radius: 19
+                        anchors.right: parent.right; anchors.rightMargin: 24; y: 15; width: 64; height: 38; radius: 19
                         opacity: root.libraries !== 1 ? 1 : 0.45
                         color: root.mapEta ? root.cGreen : root.cSwitchOff
                         Rectangle { x: root.mapEta ? 29 : 3; y: 3; width: 32; height: 32; radius: 16; color: "white" }
                         MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 32 + (root.mapEta ? 0 : 1)) }
+                    }
+                }
+                Rectangle {
+                    id: fpsCard
+                    y: etaCard.y + etaCard.height + 12; width: parent.width; height: 68; radius: 24
+                    color: root.cCard; border.color: root.cBorder; border.width: 1
+                    Text { x: 24; y: 14; width: 200; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; font.bold: true; color: root.cText; text: "仪表帧率" }
+                    Text { x: 24; y: 38; width: parent.width - 280; horizontalAlignment: Text.AlignLeft; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12; font.pixelSize: 13; color: root.cSub; text: "60 帧更流畅；30 帧更稳、占用更少。" }
+                    Rectangle {
+                        id: fpsSeg
+                        anchors.right: parent.right; anchors.rightMargin: 24; y: 10; width: 210; height: 48; radius: 14
+                        color: root.cSegTrack; border.color: root.cBorder; border.width: 1
+                        Row {
+                            anchors.fill: parent; anchors.margins: 4; spacing: 4
+                            Repeater {
+                                model: ["60 帧", "30 帧"]
+                                Rectangle {
+                                    objectName: "mapFpsOption" + index
+                                    width: (fpsSeg.width - 12) / 2; height: parent.height; radius: 11
+                                    opacity: root.libraries !== 1 ? 1 : 0.45
+                                    color: root.mapFps === index ? root.cFill : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
+                                        font.pixelSize: 17; font.bold: root.mapFps === index
+                                        color: root.mapFps === index ? root.cOnFill : root.cText; text: modelData
+                                    }
+                                    MouseArea { anchors.fill: parent; enabled: root.libraries !== 1; onClicked: root.probe(256 + 80 + index) }
+                                }
+                            }
+                        }
                     }
                 }
                 Rectangle {
@@ -858,6 +890,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             root.probe(256 + 32 + 1)
                             root.probe(256 + 48)
                             root.probe(256 + 64 + 5)
+                            root.probe(256 + 80)
                         }
                     }
                 }
@@ -1068,11 +1101,11 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                             Text {
                                 anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight; font.pixelSize: index===1 ? 16 : 18; color: tap.enabled ? "#1C1C1E" : root.cTert
-                                text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
+                                text: index===3 ? (blue===1 ? "停止测试" : "无线测试") : index===2 ? (sure ? "确认清除？" : ["清除数据","数据已清除","部分未清除"][wiped]) : index ? (exported===4 ? "保存中…" : exportState===1 ? ("已存 " + savedCount + " 处") : exportState===3 ? "保存失败·重试" : (stickReady ? "保存日志到手机" : "保存日志")) : blue===1 ? "改用有线" : running===1 ? "停止" : running ? "重新连接" : "连接"
                             }
                             MouseArea {
                                 id: tap; anchors.fill: parent
-                                enabled: index===0 ? true : index===1 ? libraries!==1 : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
+                                enabled: index===0 ? (libraries!==1 && exported!==4) : index===1 ? (libraries!==1 && exported!==4) : index===3 ? running!==1 || blue===1 : index===2 ? blue!==1 && running!==1 : running!==1 || step>1
                                 onClicked: {
                                     if(index===3) root.probe(5);
                                     else if(index!==2) root.probe(index ? 2 : blue===1 ? 1 : running===1 ? 3 : 1);
@@ -1165,7 +1198,7 @@ property string aoaNoteText: running===1 || blue===1 ? "AOA / CarLife 测试：�
                 visible: root.settingsTab !== 2
                 width: root.settingsTab === 1 ? parent.width - 72 - 120 : parent.width - 72
                 wrapMode: Text.WordWrap; font.pixelSize: 13; lineHeight: 1.3; color: root.cSub
-                text: root.settingsTab === 1 ? ("由 iPhone 绘制：内容 / 位置 / 到达时间即时生效；分辨率下次连接生效（当前 " + (root.mapSize === 0 ? "640 × 480" : root.mapSize === 1 ? "720 × 540" : "800 × 600") + "）；缩放约 6 秒后生效，Waze 不支持。") :
+                text: root.settingsTab === 1 ? ("由 iPhone 绘制：内容 / 位置 / 到达时间即时生效；分辨率与帧率下次连接生效（当前 " + (root.mapSize === 0 ? "640 × 480" : root.mapSize === 1 ? "720 × 540" : root.mapSize === 2 ? "800 × 600" : "960 × 720") + "，" + (root.mapFps === 0 ? "60 帧" : "30 帧") + "）；缩放约 6 秒后生效，Waze 不支持。") :
                                               "声音输出在下次播放声音时生效；播报时压低幅度立即生效。"
             }
         }

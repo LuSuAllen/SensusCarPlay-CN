@@ -41,7 +41,7 @@ of two displays:
 | | Size | |
 |---|---|---|
 | centre | 748 × 856 | with a touch screen |
-| driver display | 640 × 480 (or 720 × 540 / 800 × 600, scaled back), of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster…`; the address is built by `cluster::url()` and defaults to `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+| driver display | 640 × 480 (or 720 × 540 / 800 × 600 / 960 × 720, scaled back), of which 464 × 380 are free of the gauges; `maxFPS` is 60 or 30 | `maps:/car/instrumentcluster…`; the address is built by `cluster::url()` and defaults to `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
 
 The address is built from the driver display settings (section 5). With the default address the phone chooses the driver display's content itself; Google Maps brings its own picture there, with its information.
 
@@ -77,11 +77,12 @@ The settings page has a **Driver display** tab, ported from upstream's `driver-d
 
 * what is shown: `Map + directions`, `Map only` or `Directions` — changes the path of the driver display address (`/car/instrumentcluster`, `/map` or `/instructioncard`);
 * where the directions go: `Auto`, `Left`, `Right` or `Top` — adds `maneuverLayout=leftAligned`, `rightAligned` or `topAligned` for `Map + directions` and `Directions`, and is not sent for `Map only` (which has no directions to place);
-* resolution: 640 × 480, 720 × 540 or 800 × 600 — the phone draws more detail and the picture is scaled back; the driver output stays 640 × 480;
+* resolution: 640 × 480, 720 × 540, 800 × 600 or 960 × 720 — the phone draws more detail and the picture is scaled back; the driver output stays 640 × 480;
+* frame rate: 60 or 30 fps (`maxFPS` in the driver display description), settable in the Driver display tab;
 * map zoom: −5 to +5, changed in steps after about 6 seconds, with both the 11-dot scale (each dot can be clicked to pick a step) and the − / text / + buttons; Waze ignores it;
 * arrival time: `showETA=yes` or `no`.
 
-The five bytes are kept in `data/map-view` on the radio; the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected makes the receiver read the new values first and ask the phone for the map again; the zoom step state is only reset when the map address or zoom level changes, so zoom steps start about 6 seconds after the first map pictures arrive (if the phone's picture does not change, reconnect once). The resolution is announced in `/info`, so a new resolution takes effect on the next connection. The General tab shows a summary of the current choice; **Reset to defaults** is at the bottom of the Driver display tab beside the note; the Test tab stays inside the settings page with the tab bar visible and keeps the existing CarLife AOA, wireless test, log/storage and start-with-car functions.
+The six bytes are kept in `data/map-view` on the radio (five older bytes are migrated on read); the older `nav-card-off` and `eta-off` flags are migrated when first read. Changing a setting while connected makes the receiver read the new values first and ask the phone for the map again; the zoom step state is only reset when the map address or zoom level changes, so zoom steps start about 6 seconds after the first map pictures arrive (if the phone's picture does not change, reconnect once). The resolution and frame rate are announced in `/info`, so a new resolution or frame rate takes effect on the next connection. The driver display description carries `nightMode` and follows the dark/auto headlight state; the first map frame is followed by `setNightMode` with the map display UUID. Initial showUI/updateViewArea requests are limited to three tries about 1.2 s apart, and a host log line records when the main-screen key frame is requested while the map has no picture yet. The General tab shows a summary of the current choice; **Reset to defaults** is at the bottom of the Driver display tab beside the note; the Test tab stays inside the settings page with the tab bar visible and keeps the existing CarLife AOA, wireless test, log/storage and start-with-car functions.
 
 ## 6. The sound
 

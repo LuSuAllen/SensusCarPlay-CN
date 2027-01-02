@@ -21,6 +21,8 @@ static unsigned port[Doors];
 static check::Status *status;
 static unsigned heard;                                    // when the phone last said something
 static const char MainId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0001",MapId[]="4d6f1f5e-5a0c-4c57-9d5b-0c1b7e2a0002";
+// The app decides whether the driver display map is dark (main.cpp: theme and the car's lights).
+static bool mapNight() { return shared::area && __atomic_load_n(&shared::area->mapNight,__ATOMIC_ACQUIRE)!=0; }
 // What the phone draws for the driver display is left to the phone (cluster.h: the driver's choices).
 static const char ListType[]="application/x-apple-binary-plist";
 enum : unsigned { Width=shared::MainWidth, Height=shared::MainHeight };
@@ -191,7 +193,7 @@ static void display(Node *to,bool map) {
     Node *d=w.add(to,w.dict());
     const bool multiple=offerTile && !map;
     const unsigned wide=map?cluster::width():Width,high=map?cluster::of(480):Height;
-	w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",60u);
+	w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",map?cluster::maxFPS():60u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
     w.set(d,"widthPhysical",map?cluster::of(110):129u);
     w.set(d,"heightPhysical",map?cluster::of(83):148u);
@@ -199,6 +201,7 @@ static void display(Node *to,bool map) {
     w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
     if(multiple) w.add(adjacent,w.number(1));
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
+    if(map) w.set(d,"nightMode",w.truth(mapNight()));
     // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
     // begin 8 lines lower, or they would touch the upper edge of the map.
     Node *areas=w.set(d,"viewAreas",w.array());
@@ -377,6 +380,7 @@ static bool command(const char *type,Node *params) {
     return postEvent(r);
 }
 static bool wholePicture(const char *id) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",id); return command("forceKeyFrame",p); }
+static bool setMapNight(bool night) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",MapId); w.set(p,"nightMode",w.truth(night)); return command("setNightMode",p); }
 static bool hid(const char *id,const u8 *report,unsigned size) {
     w.clear();
     Node *r=w.dict();
@@ -484,13 +488,16 @@ static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2],zoomSeen,urlSeen;
 static char mapUrlSeen[160];
 static bool mapJustAsked;
 static bool sameUrl(const char *a,const char *b) { unsigned i=0; while(a[i] && a[i]==b[i]) ++i; return a[i]==b[i]; }
+static unsigned char mapNightSent=2,mapNightTriedFor=2;
+static unsigned mapNightAt,mapNightTries;
 static void askMap() {
     w.clear();
     Node *p=w.dict();
     w.set(p,"uuid",MapId); w.set(p,"url",cluster::url());
     const bool shown=command("showUI",p);
     const bool key=wholePicture(MapId);
-    ihu_log(L"[events] asked for the driver display: %u %u",shown,key);
+    const bool mainKey=shared::area && shared::area->wantMain;
+    ihu_log(L"[events] asked for the driver display: %u %u%s",shown,key,mainKey ? L" while the main screen key frame is pending" : L"");
     mapAsked=GetTickCount(); ++mapTries;
 }
 // One step. The phone hands it to the app that draws the map, and does not say what became of it
@@ -684,7 +691,7 @@ static void endSession() {
     for(Sounds &s:sounds) s.end();
     if(shared::area) __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
     status->soundKind=0;
-    clock_.phone=Address{}; mapAsked=mapTries=0; cluster::restart();
+    clock_.phone=Address{}; mapAsked=mapTries=0; mapNightSent=mapNightTriedFor=2; mapNightAt=mapNightTries=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
     __atomic_store_n(&shared::area->phoneCall,0u,__ATOMIC_RELEASE);
 }
@@ -924,6 +931,7 @@ static void begin(check::Status &s,bool tile=false) {
     for(Stream &t:screen) t.line=None;
     events.line=None;
     mapAskSeen=shared::area->mapAsk;
+    mapNightSent=mapNightTriedFor=2; mapNightAt=mapNightTries=0;
     assistantDone=shared::area->assistant;
     phoneDone=shared::area->phone;
     __atomic_store_n(&shared::area->phoneCall,0u,__ATOMIC_RELEASE);
@@ -945,6 +953,7 @@ static void step(unsigned ms) {
         mapAskSeen=__atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE);
         ihu_log(L"[events] the dashboard settings changed: asking again");
         mapTries=0; mapAsked=0;
+        mapNightSent=mapNightTriedFor=2; mapNightAt=mapNightTries=0;
         cluster::read();
         if(cluster::now[cluster::Zoom]!=zoomSeen || !urlSeen || !sameUrl(cluster::url(),mapUrlSeen)) {
             zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
@@ -954,7 +963,17 @@ static void step(unsigned ms) {
         askMap();
         mapJustAsked=1;
     }
-    if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
+    if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<3 && (!mapTries || t-mapAsked>=1200)) askMap();
+    if(events.line!=None && status->now && screen[1].count) {
+        const bool night=mapNight();
+        if(mapNightTriedFor!=night) { mapNightTriedFor=night; mapNightTries=0; mapNightAt=0; }
+        if(mapNightSent!=night && mapNightTries<3 && (!mapNightAt || t-mapNightAt>=1200)) {
+            const bool sent=setMapNight(night);
+            mapNightAt=t; ++mapNightTries;
+            if(sent) { mapNightSent=night; mapNightTries=0; }
+            ihu_log(L"[events] driver display night mode %s: %u",night ? L"dark" : L"light",sent);
+        }
+    }
     if(events.line!=None && status->now) {
         cluster::read();
         const char *u=cluster::url();
@@ -977,7 +996,11 @@ static void step(unsigned ms) {
         owner_();
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
-        for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
+        for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) {
+            *want[i]=0; keyAt[i]=t;
+            const bool key=wholePicture(i?MapId:MainId);
+            if(!i) ihu_log(L"[main] key frame asked while the map is %u pictures in: %u",status->map,key);
+        }
     } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; phoneDone=shared::area->phone; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second;
     // wired, two missed answers are enough, while a wireless link may pause longer.

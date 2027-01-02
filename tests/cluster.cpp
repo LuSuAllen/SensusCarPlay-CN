@@ -12,16 +12,19 @@ int main() {
     const std::string first="maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user";
     assert(!set(Zoom,1)); home=L"\\a\\"; read();
     // Nothing chosen: all as before there was a choice
-    assert(usual() && url()==first && width()==640 && of(480)==480 && of(88)==88 && of(110)==110 && of(83)==83);
+    assert(usual() && url()==first && width()==640 && of(480)==480 && of(88)==88 && of(110)==110 && of(83)==83 && maxFPS()==60);
     restart(); assert(sent(100,20000)=="");
     assert(set(Side,3) && url()==first+"&maneuverLayout=topAligned" && set(Eta,0) && set(View,1) && std::string(url())=="maps:/car/instrumentcluster/map?showCompass=no&showETA=no&showSpeedLimit=user");
     assert(set(View,2) && std::string(url())=="maps:/car/instrumentcluster/instructioncard?showCompass=no&showETA=no&showSpeedLimit=user&maneuverLayout=topAligned");
     assert(!set(View,3) && !set(Zoom,11) && !set(Count,0) && now[View]==2);
-    assert(set(Size,2) && width()==800 && of(480)==600 && of(110)==138 && of(83)==104 && of(88)+of(464)<=800 && of(42)+of(370)<=600 && set(Size,1) && width()==720 && of(480)==540);
+    assert(set(Size,2) && width()==800 && of(480)==600 && of(110)==138 && of(83)==104 && of(88)+of(464)<=800 && of(42)+of(370)<=600 && set(Size,3) && width()==960 && of(480)==720 && of(110)==165 && of(83)==125 && set(Size,1) && width()==720 && of(480)==540);
+    assert(!set(Fps,2) && set(Fps,1) && maxFPS()==30);
     // Kept; what cannot be written is not taken; a spoilt file counts as none
-    now[View]=0; read(); assert(now[View]==2 && now[Side]==3 && now[Size]==1 && !usual());
+    now[View]=0; read(); assert(now[View]==2 && now[Side]==3 && now[Size]==1 && now[Fps]==1 && maxFPS()==30 && !usual());
     full=true; assert(!set(View,0) && now[View]==2); full=false;
-    for(const char *bad:{"","A","ZZZZZ","\1\2\3\4\5"}) { disk[L"\\a\\data\\map-view"]=bad; read(); assert(usual()); }
+    for(const char *bad:{"","A","ZZZZZ","\1\2\3\4\5"}) { disk[L"\\a\\data\\map-view"]=bad; read(); assert(usual() && maxFPS()==60); }
+    // A five-byte file from before the FPS choice starts at 60 fps.
+    disk[L"\\a\\data\\map-view"]="AABAF"; read(); assert(usual() && maxFPS()==60);
     // The zoom: nothing before the first picture, then slowly, again in the next session, also when the clock of the radio starts over
     assert(set(Zoom,3)); restart(); assert(!due(0,5) && sent(100,20000)=="1@0 3@6020 3@6620 "); assert(sent(30000,5000)=="");
     assert(set(Zoom,7)); restart(); assert(sent(0xfffff000u,20000)=="1@0 2@6020 2@6620 ");

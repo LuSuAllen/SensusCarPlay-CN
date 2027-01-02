@@ -7,8 +7,6 @@
 namespace voice {
 using shared::area; using shared::Sound;
 struct Format { WORD tag,channels; DWORD rate,bytes; WORD block,bits,extra; };
-// The driver of the output for media refuses a buffer that does not begin at a multiple of four (error 11): then there is no music at all.
-// The compiler promises only two for samples, and any change elsewhere moves them. So each buffer says it itself.
 struct Header { char *data; DWORD length,recorded,user,flags,loops; Header *next; DWORD reserved; };
 enum : unsigned { Done=1, Frames=480, Buffers=6, MicSamples=480, MicBuffers=6 };
 static HANDLE core;
