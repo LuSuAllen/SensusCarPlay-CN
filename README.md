@@ -6,14 +6,15 @@
 
 它不是放大或复制原车 CarPlay，而是一个与车机自带 CarPlay 并行运行的第二个接收器：自己与 iPhone 配对，并向手机请求两块屏幕。
 
-* **中控画面：** 748 × 856 像素（原来 748 × 480），支持触摸。半屏磁贴显示实时 CarPlay 时画面铺满 748 × 504（顶部标题条 72 行由应用绘制，上方 107 行触摸仍归车机），画面内可直接触摸操作；回到桌面时磁贴显示状态卡片，点整张卡片打开全屏。
+* **显示路径：** 已移植上游 1.0.20 的 EGLImage 直通（`src/eglimage.h`），支持的设备上解码帧直接交给 OpenGL ES 采样，不支持时回退原有 CPU 上传路径；待实车验证。
+* **中控画面：** 748 × 856 像素（原来 748 × 480），支持触摸。半屏磁贴显示实时 CarPlay 时画面铺满 748 × 504（顶部标题条 72 行由应用绘制，上方 107 行触摸仍归车机），画面内可直接触摸操作；未投屏时磁贴显示状态卡片，点整张卡片打开全屏。
 * **仪表地图：** 独立的 640 × 480 仪表地图（默认地图 + 导航提示），无闪烁；中控显示别的应用时仪表仍保留。由手机决定画什么，Apple 地图与 Google 地图都会带导航指示。设置页的「仪表显示」可调显示内容（地图 + 导航 / 仅地图 / 仅导航）、导航提示位置（自动 / 左侧 / 右侧 / 顶部；地图 + 导航与仅导航均可用）、分辨率（640 × 480 / 720 × 540 / 800 × 600 / 960 × 720）与仪表帧率（60 / 30 fps）、地图缩放（-5 ~ +5，11 点刻度可直接点选，也保留 − / 状态 / + 按钮）与到达剩余时间开关；深色主题或自适应模式下开灯时仪表地图使用夜间配色；设置在连接中修改后会立即重新请求仪表画面（Waze 不支持缩放；效果待实车确认）。
 * **车况卡片：** 主界面读取原车数据（`QtVictoriaIF.dll` 与 `AppSettingLib.dll`）：续航里程、平均油耗、瞬时油耗，以及车门/尾门/车窗/天窗和胎压是否与记录的“正常状态”不一致。工程模式可记录一次车辆正常状态。原车不提供当前车速；平均车速字段在部分车机上跳动，只记录到日志，不显示。
 * **声音：** 音乐、导航播报、电话与 Siri 走车机扬声器和麦克风；设置页「CarPlay 声音输出」可选原车导航音频 / 媒体音频 / 语音助手音频（默认媒体音频）。原车导航音频：音乐走媒体输出（媒体音量旋钮），导航播报走车机 Notice（kind `0x13`）+ `RG Output2`（44.1 / 48 kHz，导航音量旋钮），播报时应用在本地按「导航播报时压低媒体音量」档位对音乐淡出/恢复，不暂停，也不向车机发送 `duckAudio` 的分贝/时间；媒体音频与语音助手音频：导航播报走车机导航音源 21 + `RG Output`（16 kHz 单声道），同样在本地压低音乐。原车导航通道不可用时自动回退为把播报混入当前音乐输出。
 * **不留痕迹：** 不修改车机文件和设置；内存中的改动在结束时复原，重启后消失。
 * **运行报告：** 可保存到 U 盘，不含姓名、地址或密钥。
 
-本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.34-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`）与上游 `driver-display-options`（仪表显示设置），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
+本仓库是 [klusekP/SensusCarPlay-Source](https://github.com/klusekP/SensusCarPlay-Source) 的社区分支，由 [LuSuAllen](https://github.com/LuSuAllen) 维护。当前版本是 `1.0.36-beta-cn`，基于上游 `1.0.18-beta`（提交 `6eae048`）与上游 `driver-display-options`（仪表显示设置），保留本分支的中文简洁主界面、磁贴状态卡片、车况卡片、AOA 探测、CarLife 探测、Homebrew 自动登记与无 Homebrew 冷启动封装等改动。各版本完整改动记录与上游合并说明见 [docs/changelog.md](docs/changelog.md)，工作原理见 [docs/how-it-works.md](docs/how-it-works.md)。
 
 > [!CAUTION]
 > **安装非官方软件可能永久损坏车机。** 本软件按原样提供，不附带任何担保，使用风险自负，作者不对任何损坏负责。
@@ -29,7 +30,7 @@
 |---|---|
 | [docs/how-it-works.md](docs/how-it-works.md) | 工作原理与协议细节 |
 | [docs/status.md](docs/status.md) | 实车验证状态逐项说明 |
-| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.34-beta-cn → 0.14.5） |
+| [docs/changelog.md](docs/changelog.md) | 改动记录与版本历史（1.0.36-beta-cn → 0.14.5） |
 | [docs/known-issues.md](docs/known-issues.md) | 已知问题与后续计划 |
 | [docs/versioning.md](docs/versioning.md) | 版本号与发布字母完整台账 |
 | [docs/building.md](docs/building.md) | 商店仓库产物、U 盘 VBF 打包、冷启动封装与发布同步 |
@@ -41,6 +42,7 @@
 | 功能 | 状态 |
 |---|---|
 | 有线 CarPlay、中控画面与触摸、仪表地图与导航指示、音乐与 Siri | 可用 |
+| EGLImage 直通显示路径（上游 1.0.20 移植） | 待实车验证；不支持时自动回退 |
 | 电话、收音机互切、方向盘按键、车机“CarPlay”磁贴打开本应用、随车启动 | 上游版本起可用；本分支未逐项实车复测 |
 | CarPlay 车机图标、仪表显示设置（显示内容 / 提示位置 / 分辨率 / 帧率 / 缩放 / 到达时间 / 夜间地图）、车况卡片、AOA/CarLife 有线探测 | 实验性或**待实车验证** |
 | 无线 CarPlay（iPhone） | 实验性，目前不成功 |
@@ -117,7 +119,7 @@ https://raw.githubusercontent.com/LuSuAllen/SensusCarPlay-CN/main/spappstore.jso
 
 ### 版本号
 
-* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `78` / `1.0.34-beta-cn`）；`31667039` 这一 part 上本版使用 `DO`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
+* 应用版本：`app.conf` 的 `Version` / `VersionName`（当前版本 `80` / `1.0.36-beta-cn`）；`31667039` 这一 part 上本版使用 `DQ`，当前字母记录在 `tools/vbf-version.conf`（CI 的 Build workflow 也从这里读取）。完整版本字母台账见 [docs/versioning.md](docs/versioning.md)。
 * 冷启动封装外壳版本字母：1.0.16 起不再提供新的冷启动封装（最后为 1.0.15 的 `ZZ`，外壳字母已用尽）；台账同样见 [docs/versioning.md](docs/versioning.md)。
 * **请勿随意修改 `PackageID`**（本分支已改为 `0x000000EA`，上游为 `0x000000E9`），它是应用在车机上的身份和目录；修改后会使用新的数据目录（`\HDD3\Qt\0x000000EA\data\`）。
 

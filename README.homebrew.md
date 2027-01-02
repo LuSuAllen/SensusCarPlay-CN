@@ -16,6 +16,24 @@ Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)
 
 这只是绕行办法，不一定每台车都有效。如果无效，请带上车型与年份、IHU 版本、iOS 版本，以及 **工程模式 → 保存日志到 U 盘** 的日志报告到 [本仓库 Issues](https://github.com/LuSuAllen/SensusCarPlay-CN/issues) 反馈。
 
+## 1.0.36-beta-cn — Test build: 1.0.34 navigation audio merged with the 1.0.35 display port
+
+**Test build (GitHub pre-release). Not in the Homebrew repository (`spappstore.json` remains at 1.0.28-beta-cn).** 1.0.35 forked from the port chain before the 1.0.34 audio work, so it lost the restored car navigation audio path (field report: the navigation channel was wrong again in 1.0.35 while 1.0.34 was fine). This build merges both branches.
+
+- **Audio:** every 1.0.34 change is back — three CarPlay sound outputs (Car navigation audio / Media audio / Voice assistant audio, probes 15/16/17, saved as `data/music-old`); car navigation audio as a plain Notice (`GetSoundOutStatus(CarPlay, on, 0, 0x13)`) written to `RG Output2` (44.1/48 kHz stereo, navigation knob) with local music fade using the four settings levels; Media audio and Voice assistant audio keep source 21 as guidance application 38 on `RG Output` (16 kHz mono) with the complete IPI endpoint confirmation in `navsource`; buffer alignment (PR #49), sound recovery with borrowed sound return (PR #36) and output cleanup protection (PR #41); wired/wireless disconnect detection and the Home/tile behaviour from 1.0.34.
+- **Display and controls:** every 1.0.35 change is kept — the EGLImage direct display path (`src/eglimage.h`, `src/decoder.h`, `src/paint.h`, `src/main.cpp`) with the CPU upload fallback, and the steering-wheel confirm button answering or ending calls during ringing/connected calls through the Telephony Flash-button HID report; tiles and the settings page follow 1.0.34 (live tile 748 × 504, status card, three-tab settings page).
+- **Tests:** host tests under WSL with ASan/UBSan (voice routes, notice, media, cleanup, plane, quiet, route, wheel, names, boot, full, live, car), `preview.py --test` and `tests/qml51.py` pass; **not tested in a car yet** — confirm the navigation prompt plays on the car's navigation channel with the navigation volume knob.
+- Includes every 1.0.34-beta-cn and 1.0.35-beta-cn change.
+- App version `80` / `1.0.36-beta-cn`; `31667039` software version letter `DQ`; no new cold-start package.
+
+## 1.0.35-beta-cn — Test build: upstream EGLImage display path
+
+**Test build, not in the Homebrew repository or on GitHub Releases yet.** Ports the upstream 1.0.20 EGLImage direct display path (`1c1107c`, `91b77cb`, `a22ce17`) while keeping the existing CPU upload fallback.
+
+- OMX decoder frames can be claimed, published and exported as EGLImages (`src/eglimage.h`, `src/decoder.h`); the painter samples them directly through an EGLImage shader with the existing uniform cache, partial tile upload, paint timing and FPS logging. If the required EGL/GLES extensions are missing or EGLImage creation fails, drawing falls back to the CPU upload path.
+- The steering-wheel confirm (play/pause) button answers or ends an iPhone call while a call is ringing or connected, by sending a Telephony Flash-button HID report; outside a call it keeps its media play/pause function.
+- Tests: decoder claim/publish/native comparison cases, packed painter shader cases, and the missing upstream test updates for tiles, quiet auto-start and boot retry. Host tests under WSL and the Windows Qt 6 preview suite pass (the pre-existing timing-flaky `bluetooth` case also fails on the untouched main baseline). Not tested in a car yet.
+- App version `79` / `1.0.35-beta-cn`; `31667039` software version letter `DP`; no new cold-start package.
 ## 1.0.34-beta-cn — Test build: car navigation audio restored, audio stability fixes and disconnect handling
 
 **Test build (GitHub pre-release). Not in the Homebrew repository (`spappstore.json` remains at 1.0.28-beta-cn).** Field report: choosing the car navigation audio in the settings did not bring back separate navigation and media volume, and crackling/popping was heard during navigation prompts.

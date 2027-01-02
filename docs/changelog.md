@@ -1,8 +1,24 @@
 # 改动记录与版本历史
 
-> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.34-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
+> 本文档由 [README](../README.md) 迁出，按时间倒序保留 1.0.36-beta-cn 至 0.14.5 各版本的完整改动记录（含测试包与上游合并说明）。
 > 当前版本、安装方式与功能概览见 [README](../README.md)；工作原理见 [how-it-works.md](how-it-works.md)。
 
+## 1.0.36-beta-cn 的改动（测试包）
+
+* **合并 1.0.34 与 1.0.35 两条分支，修复 1.0.35 导航声道回归**：用户 1.0.35 实车反馈「导航声道又不对了，1.0.34 没问题」——1.0.35 沿 main 的移植链（1.0.32 基线 + 上游移植 + EGLImage）发布，未包含 feature/audio-nav-independent-volume 分支的 1.0.34 原车导航独立声道与音频稳定性修复，`src/voice.h` 仍停在 1.0.32 的简单 `withMute(38,1,0,21,0)` 路径、没有完整 IPI 端确认，也没有 `RouteNav`（原车导航音频 / Notice 0x13 / RG Output2 + 本地压低）三路选择。本版把 1.0.34（`9330930`）合入 1.0.35 线（`e723cf6`）：恢复三路 CarPlay 声音输出（原车导航音频 / 媒体音频 / 语音助手音频，默认媒体音频，probe 15/16/17，`data\music-old` 持久化）与 `src/voice.h` 的完整 IPI 端 `navsource`（源 21 授权确认、800 ms 等待、拒绝/无应答回退与 30 秒冷却）；`src/lent.h` 恢复 1.0.34 的稳定性修复（`Release` 取消、`Poll` 授权轮询、`within/level` volatile、`statusTo`）；`src/voice.h` 合并时保留移植线的输出缓冲对齐注释与 `playOn` 20 秒断流退出；恢复 1.0.34 的 `outputBlocked`/`prepareOutput`/`closeOutput` 清理保护；恢复 1.0.33 的导航播报修复与断线检测（2.2 s 有线 / 5 s 无线静默判定，Home/磁贴行为与 1.0.34 一致，另保留 1.0.35 的 `events.stuck` 快速判定与 `phoneDone` 电话按键状态）。
+* **保留 1.0.35 全部改动**：EGLImage 直通显示（`src/eglimage.h`，OMX 帧零拷贝导入，CPU 上传回退）；方向盘确认键在来电/通话时通过 Telephony Flash 键接听/挂断；移植线上游修复（声音恢复/借用归还、缓冲对齐、自动启动请求、仅写真实崩溃的 crash 处理、输出清理保护等）。
+* **界面与配置**：1.0.34 的磁贴实时画面 748 × 504 与状态卡、设置页三标签（通用 / 仪表显示 / 测试）与 1.0.33 的设置页；qml 补齐 `soundError` 提示与 `exported===4` 保存中状态（移植线 `saving` 字段已随自动保存功能移除，qml 的 `saving` 保持 0）；`src/session.h` 合并 1.0.35 的方向盘电话确认键状态与 `events.stuck`、1.0.34 的断线静默阈值。
+* **测试**：主机测试（voice / voice-lent / voice-media / voice-notice / voice-nav / voice-cleanup / plane / quiet / route / wheel / names / boot / full / live / car 等）与 `preview.py --test`、`tests/qml51.py` 见下方构建记录；**未实车验证**，待确认导航播报走原车导航声道、导航音量旋钮与语音助手/媒体声道不受影响。
+* 本版为测试包：应用版本 `80` / `1.0.36-beta-cn`；`31667039` 软件版本字母 `DQ`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；在线目录（`spappstore.json`）仍保持 1.0.28-beta-cn（发布方式见 release notes）。
+* 本版合并前的两条分支说明：1.0.35（`e723cf6`，2027-01-01）基于 main 移植链，未包含 1.0.33/1.0.34 的音频、断线检测与 UI 改动；1.0.34（`9330930`）基于 1.0.33 线（`b6b44bd`）叠加音频修复。
+
+## 1.0.35-beta-cn 的改动（测试包）
+
+* 移植上游 1.0.20 的 EGLImage 直通显示（`1c1107c`、`91b77cb`、`a22ce17`）：新增 `src/eglimage.h`，`src/decoder.h` 增加解码输出帧的 claim/publish 与 EGLImage 导出，`src/paint.h` 增加 EGLImage 采样 shader 与回退路径，`src/main.cpp` 在启动时初始化 native EGL 显示并在退出时清理；保留本分支 1.0.32 的 uniform 缓存、磁贴局部上传、绘制耗时与帧率日志。
+* 回退策略：设备不支持所需 EGL/GLES 扩展或 EGLImage 创建失败时，继续走原来的 CPU 上传路径；主屏与仪表共用同一套绘制路径，不改变现有界面与设置。
+* 测试：移植上游 `tests/decoder.cpp` 的 EGLImage 比较/发布用例与 `tests/paint.py` 的 packed shader 用例；同步补齐 main 已移植上游提交遗漏的测试更新（`tests/phone.py` 的 tile `drawUIOutsideSafeArea`、`tests/quiet.cpp` 的自动启动事件桩、`tests/boot.cpp` 的自启动重试用例），使主机测试与当前源码一致。
+* 方向盘确认键（播放/暂停键）在 iPhone 来电或通话中作为接听/挂断键：`session.h` 解析 `modesChanged` 的 `appStates`（`appStateID=2`）维护通话状态，新增 `Telephony` HID 设备（UUID `2a2a2a2e`，Telephony page 的 Flash 按钮 `0x21`）；`wheel.h` 在通话中把确认键改走 `shared::phoneButton` 队列，`session.h` 发送按下/松开两份 HID 报告，通话结束后仍走原媒体键。日志为 `[wheel] confirm key to the phone`、`[control]   phone call: on/off`、`[events] phone button for the phone`；测试覆盖 `tests/wheel.cpp`、`tests/phone.py` 与 `/info` 设备描述符。未实车验证。
+* 本版为测试包：应用版本 `79` / `1.0.35-beta-cn`；`31667039` 软件版本字母 `DP`；本版无新的冷启动封装（外壳字母 `ZZ` 已用尽）；未发布 GitHub Release、未更新在线目录（`spappstore.json`）。本分支当前基于 main 的移植链（1.0.32 基线 + 上游移植）叠加 EGLImage 移植，未包含另一条 `feature/audio-nav-independent-volume`（1.0.33/1.0.34）音频、断线检测与 UI 分支的改动；`bluetooth` 主机测试在 main 基线仍有已知时序断言失败，与本次移植无关。
 ## 1.0.34-beta-cn 的改动（测试包）
 
 * **修复拔线后卡投屏与 Home/图标回不到应用页**：有线断线以静默约 2.2 秒、无线约 5 秒判定；退出前先发布断开状态、清理限时 3 秒、启动等待旧实例互斥锁；宿主重连时停旧接收器并去抖；主页/设置页只保留全屏，车机 Home 最小化后磁贴显示状态卡，车机图标/返回 CarPlay 请求全屏，断线显示已断开可重连；`preview.py` 与模拟器已覆盖（补测实车）。

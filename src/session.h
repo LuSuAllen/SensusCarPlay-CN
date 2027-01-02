@@ -208,10 +208,11 @@ static void display(Node *to,bool map) {
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
         const unsigned h=i ? (unsigned)shared::TileHeight : high;
         Node *v=w.add(areas,area(0,0,wide,h));
-        // The tile picture begins below the radio's title bar; the radio keeps the touches in its top TileTop lines
-        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : i ? area(0,shared::TileTop,wide,h-shared::TileTop) : area(0,0,wide,h));
-        // In the tile the radio keeps the touches of the uppermost part: the map and the background go on there, what can be touched does not
-        w.set(safe,"drawUIOutsideSafeArea",w.truth(i!=0));
+        // The tile picture fills the 748 x 504 view area, so the phone draws the whole UI and keeps the whole screen's own scale;
+        // the radio still takes the touches in the upper TileTop lines, where the picture has no controls anyway.
+        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : area(0,0,wide,h));
+        // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
+        w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
     w.set(d,"initialViewArea",0u);
@@ -223,6 +224,8 @@ static const u8 Touch[]={0x05,0x0d,0x09,0x04,0xa1,0x01,FINGER(Width),FINGER(Widt
 #undef FINGER
 static const u8 Media[]={0x05,0x0c,0x09,0x01,0xa1,0x01,0x15,0x00,0x25,0x06,0x05,0x0c,0x0a,0x00,0x00,0x0a,0xb0,0x00,0x0a,0xb1,0x00,0x0a,0xcd,0x00,0x0a,0xb5,0x00,0x0a,0xb6,0x00,0x0a,0x9e,
     0x02,0x75,0x08,0x95,0x01,0x81,0x00,0xc0};
+// Telephony page, one Flash button: answer a ringing call, or end the call while it is connected.
+static const u8 Phone[]={0x05,0x0b,0x09,0x21,0xa1,0x01,0x09,0x21,0x15,0x00,0x25,0x01,0x75,0x01,0x95,0x01,0x81,0x02,0x75,0x07,0x95,0x01,0x81,0x03,0xc0};
 static void device(Node *to,const char *id,const char *name,const u8 *d,unsigned n) {
     Node *h=w.add(to,w.dict());
     w.set(h,"hidProductID",1u); w.set(h,"hidVendorID",2u); w.set(h,"hidCountryCode",0u); w.set(h,"uuid",id); w.set(h,"name",name);
@@ -268,6 +271,7 @@ static unsigned info() {
     display(a,false); display(a,true);
     a=w.set(r,"hidDevices",w.array());
     device(a,"2a2a2a2a","Touchscreen",Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
+    device(a,"2a2a2a2e","Telephony",Phone,sizeof Phone);
     // The car's icon among the apps on the phone's screen. A touch on it comes as "requestUI" (home.h)
     w.set(r,"oemIconVisible",w.truth(true)); w.set(r,"oemIconLabel",Name);
     a=w.add(w.set(r,"oemIcons",w.array()),w.dict());
@@ -411,7 +415,7 @@ static bool change(unsigned type) {
 }
 static enum { Theirs, Borrowed, Taken } sound_;           // the phone's, or ours for a while, or ours
 static unsigned takenSeen,returnedSeen,fingersDone,keysDone,borrowedAt,patience=30000;
-static unsigned assistantDone;
+static unsigned assistantDone,phoneDone;
 static void owner_() {
     const unsigned t=GetTickCount(),taken=__atomic_load_n(&shared::area->taken,__ATOMIC_ACQUIRE),returned=__atomic_load_n(&shared::area->returned,__ATOMIC_ACQUIRE);
     if(taken!=takenSeen) {
@@ -456,6 +460,18 @@ static void assistant() {
         w.set(p,"siriAction",v==1 ? 2u : 3u);
         const bool sent=command("requestSiri",p);
         ihu_log(L"[events] requestSiri %u: %u",v==1 ? 2 : 3,sent);
+    }
+}
+// The car's confirm key while a call is ringing or connected (wheel.h): the phone gets one Flash report.
+static void phoneButtons() {
+    const unsigned to=__atomic_load_n(&shared::area->phone,__ATOMIC_ACQUIRE);
+    if(to-phoneDone>8) phoneDone=to-8;
+    while(phoneDone!=to) {
+        const unsigned v=shared::area->phoneKey[phoneDone++%8];
+        if(v!=1) continue;
+        const u8 k=1,none=0;
+        const bool down=hid("2a2a2a2e",&k,1),up=hid("2a2a2a2e",&none,1);
+        ihu_log(L"[events] phone button for the phone: %u %u",down,up);
     }
 }
 static void fingers() {
@@ -677,6 +693,7 @@ static void endSession() {
     status->soundKind=0;
     clock_.phone=Address{}; mapAsked=mapTries=0; mapNightSent=mapNightTriedFor=2; mapNightAt=mapNightTries=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
+    __atomic_store_n(&shared::area->phoneCall,0u,__ATOMIC_RELEASE);
 }
 void Line::end() { if(owner==this) { endSession(); ++status->ended; } sock::close(line); line=None; n=pn=0; c.on=false; good=false; verify.open=setup.open=false; }
 static void idText(const plist::Reader &p,Ref r,char out[24]) {
@@ -848,6 +865,15 @@ bool Line::handle(const Request &r) {
         if(plist::length(t)==12 && !memcmp(t,"modesChanged",12)) {                  // whose is what now: 1 the phone's, 2 ours
             const Ref all=p.get(p.get(p.root(),"params"),"resources");
             for(unsigned i=0;i<p.items(all) && i<4;i++) { const Ref o=p.item(all,i); ihu_log(L"[control]   of the %s: %u, for good %u",p.small(p.get(o,"resourceID"))==2 ? L"sound" : L"screen",p.small(p.get(o,"entity")),p.small(p.get(o,"permanentEntity"))); }
+            const Ref states=p.get(p.get(p.root(),"params"),"appStates");
+            for(unsigned i=0;i<p.items(states) && i<4;i++) {
+                const Ref o=p.item(states,i);
+                if(p.small(p.get(o,"appStateID"))!=2) continue;
+                const Ref st=p.get(o,"state");
+                const bool on=st.at ? p.truth(st) : p.small(p.get(o,"entity"))==1;
+                __atomic_store_n(&shared::area->phoneCall,on ? 1u : 0u,__ATOMIC_RELEASE);
+                ihu_log(L"[control]   phone call: %s",on ? L"on" : L"off");
+            }
         }
         // Said at the beginning and at the end of a voice, whose stream stays for two seconds more (voice.h)
         if(plist::length(t)==9 && !memcmp(t,"duckAudio",9)) {
@@ -907,6 +933,8 @@ static void begin(check::Status &s,bool tile=false) {
     mapAskSeen=shared::area->mapAsk;
     mapNightSent=mapNightTriedFor=2; mapNightAt=mapNightTries=0;
     assistantDone=shared::area->assistant;
+    phoneDone=shared::area->phone;
+    __atomic_store_n(&shared::area->phoneCall,0u,__ATOMIC_RELEASE);
     screen[0].pictures=&s.main; screen[0].w=&s.mainWidth; screen[0].h=&s.mainHeight;
     screen[1].pictures=&s.map; screen[1].w=&s.mapWidth; screen[1].h=&s.mapHeight; screen[1].map=true;
     makeMac();
@@ -964,7 +992,7 @@ static void step(unsigned ms) {
     if(events.line!=None && status->now) {
         if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;
         else fingers();
-        buttons(); assistant();
+        buttons(); assistant(); phoneButtons();
         owner_();
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
@@ -973,7 +1001,7 @@ static void step(unsigned ms) {
             const bool key=wholePicture(i?MapId:MainId);
             if(!i) ihu_log(L"[main] key frame asked while the map is %u pictures in: %u",status->map,key);
         }
-    } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
+    } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; phoneDone=shared::area->phone; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second;
     // wired, two missed answers are enough, while a wireless link may pause longer.
     const unsigned silent=shared::area && shared::area->air.on ? 5000 : 2200;
