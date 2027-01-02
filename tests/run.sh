@@ -20,6 +20,7 @@ run voice-lent "$T/voice" lent
 run voice-media "$T/voice" media
 run voice-notice "$T/voice" notice
 run voice-nav "$T/voice" nav
+run voice-cleanup "$T/voice" cleanup
 for way in programs service yes no silent lost; do run receiver-$way "$T/receiver" $way; done
 run phone "$P" tests/phone.py "$T/host" "$T"
 run preview "$P" preview.py --test

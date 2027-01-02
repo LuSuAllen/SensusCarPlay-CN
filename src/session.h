@@ -464,7 +464,10 @@ static void fingers() {
         finger(v);
     }
 }
-static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2];
+static unsigned mapAsked,mapTries,mapAskSeen,keyAt[2],zoomSeen,urlSeen;
+static char mapUrlSeen[160];
+static bool mapJustAsked;
+static bool sameUrl(const char *a,const char *b) { unsigned i=0; while(a[i] && a[i]==b[i]) ++i; return a[i]==b[i]; }
 static void askMap() {
     w.clear();
     Node *p=w.dict();
@@ -663,6 +666,7 @@ static void endSession() {
     shared::setDevice(L""); shared::setMusic(L"");          // the phone that is gone is no longer named
     screen[0].end(); screen[1].end(); endEvents();
     for(Sounds &s:sounds) s.end();
+    if(shared::area) __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
     status->soundKind=0;
     clock_.phone=Address{}; mapAsked=mapTries=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
@@ -845,7 +849,11 @@ bool Line::handle(const Request &r) {
             __atomic_store_n(&shared::area->duck,(unsigned)GetTickCount()|1,__ATOMIC_RELEASE);
             ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
         }
-        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
+        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) {
+            const int ms=p.whole(p.get(p.get(p.root(),"params"),"durationMs"),0);
+            shared::area->duckMs=ms>0 && ms<10000 ? (unsigned)ms : 0;
+            __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
+        }
         if(owner==this && p.is(p.get(p.root(),"type"),"requestViewArea")) resize.request(p,p.get(p.root(),"params"));
         if(plist::length(t)==9 && !memcmp(t,"requestUI",9)) {                      // home.h
             char url[16]={}; p.text(p.get(p.get(p.root(),"params"),"url"),url,sizeof url);
@@ -881,6 +889,9 @@ void Line::read() {
 static void begin(check::Status &s,bool tile=false) {
     offerTile=tile; shared::area->across=0;
     resize.reset();
+    cluster::read(); zoomSeen=cluster::now[cluster::Zoom];
+    { const char *u=cluster::url(); unsigned n=0; while(u[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=u[n]; ++n; } mapUrlSeen[n]=0; urlSeen=1; }
+    cluster::restart();
     status=&s;
     for(Line &l:lines) l.line=None;
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
@@ -905,16 +916,31 @@ static void step(unsigned ms) {
     if(events.line!=None && status->now && __atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE)!=mapAskSeen) {
         mapAskSeen=__atomic_load_n(&shared::area->mapAsk,__ATOMIC_ACQUIRE);
         ihu_log(L"[events] the dashboard settings changed: asking again");
-        mapTries=0; mapAsked=0; cluster::restart(); askMap();
+        mapTries=0; mapAsked=0;
+        cluster::read();
+        if(cluster::now[cluster::Zoom]!=zoomSeen || !urlSeen || !sameUrl(cluster::url(),mapUrlSeen)) {
+            zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
+            const char *u=cluster::url(); unsigned n=0; while(u[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=u[n]; ++n; } mapUrlSeen[n]=0;
+            cluster::restart();
+        }
+        askMap();
+        mapJustAsked=1;
     }
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
         cluster::read();
+        const char *u=cluster::url();
+        if(cluster::now[cluster::Zoom]!=zoomSeen || !sameUrl(u,mapUrlSeen)) {
+            zoomSeen=cluster::now[cluster::Zoom]; urlSeen=1;
+            unsigned n=0; const char *from=u; while(from[n] && n+1<sizeof mapUrlSeen) { mapUrlSeen[n]=from[n]; ++n; } mapUrlSeen[n]=0;
+            cluster::restart();
+        }
         switch(const unsigned what=cluster::due(screen[1].count,t)) {
             case 0: break;
-            case 1: askMap(); break;
-            default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3));
+            case 1: if(!mapJustAsked) askMap(); break;
+            default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3)); break;
         }
+        mapJustAsked=0;
     }
     if(events.line!=None && status->now) {
         if(resize.pending || shared::area->confirmed==shared::Unknown) fingersDone=shared::area->fingers;
@@ -925,8 +951,10 @@ static void step(unsigned ms) {
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
     } else { if(resize.pending) resize.reset(shared::Unknown); fingersDone=shared::area->fingers; keysDone=shared::area->keys; assistantDone=shared::area->assistant; takenSeen=shared::area->taken; returnedSeen=shared::area->returned; sound_=Theirs; }
-    // A cable that is pulled out says nothing. The phone answers for the clock every second.
-    if(owner && (events.stuck || t-heard>5000)) { ihu_log(L"[session] the phone %s",events.stuck ? L"does not read any more" : L"is silent"); owner->end(); }
+    // A cable that is pulled out says nothing. The phone answers for the clock every second;
+    // wired, two missed answers are enough, while a wireless link may pause longer.
+    const unsigned silent=shared::area && shared::area->air.on ? 5000 : 2200;
+    if(owner && (events.stuck || t-heard>silent)) { ihu_log(L"[session] the phone %s",events.stuck ? L"does not read any more" : L"is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }
     if(n<=0) { resize.step(); return; }
     // What is open first: a new line may take the place of an old one.

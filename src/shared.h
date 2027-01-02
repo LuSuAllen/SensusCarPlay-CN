@@ -12,7 +12,8 @@ struct Sound { enum : unsigned { Size=1u<<16 }; unsigned turn,on,kind,call,rate,
 // The open tile is 748 x 576. The radio takes the touches in its upper 179 lines, and that cannot be changed: our title
 // bar covers only the upper 72 of them, as the radio's own tile titles do, and the picture fills the 504 lines from there.
 // The phone has one scale for all its layouts: the smallest needs 240 points of height, and 504 lines are 252 of them, so
-// it keeps the whole screen's own scale (its log, logi68: 397 lines had made it 1.65). TileTop: the lines at the top of
+// it keeps the whole screen's own scale (its log, logi68: 397 lines had made it 1.65); the safe area of the tile is the whole
+// view area, or the phone would leave the upper lines black and draw everything finer. TileTop: the lines at the top of
 // that picture where the touches still go to the radio, counted from the banner (179). Canvas: the picture's width, line for line.
 enum : unsigned { Hidden=0, Whole=1, Tile=2, Unknown=3, Canvas=748, TileTop=107, TileHeight=504, MainWidth=748, MainHeight=856 };
 // Keep decoding during a visible resize, but present only the agreed rectangle.

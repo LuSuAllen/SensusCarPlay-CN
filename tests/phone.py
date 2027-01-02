@@ -1,6 +1,6 @@
 """A pretended iPhone for tests/host.cpp, with the 'cryptography' package and plistlib as the second opinion.
 usage: phone.py <host program> <work folder>"""
-import hashlib, os, plistlib, socket, struct, subprocess, sys, time
+import hashlib, os, plistlib, socket, struct, subprocess, sys, threading, time
 from cryptography.hazmat.primitives.asymmetric import x25519, ed25519, padding
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed
 from cryptography.hazmat.primitives import hashes, serialization
@@ -150,7 +150,7 @@ try:
         assert len(screen['viewAreas']) == (2 if live else 1)
         assert all(v['viewAreaTransitionControl'] == live for v in screen['viewAreas'])
     if tile:
-        for i, (height, top) in enumerate(((856, 0), (504, 107))):
+        for i, (height, top) in enumerate(((856, 0), (504, 0))):
             area = d[110]['viewAreas'][i]
             assert area['safeArea']['drawUIOutsideSafeArea'] is False      # true takes the round corners away
             for rect, y in ((area, 0), (area['safeArea'], top)):
@@ -171,6 +171,15 @@ try:
         r = t.recv(99)
         if r[1] == 211: break
     x, y = struct.unpack('>QQ', r[16:]); assert r[8:16] == b'ABCDEFGH' and 0 <= x-now < 1 << 32 and y >= x, (hex(x), hex(now))
+    def answerClock():      # the phone answers the clock every second, also during the long pauses below
+        try:
+            while True:
+                q, a = t.recvfrom(99)
+                if len(q) == 32 and q[1] == 210:
+                    t.sendto(bytes([128, 211, 0, 7]) + bytes(4) + q[24:] + struct.pack('>QQ', now, now), a)
+        except OSError:
+            pass
+    threading.Thread(target=answerClock, daemon=True).start()
     e = Line(s['eventPort']); e.on(hkdf(z, 'Events-Salt', 'Events-Read-Encryption-Key'), hkdf(z, 'Events-Salt', 'Events-Write-Encryption-Key'))
     big = 17293822569102704642
     m = l.ask('SETUP', '/1', {'streams': [{'type': 110, 'streamConnectionID': big}]})['streams'][0]

@@ -214,7 +214,28 @@ public:
   void onDid() { whole.ends(); look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
   void askFull() { ihu_log(L"[host] asking for full screen, %u", whole.asked); if (sysui) ivi.full_screen(sysui); }
-  void onFull() { leftAlone=false; whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
+  void closeSettings() {
+    if(!settingsOpen) return;
+    settingsOpen=false;
+    QObject *root = reinterpret_cast<QObject *>(view->rootObject());
+    if (root) root->setProperty("showSettings", QVariant(0));
+  }
+  bool liveNow() const {
+    return shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+  }
+  // The driver opened our tile: live -> projection (P), otherwise the app's own page (H) (CPO contract A4).
+  void onFull() {
+    const DWORD now=GetTickCount();
+    leftAlone=false;
+    if(liveNow()) {
+      if(appHome) { appHome=0; set("appHome",0); }
+      closeSettings();
+    } else {
+      if(!appHome && !settingsOpen) { appHome=1; set("appHome",1); }
+    }
+    whole.touched(now);
+    if(whole.ask(now)) askFull();
+  }
 
   check::Status seen={};
   DWORD readAt=0,changedAt=0;
@@ -230,7 +251,7 @@ public:
   }
   void readStatus() {
     const DWORD now=GetTickCount();
-    if(running>1 || now-readAt<500) return;
+    if(running>1 || now-readAt<200) return;
     readAt=now;
     const check::Status s=shared::area ? shared::area->status : check::Status{};
     if(s.magic==check::Magic && (s.run!=seen.run || s.ms!=seen.ms || s.step!=seen.step)) {
@@ -287,7 +308,7 @@ public:
     const unsigned confirmed=currentArea();
     const bool tile=last.state==TILE && confirmed==shared::Tile;
     const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
-    const auto video=shared::mainVideo((!live || appHome) ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
+    const auto video=shared::mainVideo((!live || appHome || settingsOpen) ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
     // The picture is drawn line for line, both in the tile and on the whole screen: a touch stands for its own point
     if(touchWide!=shared::MainWidth) { touchWide=shared::MainWidth; hw::across.put(touchWide); set("touchWide",touchWide); }
     if(shown && (video.show && tile)!=(hw::tile.get()!=0)) position(video.show && tile);
@@ -317,6 +338,8 @@ public:
   // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
   unsigned fullSeen=0; bool phone=false;
   int appHome=0; unsigned homeSeen=0;                    // the driver touched the car's icon on the phone: show the app's page over CarPlay
+  bool settingsOpen=false;                               // QML settings page is open (probe 30/31)
+  DWORD pendingConnectAt=0; bool pendingAir=false;       // a connect request waits until the old receiver has ended
   // "Start with the car". The radio opens an app that was in the fourth tile by itself, and it listens then, too. A receiver
   // that works already is seen within a second.
   DWORD autoAt=0;
@@ -335,21 +358,31 @@ public:
       if(dynamic()) { whole.there(); whole.cameAt=0; }
       else whole.came(now);
     }
-    if(__atomic_exchange_n(&shared::area->expand,0u,__ATOMIC_ACQ_REL) && dynamic() && shown && last.state==TILE) onFull();
+    const bool appPage=appHome || settingsOpen;
+    if(__atomic_exchange_n(&shared::area->expand,0u,__ATOMIC_ACQ_REL) && !appPage && dynamic() && shown && last.state==TILE) onFull();
     phone=with;
-    if(running==1 && with) {
+    if(running==1) {
       const unsigned home=__atomic_load_n(&shared::area->wentHome,__ATOMIC_ACQUIRE);
       if(home!=homeSeen) {
+        const bool newer=home>homeSeen;
         homeSeen=home;
-        if(!appHome) { appHome=1; leftAlone=false; set("appHome",1); ihu_log(L"[host] the car's icon was touched: back to the app's page"); }
+        if(newer) {
+          if(!appHome) { appHome=1; set("appHome",1); ihu_log(L"[host] the car's icon was touched: back to the app's page"); }
+          leftAlone=false;
+          if(shown && last.state==TILE) { whole.touched(now); if(whole.ask(now)) askFull(); }
+        }
       }
+    } else {
+      homeSeen=__atomic_load_n(&shared::area->wentHome,__ATOMIC_ACQUIRE);
     }
-    if(appHome && (running!=1 || !shared::area->status.now)) { appHome=0; set("appHome",0); }
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
+      const bool newer=asks>fullSeen;
       fullSeen=asks;
-      ihu_log(L"[host] the phone has come, state %u",last.state);
-      if(last.state==TILE && !leftAlone) whole.touched(now);
+      if(newer) {
+        ihu_log(L"[host] the phone has come, state %u",last.state);
+        if(last.state==TILE && !leftAlone && !appHome && !settingsOpen) whole.touched(now);
+      }
     }
   }
   void showCar() { set("carHas",car::s.has ? 1 : 0); set("carKnown",car::s.known ? 1 : 0); set("carAny",car::s.any ? 1 : 0); set("carUnitFuel",car::s.fuelUnit); set("carFuelTenths",car::s.fuelTenths ? 1 : 0); set("carNowTenths",car::s.nowTenths ? 1 : 0); set("carUnitSpeed",car::s.info.unit[1]); set("carUnitDist",car::s.info.unit[2]); set("carAvgFuel",car::s.avgFuel); set("carAvgSpeed",car::s.info.value[1]); set("carFuelNow",car::s.nowFuel); set("carReach",car::s.info.value[3]); set("carOpen",car::s.openMask); set("carTyres",car::s.tyreMask); set("carNight",car::s.night==1 ? 1 : 0); }
@@ -361,18 +394,20 @@ public:
   }
   void showAoa() { set("aoaState",(int)aoaprobe::state); set("aoaStage",(int)aoaprobe::stage); }
   // Which of the radio's outputs our sound goes to when the radio cannot be asked for CarPlay as its source
-  // (voice.h), kept for the next start. RouteNav (the old "original navigation output") is no longer used: the
-  // radio's own output for directions is chosen by the app itself while music plays (issue 28).
+  // (voice.h), kept for the next start. RouteNav keeps music on the media output and sends directions to
+  // RG Output2 through the radio's own Notice; RouteMedia/RouteVoice keep the 1.0.33 navigation-source path.
   void setRoute(int r) {
-    if(r==voice::RouteNav) r=voice::RouteMedia;
-    if(r<voice::RouteMedia || r>voice::RouteVoice) return;
+    if(r<voice::RouteNav || r>voice::RouteVoice) return;
     const wchar_t *oldFile=boot::in(g_base,L"music-old"),*voiceFile=boot::in(g_base,L"audio-voice");
     bool done=true;
-    if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
+    if(r==voice::RouteNav) { done=boot::put(oldFile,4); DeleteFileW(voiceFile); }
+    else if(r==voice::RouteVoice) { DeleteFileW(oldFile); done=boot::put(voiceFile,4); }
     else { DeleteFileW(oldFile); DeleteFileW(voiceFile); }
     voice::route=r;
-    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
+    voice::retryNav();
+    ihu_log(L"[host] CarPlay sound goes to %s%s",r==voice::RouteNav ? L"the original navigation output" : r==voice::RouteVoice ? L"the assistant's output" : L"the media output",done ? L"" : L", it could not be kept");
     set("audioRoute",r);
+    set("oldMusic",r==voice::RouteNav ? 1 : 0);
   }
   void askAgain() { if(shared::area) __atomic_store_n(&shared::area->mapAsk,__atomic_load_n(&shared::area->mapAsk,__ATOMIC_RELAXED)+1,__ATOMIC_RELEASE); }
   // Which look the app uses (0 浅色, 1 深色, 2 自适应/跟车灯), kept for the next start. Dark is the default: no file.
@@ -401,6 +436,30 @@ public:
     ihu_log(L"[host] music lowered for directions to %d of 256%s",(int)voice::duckSteps[d],done ? L"" : L", it could not be kept");
     set("audioDuck",d);
   }
+  void startReceiver(bool air) {
+    leftAlone=false;
+    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
+    wchar_t path[320];
+    if(!shared::area) { state(4); return; }
+    if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
+    shared::area->status=check::Status{};
+    memset(&shared::area->blue,0,sizeof shared::area->blue); memset(&shared::area->air,0,sizeof shared::area->air); blueBeat=0;
+    shared::area->air.on=air;
+    seen=check::Status{};
+    fullSeen=shared::area->wantFull; homeSeen=shared::area->wentHome;
+    publish();
+    wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
+    static wchar_t word[]=L"by-app";                      // else it could take itself for started by the radio
+    if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
+    changedAt=GetTickCount();
+    state(1);
+    if(!air) return;
+    set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("far",0);
+    wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
+    if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
+    else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
+    set("blue",blue);
+  }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get() && currentArea()!=shared::Unknown) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working || saver::state) return;
@@ -423,6 +482,7 @@ public:
       set("fpsBadge",on ? 1 : 0);
       return;
     }
+    if(what==30 || what==31) { settingsOpen=(what==30); return; }
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==7 || what==8) {
       const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
@@ -448,7 +508,7 @@ if(what==22) {
     else ihu_log(L"[host] AOA probe not started: receiver=%d blue=%d probe=%u",running,blue,aoaprobe::state);
     return;
 }
-    if(what==9 || what==10) { setRoute(voice::RouteMedia); return; }
+    if(what==9 || what==10) { setRoute(what==10 ? voice::RouteMedia : voice::RouteNav); return; }
     if(what==13 || what==14) {
       // The dashboard's turn card (13) and arrival time (14): the driver chooses whether they are shown
       const unsigned k=what==13 ? cluster::View : cluster::Eta;
@@ -467,19 +527,27 @@ if(what==22) {
       set("resizeEnabled",boot::there(file));
       return;
     }
-    if(what>=15 && what<=17) { setRoute(what==17 ? voice::RouteVoice : voice::RouteMedia); return; }
+    if(what>=15 && what<=17) { setRoute(what-15); return; }
     if(what>=19 && what<=21) { setTheme(what-19); return; }
     if(what>=25 && what<=28) { setDuck(what-25); return; }
-    if(what==18) { if(appHome) { appHome=0; set("appHome",0); } return; }
+    if(what==18) {
+      if(appHome) { appHome=0; set("appHome",0); }
+      closeSettings();
+      if(shown && last.state==TILE) { leftAlone=false; const DWORD now=GetTickCount(); whole.touched(now); if(whole.ask(now)) askFull(); }
+      return;
+    }
     if(what==2) {
       set("exported",saver::start() ? 4 : 3);     // 4: it goes on
       return;
     }
-    if(what==3) { wiredAfterBlue=false; if(shared::area) shared::area->stop=1; return; }
+    if(what==3) {
+      wiredAfterBlue=false; pendingConnectAt=0;
+      if(shared::area) { shared::area->stop=1; shared::area->status.now=0; }
+      return;
+    }
     if(what==5) {
       if(!shared::area) return;
       if(blue==1) { wiredAfterBlue=false; shared::area->blue.stop=1; return; }
-      if(running==1) return;
     }
     if(what==1 && blue==1) {
       // Use the cable without waiting for the wireless test to end by hand: stop it, connect once it is over.
@@ -492,6 +560,7 @@ if(what==22) {
     if(what==4) {
       // Not while a receiver works, also one that this app has not noticed yet.
       if(running==1 || (!running && shared::area && shared::area->status.step && shared::area->status.step!=check::StepDone)) return;
+      pendingConnectAt=0;
       ihu_log_end();
       const unsigned left=wipe::run(g_base);
       if(shared::area) { shared::clear(); memset(shared::area->sound,0,sizeof shared::area->sound); memset(shared::area->mic,0,sizeof shared::area->mic); shared::area->status=check::Status{}; }
@@ -500,40 +569,33 @@ if(what==22) {
       set("wiped",left ? 2 : 1);
       return;
     }
-    if((what!=1 && what!=5) || running==1) return;
-    const bool air=what==5;
-    leftAlone=false;
-    if(appHome) { appHome=0; set("appHome",0); }
-    set("wiped",0); blue=0; set("blue",0); wiredAfterBlue=false;
-    wchar_t path[320];
-    if(!shared::area) { state(4); return; }
-    if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
-    shared::area->status=check::Status{};
-    memset(&shared::area->blue,0,sizeof shared::area->blue); memset(&shared::area->air,0,sizeof shared::area->air); blueBeat=0;
-    shared::area->air.on=air;
-    seen=check::Status{};
-    publish();
-    wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
-    static wchar_t word[]=L"by-app";                      // else it could take itself for started by the radio
-    if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
-    changedAt=GetTickCount();
-    state(1);
-    if(!air) return;
-    set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("far",0);
-    wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
-    if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
-    else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
-    set("blue",blue);
+    if(what!=1 && what!=5) return;
+    if(running==1) {
+      // The old receiver may still be listening after a disconnect: stop it before starting another,
+      // or the second one would only fail on its mutex and say so as an error.
+      if(shared::area && shared::area->status.now) return;
+      pendingAir=(what==5); pendingConnectAt=GetTickCount()+50;
+      if(shared::area) shared::area->stop=1;
+      ihu_log(L"[host] reconnecting: stopping the old receiver first");
+      return;
+    }
+    if(running==2 || running==3 || running==4) {
+      pendingAir=(what==5); pendingConnectAt=GetTickCount()+200;
+      ihu_log(L"[host] reconnecting after the old receiver ended");
+      return;
+    }
+    startReceiver(what==5);
   }
   void begin() {
     set("nativeHost",1);
+    set("trackSettings",1);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
     {
-      // RouteNav is no longer used (issue 28): an old music-old file is dropped, both routes are the media output.
-      DeleteFileW(boot::in(g_base,L"music-old"));
+      const bool oldMusic=boot::there(boot::in(g_base,L"music-old"));
       const bool voiceRoute=boot::there(boot::in(g_base,L"audio-voice"));
-      voice::route=voiceRoute ? voice::RouteVoice : voice::RouteMedia;
+      voice::route=voiceRoute ? voice::RouteVoice : oldMusic ? voice::RouteNav : voice::RouteMedia;
       set("audioRoute",(int)voice::route);
+      set("oldMusic",oldMusic ? 1 : 0);
     }
     {
       // How far the music is lowered while navigation speaks: 不压低 / 轻微 / 深度 are kept as files, 标准 is the default.
@@ -590,6 +652,16 @@ protected:
       }
     }
     readStatus(); readBlue(); readNames(); automatic();
+    if(pendingConnectAt && (int)(GetTickCount()-pendingConnectAt)>=0) {
+      if(running==1) {
+        if(GetTickCount()-pendingConnectAt<4000) pendingConnectAt=GetTickCount()+100;
+        else { pendingConnectAt=0; ihu_log(L"[host] the old receiver does not end; not starting another"); }
+      } else {
+        pendingConnectAt=0;
+        const bool air=pendingAir; pendingAir=false;
+        startReceiver(air);
+      }
+    }
     if(car::beat()) showCar();
     { static unsigned aoaLast=0xFFFFFFFFu; const unsigned aoaNow=aoaprobe::stage | (aoaprobe::state<<8); if(aoaNow!=aoaLast) { aoaLast=aoaNow; if(aoaprobe::state) showAoa(); } }
     {
@@ -624,7 +696,7 @@ protected:
     // Without a live tile the app automatically asks for the whole screen (full.h).
     // Not after Home, or nobody could leave it.
     if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
-    if (!leftAlone && last.state == TILE && whole.ask(GetTickCount())) askFull();
+    if (!leftAlone && !appHome && !settingsOpen && last.state == TILE && whole.ask(GetTickCount())) askFull();
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -676,7 +748,7 @@ private:
     if (memcmp(&l, &last, sizeof l)) {
       const bool wasFull = last.state == FULL;
       last = l;
-      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; if(appHome) { appHome=0; set("appHome",0); } ihu_log(L"[host] left alone: not asking for the whole screen again"); }
+      if (wasFull && l.state != FULL) { leftAlone = true; whole.left = 0; ihu_log(L"[host] left alone: not asking for the whole screen again"); }
       if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {

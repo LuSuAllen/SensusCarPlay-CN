@@ -46,6 +46,20 @@ def find(item, name):
             return hit
 def press(name):
     b = find(root, name)
+    # Scroll only when the target sits inside a Flickable (the test tab scrolls at worst-case);
+    # ordinary pages keep the exact old click path.
+    p = b
+    while p is not None:
+        parent = p.parentItem()
+        if parent is not None and parent.property('contentY') is not None and parent.property('contentHeight') is not None:
+            y = b.mapToItem(parent, QPointF(b.width()/2, b.height()/2)).y()
+            height = parent.height()
+            if y < 8 or y > height - 8:
+                top = max(0.0, min(parent.property('contentHeight') - height, parent.property('contentY') + (y - height/2)))
+                parent.setProperty('contentY', top)
+                QTest.qWait(10)
+            break
+        p = parent
     p = b.mapToItem(root, QPointF(b.width()/2, b.height()/2)).toPoint()
     QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, p)
 def setstate(state):
@@ -120,7 +134,7 @@ assert find(root, 'homeSave').property('enabled') is False
 calls.clear(); press('homeSave'); assert calls == [], calls
 root.setProperty('stickReady', 1); QTest.qWait(20)
 
-# ---- settings page: general / driver display / test tabs; sound routes (issue 28) and driver display ----
+# ---- settings page: general / driver display / test tabs; sound routes and driver display ----
 setstate(states['start'])
 root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
 calls.clear(); press('tabSettingsTap'); QTest.qWait(40)
@@ -129,8 +143,8 @@ assert not find(root, 'tabBar').property('visible') and not find(root, 'homeChip
 assert not find(root, 'settingsDisconnect').property('visible')
 root.setProperty('running', 1); root.setProperty('blue', 0); QTest.qWait(20)
 assert find(root, 'settingsDisconnect').property('visible')
-assert find(root, 'audioRoute0').property('routeValue') == 1 and find(root, 'audioRoute1').property('routeValue') == 2
-for name, want in (('audioRoute0', 16), ('audioRoute1', 17)):
+assert [find(root, f'audioRoute{i}').property('routeValue') for i in range(3)] == [0, 1, 2]
+for name, want in (('audioRoute0', 15), ('audioRoute1', 16), ('audioRoute2', 17)):
     calls.clear(); press(name); assert calls == [want], (name, calls)
 # how far the music is lowered while navigation speaks: four choices, the default is standard
 assert find(root, 'audioDuckLabel').property('text') == '导航播报时压低媒体音量'
@@ -193,11 +207,23 @@ calls.clear(); press('settingsDone'); QTest.qWait(30)
 assert root.property('showSettings') is False and root.property('settingsTab') == 0
 calls.clear(); press('tabSettingsTap'); QTest.qWait(30)
 calls.clear(); press('settingsTab2'); QTest.qWait(30)
-assert root.property('eng') is True and root.property('showSettings') is False and root.property('settingsTab') == 0
+assert root.property('settingsTab') == 2 and root.property('showSettings') is True and root.property('eng') is False
+assert find(root, 'engPage').property('visible') and find(root, 'settingsTabBar').property('visible'), 'test tab must keep the tab bar'
 for name in ('aoaButton', 'carlifeButton', 'button3', 'engLogButton'):
     assert find(root, name) is not None, name
 assert find(root, 'button3').childItems()[0].property('text') == '无线测试', find(root, 'button3').childItems()[0].property('text')
-root.setProperty('eng', False); root.setProperty('showSettings', False); root.setProperty('settingsTab', 0); QTest.qWait(20)
+# the test tab stays inside settings: switching tabs works from it and comes back to it
+calls.clear(); press('settingsTab0'); QTest.qWait(20)
+assert root.property('settingsTab') == 0 and find(root, 'generalSettings').property('visible') and not find(root, 'engPage').property('visible')
+calls.clear(); press('settingsTab2'); QTest.qWait(20)
+assert root.property('settingsTab') == 2 and find(root, 'engPage').property('visible') and find(root, 'settingsTabBar').property('visible')
+# the live log covers only the test tab; the tab bar stays reachable and the log comes back
+calls.clear(); press('engLogButton'); QTest.qWait(20)
+assert find(root, 'engLogPage').property('visible') and find(root, 'settingsTabBar').property('visible')
+calls.clear(); press('engLogBack'); QTest.qWait(20)
+assert not find(root, 'engLogPage').property('visible')
+calls.clear(); press('settingsDone'); QTest.qWait(30)
+assert root.property('showSettings') is False and root.property('settingsTab') == 0 and root.property('eng') is False
 assert find(root, 'simplePage').property('visible')
 
 # hidden entry: four taps on the version do nothing, the fifth opens the engineering page
@@ -207,8 +233,50 @@ for _ in range(4):
 assert root.property('eng') is False
 press('engEntry'); QTest.qWait(40)
 assert root.property('eng') is True, 'hidden engineering entry did not open'
+assert root.property('settingsTab') == 2 and find(root, 'settingsTabBar').property('visible')
 assert find(root, 'engPage').property('visible') and not find(root, 'simplePage').property('visible')
 assert view.grabWindow().save(str(base/'out/eng-enter.png'))
+
+# ---- widened test tab: 3-column status grid, full-width controls, fixed bottom bar ----
+root.setProperty('aoaState', 0); root.setProperty('aoaStage', 0); root.setProperty('stickReady', 1); root.setProperty('exported', 0)
+root.setProperty('running', 0); root.setProperty('blue', 0); QTest.qWait(20)
+page = find(root, 'engPage'); scroll = find(root, 'testScroll'); grid = find(root, 'statusGrid'); bar = find(root, 'engButtons')
+assert (page.x(), page.y(), page.width(), page.height()) == (36, 164, 676, 692), (page.x(), page.y(), page.width(), page.height())
+assert (scroll.x(), scroll.y(), scroll.width(), scroll.height()) == (0, 0, 676, 616), (scroll.width(), scroll.height())
+assert (grid.width(), grid.height()) == (676, 168), (grid.width(), grid.height())
+for i in range(9):
+    cell = find(root, f'row{i}').parentItem()
+    assert (cell.width(), cell.height(), cell.x(), cell.y()) == (220, 52, (i % 3) * 228, (i // 3) * 58), (i, cell.width(), cell.height(), cell.x(), cell.y())
+    assert find(root, f'row{i}').width() == 192, i
+assert (find(root, 'autoSwitch').width(), find(root, 'autoSwitch').height()) == (224, 54)
+assert (find(root, 'button4').x(), find(root, 'button4').width(), find(root, 'button4').height()) == (236, 440, 54)
+for j, name in enumerate(('carNormal', 'aoaButton', 'carlifeButton', 'engLogButton')):
+    b = find(root, name)
+    assert (b.x(), b.width(), b.height()) == (j * 172, 160, 54), (name, b.x(), b.width(), b.height())
+for j, name in enumerate(('tileSwitch', 'fpsSwitch')):
+    b = find(root, name)
+    assert (b.x(), b.width(), b.height()) == (j * 344, 332, 56), (name, b.x(), b.width(), b.height())
+assert (bar.y(), bar.width(), bar.height()) == (626, 676, 56), (bar.y(), bar.width(), bar.height())
+for j in range(4):
+    b = find(root, f'button{j}')
+    assert (b.x(), b.width(), b.height()) == (j * 172, 160, 56), (j, b.x(), b.width(), b.height())
+# worst-case text grows the body only: the bar stays put, the body scrolls, and all controls sit above the fold
+root.setProperty('autoStart', 1); root.setProperty('stickReady', 0); root.setProperty('aoaState', 0); QTest.qWait(30)
+bar_y = bar.mapToItem(root, 0, 0).y(); scroll_y = scroll.mapToItem(root, 0, 0).y()
+for name in ('autoSwitch', 'button4', 'carNormal', 'aoaButton', 'carlifeButton', 'engLogButton', 'tileSwitch', 'fpsSwitch'):
+    b = find(root, name); top = b.mapToItem(root, 0, 0).y()
+    assert top >= scroll_y and top + b.height() <= scroll_y + scroll.height(), (name, top, b.height())
+assert scroll.property('clip') is True and scroll.property('contentWidth') == 676
+assert scroll.property('interactive') == (scroll.property('contentHeight') > scroll.height())
+assert scroll.property('contentHeight') >= 560, scroll.property('contentHeight')
+max_y = max(0, scroll.property('contentHeight') - scroll.height())
+scroll.setProperty('contentY', max_y); QTest.qWait(30)
+assert bar.mapToItem(root, 0, 0).y() == bar_y, 'bottom bar must not scroll'
+assert abs(scroll.property('contentY') - max_y) < 0.5, (scroll.property('contentY'), max_y)
+lic = find(root, 'licenseNote')
+assert lic.mapToItem(root, 0, 0).y() + lic.height() <= scroll_y + scroll.height() + 0.5, 'license must be reachable by scrolling'
+scroll.setProperty('contentY', 0); QTest.qWait(30)
+root.setProperty('autoStart', 0); root.setProperty('stickReady', 1); root.setProperty('aoaState', 0); QTest.qWait(20)
 
 # ---- 1.0.0 features in engineering mode: start with the car, copy screen programs ----
 root.setProperty('autoStart', 0); root.setProperty('autoFailed', 0); root.setProperty('libraries', 0); QTest.qWait(20)
@@ -287,10 +355,12 @@ for name, state in states.items():
     assert view.grabWindow().save(str(base/f'out/{name}-full.png'))
     calls.clear()
     if name == 'play':
+        root.setProperty('showSettings', False); QTest.qWait(20)
         a, b = QPoint(10+100, 56+200), QPoint(10+300, 56+500)
         QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, a); QTest.mouseMove(view, b); QTest.qWait(30); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, b)
         told = [((c & 1023), c >> 10 & 1023, c >> 20) for c in calls]
         assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
+        root.setProperty('showSettings', True); QTest.qWait(20)
         continue
     press('button0'); press('button1')
     assert calls == {'start': [1, 2], 'plug': [3, 2], 'call': [3, 2], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
@@ -315,9 +385,9 @@ for name, state in states.items():
         row = find(root, f'row{i}')
         assert row.property('text') and row.width() < 470, (name, i, row.property('text'), row.width())
 
-# back to the simple page from engineering mode
+# back to the simple page from the test tab
 setstate(states['start'])
-calls.clear(); press('engBack'); QTest.qWait(40)
+calls.clear(); press('settingsDone'); QTest.qWait(40)
 assert root.property('eng') is False and find(root, 'simplePage').property('visible') and not find(root, 'engPage').property('visible')
 assert not calls
 view.grabWindow().save(str(base/'out/eng-back.png'))
@@ -355,7 +425,7 @@ for key, value in dict(full=0, placeX=10, placeY=379, placeWidth=748, placeHeigh
     root.setProperty(key, value)
 QTest.qWait(40)
 header = find(root, 'header')
-assert header.isVisible() and (header.x(), header.y(), header.width(), header.height()) == (10, 200, 748, 66), (header.x(), header.y(), header.height())
+assert header.isVisible() and (header.x(), header.y(), header.width(), header.height()) == (10, 200, 748, 72), (header.x(), header.y(), header.height())
 assert find(root, 'logoField').width() == 72 and find(root, 'logo').width() == 44
 assert find(root, 'headerText').property('text') == 'CarPlay+' and find(root, 'headerText').property('font').pixelSize() == 32
 root.setProperty('deviceName', 'iPhone 的 CarPlay'); QTest.qWait(20)
@@ -372,11 +442,72 @@ assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnecti
 assert QMetaObject.invokeMethod(find(root, 'fingers'), 'tell', Qt.DirectConnection,
                                 Q_ARG('QVariant', [{'pointId': 2, 'x': 374.0, 'y': 252.0}]), Q_ARG('QVariant', 0))
 assert calls == [0x1000000 + 374 + 252 * 1024 + 0x100000, 0x1000000 + 374 + 252 * 1024], calls
-asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
+# 标题栏现在可以点按全屏；画面区域内的触摸仍交给投屏，不触发全屏请求
+asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 320))
 assert not asked, asked
 root.setProperty('full', 1); QTest.qWait(20)
 assert find(root, 'fingers').property('enabled') is True
 root.setProperty('full', 0); QTest.qWait(20)
 assert find(root, 'fingers').property('enabled') is True
 assert view.grabWindow().save(str(base/'out/live-tile-title.png'))
+
+# ---- app page / minimized tile / disconnect states (CPO contract) ----
+for key, value in dict(nativeHost=1, full=0, appHome=1, showSettings=False, activePane=1,
+                       running=1, now=1, session=1, playing=1, tileVideo=1, step=3,
+                       solving=0, saving=0, problem=0, blue=0, live=0,
+                       placeX=10, placeY=379, placeWidth=748, placeHeight=397, banner=179,
+                       videoWidth=748, videoHeight=504, videoY=-107).items():
+    if key != 'solving':
+        root.setProperty(key, value)
+QTest.qWait(40)
+assert find(root, 'tileCard').isVisible() and not find(root, 'carplay').isVisible()
+assert not find(root, 'simplePage').isVisible() and not find(root, 'settingsPage').isVisible()
+assert '应用界面需全屏打开' in root.property('tileDesc'), root.property('tileDesc')
+assert root.property('tileButton') == '打开全屏  ›', root.property('tileButton')
+# full screen app page: H stays
+root.setProperty('full', 1); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible() and not find(root, 'settingsPage').isVisible()
+assert root.property('homeTitle') == 'CarPlay 正在运行', root.property('homeTitle')
+assert root.property('homeButtonText') == '返回 CarPlay'
+# cable lost while in app page: stays H and shows disconnected
+root.setProperty('now', 0); root.setProperty('playing', 0); root.setProperty('tileVideo', 0); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible()
+assert root.property('homeTitle') == '已断开', root.property('homeTitle')
+assert root.property('homeChip') == '等待重连', root.property('homeChip')
+assert '重新插好' in root.property('homeDesc'), root.property('homeDesc')
+assert root.property('homeButtonText') == '重新连接', root.property('homeButtonText')
+calls.clear(); press('homeButton'); assert calls == [1], calls
+# receiver ended: reconnect button and guide
+root.setProperty('running', 2); root.setProperty('live', 1); QTest.qWait(30)
+assert root.property('homeTitle') == '已断开', root.property('homeTitle')
+assert root.property('homeButtonText') == '重新连接', root.property('homeButtonText')
+assert root.property('guide').startswith('已断开。'), root.property('guide')
+# projection loses the phone: full screen shows the disconnected page, not black or a frozen frame
+root.setProperty('running', 1); root.setProperty('now', 0); root.setProperty('appHome', 0)
+root.setProperty('session', 1); root.setProperty('step', 3); root.setProperty('playing', 0)
+root.setProperty('tileVideo', 0); root.setProperty('full', 1); QTest.qWait(30)
+assert find(root, 'simplePage').isVisible() and root.property('homeTitle') == '已断开'
+assert root.property('homeChip') == '等待重连', root.property('homeChip')
+# car Home from settings: the minimized tile shows the card, never an empty pane
+root.setProperty('now', 1); root.setProperty('running', 1); root.setProperty('playing', 1)
+root.setProperty('tileVideo', 1); root.setProperty('full', 0); root.setProperty('showSettings', True)
+root.setProperty('appHome', 0); QTest.qWait(40)
+assert find(root, 'tileCard').isVisible() and not find(root, 'settingsPage').isVisible()
+assert not find(root, 'carplay').isVisible()
+assert find(root, 'header').isVisible()
+root.setProperty('trackSettings', 1)
+calls.clear(); root.setProperty('showSettings', False); QTest.qWait(20)
+assert 31 in calls, calls
+calls.clear(); root.setProperty('showSettings', True); QTest.qWait(20)
+assert 30 in calls, calls
+root.setProperty('trackSettings', 0)
+root.setProperty('full', 1); QTest.qWait(20)
+assert find(root, 'settingsPage').isVisible() and not find(root, 'simplePage').isVisible()
+root.setProperty('showSettings', False); QTest.qWait(20)
+# live tile in the minimized state asks for the whole screen when touched
+root.setProperty('full', 0); root.setProperty('appHome', 1); root.setProperty('now', 1)
+root.setProperty('playing', 1); root.setProperty('tileVideo', 1); QTest.qWait(30)
+assert find(root, 'tileCard').isVisible() and not find(root, 'carplay').isVisible()
+asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(200, 300)); QTest.qWait(20)
+assert asked, 'tile click must request full screen'
 print('OK')
